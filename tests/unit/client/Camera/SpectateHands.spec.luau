@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local SpectateHands = require(Client.Camera.SpectateHands)
+local CardPieceFx = require(Client.vfx.CardPieceFx)
 local CombatFx = require(Client.vfx.CombatFx)
 local PistolFx = require(Client.vfx.PistolFx)
 local ViewmodelArms = require(Client.vfx.Viewmodel.ViewmodelArms)
@@ -78,7 +79,7 @@ local function shot(attacker: number, weapon: string): Types.ShotFiredPayload
 end
 
 local function shown(): Model?
-	return camera:FindFirstChildOfClass("Model")
+	return camera:FindFirstChildWhichIsA("Model", true)
 end
 
 local function gun(): string?
@@ -173,8 +174,27 @@ describe("SpectateHands.draw", function()
 		expect(up()).toBe(false)
 		body:SetAttribute("Ragdolled", nil)
 		expect(up()).toBe(true)
+		signals:SetAttribute("InRound", false)
+		expect(up()).toBe(false)
+		signals:SetAttribute("InRound", true)
+		expect(up()).toBe(true)
+		local phase = Workspace:GetAttribute("RoundPhase")
+		Workspace:SetAttribute("RoundPhase", "Draft")
+		local inDraft = up()
+		Workspace:SetAttribute("RoundPhase", phase)
+		expect(inDraft).toBe(false)
+		expect(up()).toBe(true)
 		SpectateHands.draw(camera, FRAME, 1, nil, nil)
 		expect(shown()).toBeNil()
+		expect(#camera:GetChildren()).toBe(0)
+	end)
+
+	it("never passes for the gun in your own hands: your cards' looks stay off it", function()
+		local current = Workspace.CurrentCamera
+		assert(current, "a camera")
+		SpectateHands.draw(current, FRAME, 1, fighter(), player("StarterPistol"))
+		expect(current:FindFirstChildWhichIsA("Model", true)).never.toBeNil()
+		expect(CardPieceFx.gun()).toBeNil()
 	end)
 
 	it("waits for arms that are still loading", function()
@@ -202,14 +222,46 @@ describe("SpectateHands.draw", function()
 	end)
 end)
 
+-- A reload that goes on after the gun was put away and drawn again.
+describe("SpectateHands and a reload under a swap", function()
+	it("doesn't take the off hand back half way through", function()
+		local body, signals = fighter(), player("StarterPistol")
+		local endsAt = Workspace:GetServerTimeNow() + 72
+		signals:SetAttribute("ReloadTime", 100)
+		signals:SetAttribute("ReloadEndsAt", endsAt)
+		SpectateHands.draw(camera, FRAME, 1, body, signals)
+		local reloading = offHand()
+		signals:SetAttribute("Weapon", "NoodleSniper")
+		signals:SetAttribute("ReloadEndsAt", 0)
+		for clock = 1, 2, 0.1 do
+			SpectateHands.draw(camera, 0.1, clock, body, signals)
+		end
+		signals:SetAttribute("Weapon", "StarterPistol")
+		signals:SetAttribute("ReloadEndsAt", endsAt)
+		for clock = 2, 3, 0.1 do
+			SpectateHands.draw(camera, 0.1, clock, body, signals)
+		end
+		expect(gun()).toBe("Hands_StarterPistol")
+		expect((offHand() - reloading).Magnitude > 0.05).toBe(true)
+	end)
+end)
+
 describe("SpectateHands.shot", function()
-	it("kicks the gun back for the watched fighter's shot only", function()
+	it("kicks the gun back and pops at its muzzle, for the watched fighter's shot only", function()
 		local body, signals = fighter(), player("StarterPistol")
 		SpectateHands.draw(camera, FRAME, 1, body, signals)
 		SpectateHands.shot(camera, shot(7, "StarterPistol"), fighter(), 1)
 		SpectateHands.draw(camera, FRAME, 1.03, body, signals)
 		local still = pivot().Position.Z
+		local function pop(): BillboardGui?
+			local folder = Workspace:FindFirstChild(PistolFx.FOLDER_NAME)
+			return if folder then folder:FindFirstChild("Muzzle") :: BillboardGui? else nil
+		end
+		expect(pop()).toBeNil()
 		SpectateHands.shot(camera, shot(8, "StarterPistol"), body, 1)
+		local puff, model = pop(), shown()
+		assert(puff and puff.Adornee and model, "a pop on their gun")
+		expect(puff.Adornee:IsDescendantOf(model)).toBe(true)
 		SpectateHands.draw(camera, FRAME, 1.03, body, signals)
 		expect(pivot().Position.Z - still > 0.02).toBe(true)
 	end)
