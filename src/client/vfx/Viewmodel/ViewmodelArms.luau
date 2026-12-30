@@ -12,7 +12,8 @@
 
 local ViewmodelArms = {}
 
-export type Side = { grip: CFrame, wrist: CFrame, elbow: CFrame }
+-- `lean`: see ViewmodelCard.blend.
+export type Side = { grip: CFrame, wrist: CFrame, elbow: CFrame, lean: number? }
 export type Pose = { Right: Side, Left: Side }
 
 ViewmodelArms.PARTS = table.freeze({
@@ -30,11 +31,17 @@ end
 
 -- Per weapon, in its own units from the grip. A rig hand's grip points the weapon along the hand's -Y, so with no
 -- bend the arm runs straight back from the grip; `wrist` and `elbow` tip it down (pitch) and out (roll).
-ViewmodelArms.POSES = table.freeze({
-	-- #177: the pistol's two-hand hold, the left hand cupped under the short body just ahead of the grip.
+local poses: { [string]: Pose } = {
+	-- Two hands round one grip, as a real pistol is held: the left one lies over the right one's fingers, under the
+	-- trigger guard. Nearly straight elbows keep the seams of the sleeves shut.
 	StarterPistol = {
-		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, 0.3, -0.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(22, 0, -20), elbow = deg(10, 0, -4) },
+		Left = {
+			grip = CFrame.new(-0.06, -0.06, -0.45) * deg(-15, -62, 6),
+			wrist = deg(39, -2, -5),
+			elbow = CFrame.identity,
+			lean = 30,
+		},
 	},
 	ChickenBlaster = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
@@ -44,7 +51,8 @@ ViewmodelArms.POSES = table.freeze({
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
 		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
-}) :: { [string]: Pose }
+}
+ViewmodelArms.POSES = table.freeze(poses)
 
 local function strip(part: BasePart)
 	for _, d in part:GetDescendants() do
@@ -73,7 +81,7 @@ end
 
 -- Where a hand holds a tool. Our skins (#30) come without a grip attachment, so they get the stock R15 one:
 -- a quarter of the hand down from its centre, turned so the tool points along the hand's -Y.
-local function grip(hand: BasePart, side: string): CFrame
+function ViewmodelArms.grip(hand: BasePart, side: string): CFrame
 	local a = hand:FindFirstChild(side .. "GripAttachment")
 	if a and a:IsA("Attachment") then
 		return a.CFrame
@@ -105,7 +113,7 @@ end
 
 -- Hand on its grip, then forearm and upper arm through the wrist and elbow attachments.
 local function pose(hand: BasePart, lower: BasePart, upper: BasePart, side: string, at: Side)
-	hand.CFrame = at.grip * grip(hand, side):Inverse()
+	hand.CFrame = at.grip * ViewmodelArms.grip(hand, side):Inverse()
 	lower.CFrame, upper.CFrame = ViewmodelArms.chain(hand, lower, upper, side, hand.CFrame, at.wrist, at.elbow)
 end
 

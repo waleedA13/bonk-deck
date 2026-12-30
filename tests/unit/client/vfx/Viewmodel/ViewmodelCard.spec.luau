@@ -344,7 +344,7 @@ local function drawnHand(
 		seen.y += ViewmodelCard.TOUCH.y
 	end
 	local hand = ViewmodelCard.place(seen, screen.fov, screen.aspect, Viewmodel.VIEW_SCALE)
-	return ViewmodelCard.blend(onGun(gun, moved), onGun(gun, STILL), hand, weight)
+	return ViewmodelCard.blend(onGun(gun, moved), onGun(gun, STILL), hand, weight, ViewmodelArms.POSES[gun].Left.lean)
 end
 
 -- The drawn card, in the same axes.
@@ -410,18 +410,17 @@ describe("ViewmodelCard crosshair (TTV)", function()
 
 	it("keeps at least half of a slammed card in sight until it breaks on the gun", function()
 		local p = ViewmodelMath.newPose()
-		for _, screen in SCREENS do
-			for _, t in steps(T.up, gone("ExtraCrispy"), 60) do
-				local middle = drawn(
-					p,
-					ViewmodelCard.handAt("ExtraCrispy", t, false, p),
-					screen,
-					"ChickenBlaster",
-					STILL
-				) * Vector3.zero
-				local y = middle.Y / (-middle.Z * math.tan(math.rad(screen.fov) / 2))
-				if y < -1 then
-					error(`at {t} the middle of the card is below the screen, {y}, at field of view {screen.fov}`)
+		for _, gun in GUNS do
+			for _, screen in SCREENS do
+				for _, t in steps(T.up, gone("ExtraCrispy"), 60) do
+					local weight = ViewmodelCard.handAt("ExtraCrispy", t, false, p)
+					local middle = drawn(p, weight, screen, gun, STILL).Position
+					local y = middle.Y / (-middle.Z * math.tan(math.rad(screen.fov) / 2))
+					if y < -1 then
+						error(
+							`{gun} at {t}: the middle of the card is below the screen, {y}, field of view {screen.fov}`
+						)
+					end
 				end
 			end
 		end
@@ -460,6 +459,20 @@ describe("ViewmodelCard crosshair (TTV)", function()
 				expect(ViewmodelCard.socketUp(t2 + age, hand, ViewmodelCard.carry(age))).toBe(true)
 			end
 		end
+	end)
+
+	it("leans the hand back only on its way: not at the hold, not on the gun", function()
+		local from, to = onGun("StarterPistol", STILL), ViewmodelCard.place(STILL, 70, 16 / 9, Viewmodel.VIEW_SCALE)
+		local function off(weight: number): number
+			local plain = ViewmodelCard.blend(from, from, to, weight)
+			local leant = ViewmodelCard.blend(from, from, to, weight, 30)
+			expect((leant.Position - plain.Position).Magnitude).toBeLessThan(1e-4) -- it turns in its place
+			return turned(plain, leant)
+		end
+		expect(off(0)).toBeLessThan(0.1)
+		expect(off(1)).toBeLessThan(0.1)
+		expect(off(0.5)).toBeCloseTo(30, 1)
+		expect(off(0.85)).toBeGreaterThan(20) -- before the card's corner is level with the crosshair box
 	end)
 
 	it("places a screen point at the same spot whatever the field of view or screen shape", function()

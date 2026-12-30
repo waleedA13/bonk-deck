@@ -1,12 +1,12 @@
 --!strict
 -- The first-person weapon's motion (#82), pure: no instances, no services, so every curve has a spec.
 -- Viewmodel.luau samples these every frame and composes them on top of the rest pose:
---   camera * rest * sway * bob * idle * kick * reload * swap * dodge * scope
+--   camera * rest * sway * run * idle * kick * reload * swap * dodge * scope
+-- Running is ViewmodelRun, the reloads are ViewmodelReload; both use the poses and helpers from here.
 -- Each motion returns a Pose: an offset in studs and angles in degrees, in the camera's axes
 -- (+X right, +Y up, -Z forward; pitch about X tips the barrel up, yaw about Y, roll about Z).
 -- +Z is toward the player, so a kick is +z. Numbers: TUNING below, the motion design approved for #82 (vault note
--- Design/Bonk Deck Weapon Viewmodel (I-82)); the dodge rows are #296's. One-shot motions are keys; loops (idle, bob)
--- are waves.
+-- Design/Bonk Deck Weapon Viewmodel (I-82)); the dodge rows are #296's. One-shot motions are keys, the idle is a wave.
 -- Spec: tests/unit/client/vfx/Viewmodel/ViewmodelMath.spec.luau
 
 local ViewmodelMath = {}
@@ -166,11 +166,9 @@ export type Dodge = { right: { Key }, left: { Key }, forward: { Key }, back: { K
 export type Tune = {
 	idle: Wave,
 	sway: { per: Axes, cap: Axes, hz: number, zeta: number },
-	bob: { hz: number, amp: Pose, blendIn: number, blendOut: number },
 	landing: { Key },
 	kick: { Key },
 	kickBoosted: { Key },
-	reload: { Key }, -- normalised: t runs 0..1 over the real reload
 	swapOut: { Key }, -- 0..SWAP_CHANGE, the old weapon
 	swapIn: { Key }, -- SWAP_CHANGE..SwapSeconds, the new one
 	dodge: Dodge, -- one motion for each way a dash can go; `dodge` mixes two of them on a diagonal
@@ -178,7 +176,7 @@ export type Tune = {
 }
 
 ViewmodelMath.SWAP_CHANGE = 0.25 -- the model changes half way through WeaponConfig.SwapSeconds
-ViewmodelMath.FULL_WALK_SPEED = 16 -- studs/s at which the walk bob is at full size
+ViewmodelMath.FULL_WALK_SPEED = 16 -- studs/s: a full run
 ViewmodelMath.LANDING_FULL_SPEED = 45 -- falling studs/s at which the landing dip is at full size
 ViewmodelMath.SWAY_WINDOW = 0.05 -- seconds of camera turn the sway reacts to (same feel at any frame rate)
 ViewmodelMath.GLOW_MIN = 0.65
@@ -188,15 +186,16 @@ ViewmodelMath.SCOPE_OUT = 0.16
 ViewmodelMath.BLEND_SECONDS = 0.06
 ViewmodelMath.DODGE_SECONDS = 0.32 -- from the press; the dash itself takes 0.2 (DodgeRules DashSeconds)
 
--- How much of each always-on layer is kept while something else plays (phones: never stack every motion at once).
-export type Layers = { idle: number, sway: number, bob: number, landing: number }
+-- How much of each always-on layer is kept while something else plays (phones: never stack every motion at once). `run`
+-- is how much of the run may show (ViewmodelRun's `soft`), `stride` the size of its bounce on top of that.
+export type Layers = { idle: number, sway: number, stride: number, landing: number, run: number }
 ViewmodelMath.LAYERS = table.freeze({
-	normal = table.freeze({ idle = 1, sway = 1, bob = 1, landing = 1 }),
-	firing = table.freeze({ idle = 0.35, sway = 0.6, bob = 0.4, landing = 0.5 }),
-	reloading = table.freeze({ idle = 0.1, sway = 0.25, bob = 0.2, landing = 0.25 }),
-	dodging = table.freeze({ idle = 0, sway = 0.2, bob = 0, landing = 0 }),
-	swapping = table.freeze({ idle = 0, sway = 0, bob = 0, landing = 0 }),
-	scoped = table.freeze({ idle = 0, sway = 0, bob = 0, landing = 0 }),
+	normal = table.freeze({ idle = 1, sway = 1, stride = 1, landing = 1, run = 1 }),
+	firing = table.freeze({ idle = 0.35, sway = 0.6, stride = 0.4, landing = 0.5, run = 1 }),
+	reloading = table.freeze({ idle = 0.1, sway = 0.25, stride = 1, landing = 0.25, run = 0.3 }),
+	dodging = table.freeze({ idle = 0, sway = 0.2, stride = 1, landing = 0, run = 0 }),
+	swapping = table.freeze({ idle = 0, sway = 0, stride = 1, landing = 0, run = 0 }),
+	scoped = table.freeze({ idle = 0, sway = 0, stride = 1, landing = 0, run = 0 }),
 }) :: { [string]: Layers }
 
 local function k(
@@ -243,12 +242,6 @@ local TUNING: { [string]: Tune } = {
 			hz = 6.5,
 			zeta = 0.82,
 		},
-		bob = {
-			hz = 1.85,
-			amp = { x = 0.02, y = 0.017, z = 0.008, pitch = 0.45, yaw = 0.3, roll = 0.85 },
-			blendIn = 0.12,
-			blendOut = 0.16,
-		},
 		landing = {
 			k(0),
 			k(0.055, Q, 0, -0.06, 0.022, -2.2, 0, 0.7),
@@ -258,17 +251,6 @@ local TUNING: { [string]: Tune } = {
 		kick = BLASTER_KICK,
 		-- No boosted shot (lastShotMultiplier 1); the normal kick stands in if a card ever gives it one.
 		kickBoosted = BLASTER_KICK,
-		reload = {
-			k(0),
-			k(0.12, Q, 0.025, -0.065, 0.035, -5, -3, -9),
-			k(0.28, C, 0.055, -0.17, 0.08, -12, -7, -23),
-			k(0.41, L, 0.055, -0.175, 0.085, -13, -7, -24),
-			k(0.5, C, 0.04, -0.09, 0.15, -4, -4, -17),
-			k(0.59, Q, 0.052, -0.155, 0.06, -11, -6, -21),
-			k(0.74, Q, 0.035, -0.115, 0.045, -7, -4, -13),
-			k(0.91, C, -0.004, 0.008, -0.008, 0.8, 0.2, 1.3),
-			k(1, Q),
-		},
 		swapOut = {
 			k(0),
 			k(0.08, Q, 0.025, -0.1, 0.045, -9, -4, -10),
@@ -313,12 +295,6 @@ local TUNING: { [string]: Tune } = {
 			hz = 5.0,
 			zeta = 0.88,
 		},
-		bob = {
-			hz = 1.85,
-			amp = { x = 0.016, y = 0.013, z = 0.006, pitch = 0.32, yaw = 0.22, roll = 0.6 },
-			blendIn = 0.15,
-			blendOut = 0.2,
-		},
 		landing = {
 			k(0),
 			k(0.07, Q, 0, -0.075, 0.028, -2.8, 0, 0.6),
@@ -338,17 +314,6 @@ local TUNING: { [string]: Tune } = {
 			k(0.18, Q, 0.016, 0.027, 0.14, 5.0, -0.6, -1.7),
 			k(0.39, C, -0.006, -0.012, -0.024, -1.2, 0.3, 0.7),
 			k(0.64, Q),
-		},
-		reload = {
-			k(0),
-			k(0.14, Q, 0.03, -0.08, 0.045, -6, -4, -10),
-			k(0.31, C, 0.07, -0.205, 0.095, -15, -8, -27),
-			k(0.44, L, 0.07, -0.21, 0.1, -16, -8, -28),
-			k(0.54, C, 0.05, -0.11, 0.175, -6, -5, -19),
-			k(0.65, Q, 0.065, -0.19, 0.075, -14, -7, -24),
-			k(0.79, Q, 0.04, -0.13, 0.055, -9, -4, -15),
-			k(0.94, C, -0.004, 0.006, -0.006, 0.6, 0.2, 0.9),
-			k(1, Q),
 		},
 		swapOut = {
 			k(0),
@@ -438,21 +403,6 @@ function ViewmodelMath.swayTarget(tune: Tune, h: number, v: number, out: Pose): 
 	return out
 end
 
--- How much of the walk bob shows, 0 to 1. `walking` is whether you are steering the body: sliding on after a dodge or
--- a push is no walk, and the gun has to settle there.
-function ViewmodelMath.walk(grounded: boolean, walking: boolean, speed: number): number
-	return if grounded and walking then math.clamp(speed / ViewmodelMath.FULL_WALK_SPEED, 0, 1) else 0
-end
-
--- The walk bob at stride `phase` (radians, advancing 2*pi*tune.bob.hz per second), scaled by `weight` 0..1.
-function ViewmodelMath.bob(tune: Tune, phase: number, weight: number, out: Pose): Pose
-	local a = tune.bob.amp
-	local s1, s2, c2 = math.sin(phase), math.sin(phase * 2), math.cos(phase * 2)
-	out.x, out.y, out.z = a.x * s1 * weight, -a.y * c2 * weight, a.z * s2 * weight
-	out.pitch, out.yaw, out.roll = -a.pitch * c2 * weight, a.yaw * s1 * weight, -a.roll * s1 * weight
-	return out
-end
-
 -- How far a dash along `direction` goes to the right and ahead of the view, each -1 to 1. `right` is the camera's
 -- RightVector: it stays level however far up or down you look, so that never changes which way a dash counts as.
 function ViewmodelMath.dashParts(right: Vector3, direction: Vector3): (number, number)
@@ -480,8 +430,7 @@ function ViewmodelMath.dodgeKeep(shotSince: boolean, reloading: boolean): number
 	return (if shotSince then 0.35 else 1) * (if reloading then 0.5 else 1)
 end
 
--- How far through the reload we are (0..1), timed to the real reload so a slower one (Butter Fingers) stretches the
--- motion; nil when no reload is running.
+-- How far through the server's reload we are (0..1); nil when none is running.
 function ViewmodelMath.reloadAlpha(now: number, startedAt: number, endsAt: number): number?
 	if endsAt <= startedAt or now > endsAt then
 		return nil
@@ -551,9 +500,10 @@ function ViewmodelMath.swapGun(swap: Swap, now: number, held: string, shown: str
 	return if shown and swap.awayAt then shown else held
 end
 
--- What reload and swap do to that gun; `tune` is its own motion. Use the pose before `out` is written again, and never
--- write to it: it can be swap.pose itself, which the next swap starts from.
-function ViewmodelMath.swapPose(swap: Swap, tune: Tune, now: number, reloadAlpha: number?, out: Pose): Pose
+-- What reload and swap do to that gun; `tune` is its own motion, `reload` what its reload does to it now (ReloadPlay;
+-- never `out`). Use the pose before `out` is written again, and never write to it: it can be swap.pose itself, which the
+-- next swap starts from.
+function ViewmodelMath.swapPose(swap: Swap, tune: Tune, now: number, reload: Pose, out: Pose): Pose
 	if swap.awayAt then
 		return ViewmodelMath.putAway(tune, now - swap.awayAt, swap.pose, out)
 	end
@@ -566,10 +516,7 @@ function ViewmodelMath.swapPose(swap: Swap, tune: Tune, now: number, reloadAlpha
 			dip = 1 - pose.y / (tune.swapIn[1].y :: number)
 		end
 	end
-	if reloadAlpha then
-		ViewmodelMath.add(pose, ViewmodelMath.sample(tune.reload, reloadAlpha, out), dip)
-	end
-	return pose
+	return ViewmodelMath.add(pose, reload, dip)
 end
 
 -- The 2x last-noodle glow's brightness multiplier at `time`: two smooth pulses a second.

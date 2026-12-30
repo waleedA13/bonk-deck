@@ -1,19 +1,22 @@
 --!strict
 -- The held weapon in first person (#82): our starter pistol (#177; a stand-in until #176's model lands), Chicken
 -- Blaster or Noodle Sniper held by the player's own arms, low and right of the crosshair, moving with the curves in
--- ViewmodelMath (idle, sway, walk bob, landing, kick, reload, swap, dodge, scope tuck, 2x glow).
+-- ViewmodelMath (idle, sway, landing, kick, swap, dodge, scope tuck, 2x glow), ViewmodelRun and ViewmodelReload.
 --   * One model per weapon, cloned once from ReplicatedStorage.Weapons the first time it's held, then reused.
 --   * Lives under the camera, local only. Every part is anchored, shadowless and out of collisions and queries.
 --   * Drawn at VIEW_SCALE: half the distance and half the size gives the same picture with half the wall poke-through.
 --   * Hidden when knocked out, ragdolled, spectating (#19), in the draft or at match end, or out of first person.
---   * Roblox's reduced motion setting turns off the idle, sway, bob, landing and dodge motion; kick, reload, swap and
---     scope stay.
+--   * Roblox's reduced motion setting turns off the idle, sway, run, landing and dodge motion; kick, swap and scope stay,
+--     and a reload keeps its hand but moves less and tosses nothing.
 -- Dodges (#296): DodgeController calls `dodge` on the press, so ping never delays the gun.
 -- Shots: FxController.shotFired calls `shot`, which starts the kick and says where the muzzle is for the puff.
+-- Reloads: the off hand fetches the ammo and brings it to the gun (ViewmodelReload has the motion, ReloadPlay says how
+-- much of it plays, ReloadProps makes the things). A card play or a swap takes the hand away from it.
 -- Cards (#138): `playCard` pulls the card out of the pocket with the off hand, shows its face, slams it onto the gun or
 -- plays that card's own hand and gun move, and puts the hand back (ViewmodelCard). Only the off hand moves, so firing never waits. `socket` and
 -- `socketCFrame` say where the card, hands, forearm, magazine and gun are, for CardFx's art.
--- Pure motion and its spec: ViewmodelMath, ViewmodelCard.
+-- Finish: ViewmodelLook paints gloss and soft shade on the gun.
+-- Pure motion and its specs: ViewmodelMath, ViewmodelRun, ViewmodelReload, ReloadPlay, ViewmodelCard.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -24,10 +27,15 @@ local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local StandInPistol = require(script.Parent.Parent.Parent.Weapons.StandInPistol)
+local ReloadPlay = require(script.Parent.ReloadPlay)
+local ReloadProps = require(script.Parent.ReloadProps)
 local ViewmodelArms = require(script.Parent.ViewmodelArms)
 local ViewmodelCard = require(script.Parent.ViewmodelCard)
+local ViewmodelLook = require(script.Parent.ViewmodelLook)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local ViewmodelMath = require(script.Parent.ViewmodelMath)
+local ViewmodelReload = require(script.Parent.ViewmodelReload)
+local ViewmodelRun = require(script.Parent.ViewmodelRun)
 
 type Pose = ViewmodelMath.Pose
 
@@ -50,8 +58,26 @@ Viewmodel.REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
 	* CFrame.Angles(0, math.rad(13), 0)
 	* CFrame.Angles(math.rad(7), 0, 0)
 
--- The off arm's three parts and where they sit on the gun, relative to the model's pivot (restored after a card).
-type OffArm = { hand: BasePart, lower: BasePart, upper: BasePart, hold: { CFrame }, moved: boolean }
+local GUN_SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the weapon model's own studs to studs as drawn
+
+-- The off arm's three parts and where they sit on the gun, relative to the model's pivot (restored after a card or a
+-- reload). `grip` is where the hand part holds things, `half` half its width in the gun's own units.
+type OffArm = {
+	hand: BasePart,
+	lower: BasePart,
+	upper: BasePart,
+	hold: { CFrame },
+	grip: CFrame,
+	half: number,
+	moved: boolean,
+}
+
+-- What a reload brings, takes out or covers up, made once with the gun.
+type Things = {
+	props: { [string]: ReloadProps.Prop }, -- `ammo`, `old` (what flies out first) and `cover`, as far as it has them
+	bits: { Part },
+	out: boolean, -- some of it is in the world
+}
 
 type Held = {
 	model: Model,
@@ -64,6 +90,10 @@ type Held = {
 	light: PointLight,
 	id: string,
 	off: OffArm?,
+	rest: { CFrame }, -- each of `gunParts` relative to the model's pivot
+	tossed: CFrame?, -- where that pivot really is while a toss turns the gun's own parts inside the hands
+	things: Things,
+	paint: ViewmodelLook.Paint?, -- gloss and shade on the gun
 	magazine: CFrame, -- relative to the model's pivot: under the gun's middle, or its `Magazine` attachment
 	back: CFrame, -- relative to the model's pivot: the gun's rear end, or its `Back` attachment
 }
@@ -80,6 +110,7 @@ local state = {
 	boostSpent = false, -- the 2x shot left; the glow waits for the server's Ammo to catch up
 	reloadStart = 0,
 	reloadEnd = 0,
+	reloadAgain = false, -- the gun was put away in the middle of this reload
 	dodgeAt = -math.huge,
 	dodgeSide = 0, -- how far the dash goes to the right and ahead (ViewmodelMath.dashParts)
 	dodgeAhead = 0,
@@ -87,9 +118,8 @@ local state = {
 	landAt = -math.huge,
 	landScale = 0,
 	fallSpeed = 0,
-	bobPhase = 0,
-	bobWeight = 0,
 	scope = 0,
+	fieldOfView = 70, -- the player's own setting: the camera's, but not while it is zoomed to the scope
 	glow = 0,
 	lastLook = nil :: Vector3?,
 	cardId = nil :: string?, -- the card being played (#138)
@@ -101,12 +131,28 @@ local cardPose = ViewmodelMath.newPose()
 -- What a cut or a replay dropped from the hand and the gun, faded out over ViewmodelCard.CARRY from carryAt.
 local carryHand, carryGun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 local carryAt = -math.huge
-local follow = ViewmodelMath.newPose() -- the gun's idle, sway, bob and landing this frame, for the held card
+local follow = ViewmodelMath.newPose() -- the gun's idle, sway, run and landing this frame, for the held card
 local cardSocket: CFrame? = nil -- where the card sits this frame, while one is in the hand
-local layer: { [string]: number } = { idle = 1, sway = 1, bob = 1, landing = 1 }
+local layer: { [string]: number } = { idle = 1, sway = 1, stride = 1, landing = 1 }
 local swayPos, swayVel, swayTarget = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
 local ordinary, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 local swap = ViewmodelMath.newSwap()
+local run = ViewmodelRun.new()
+local walk: ViewmodelRun.Now = {
+	time = 0,
+	dt = 0,
+	side = 0,
+	ahead = 0,
+	grounded = true,
+	dashing = false,
+	busy = false,
+	soft = 1,
+	calm = false,
+}
+local play = ReloadPlay.new()
+local playNow: ReloadPlay.Now =
+	{ id = "", dt = 0, alpha = nil, seconds = 0, free = true, again = false, changed = false }
+local reloadPose = ViewmodelMath.newPose()
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 
 local function build(id: string): Held?
@@ -141,6 +187,10 @@ local function build(id: string): Held?
 	end
 	-- Card mark sockets (#138): the weapon's own `Magazine` and `Back` attachments, else from its bounds.
 	local pivot = model:GetPivot()
+	local rest: { CFrame } = {}
+	for i, part in parts do
+		rest[i] = pivot:ToObjectSpace(part.CFrame)
+	end
 	local box, size = model:GetBoundingBox()
 	local centre = pivot:ToObjectSpace(box).Position
 	local function socketFrom(name: string, fallback: Vector3): CFrame
@@ -168,6 +218,17 @@ local function build(id: string): Held?
 	light.Range = Viewmodel.GLOW_LIGHT_RANGE
 	light.Enabled = false
 	light.Parent = glow
+	local reload = ViewmodelReload.of(id)
+	local props: { [string]: ReloadProps.Prop } = {}
+	if reload.ammo then
+		props.ammo = ReloadProps.ammo(reload.ammo.model)
+	end
+	if reload.old then
+		props.old = ReloadProps.ammo(reload.old.model)
+	end
+	if reload.cover then
+		props.cover = ReloadProps.cover()
+	end
 	return {
 		model = model,
 		gunParts = parts,
@@ -179,6 +240,14 @@ local function build(id: string): Held?
 		light = light,
 		id = id,
 		off = nil,
+		rest = rest,
+		tossed = nil,
+		things = {
+			props = props,
+			bits = ReloadProps.bits(ViewmodelReload.bitCount(reload)),
+			out = false,
+		},
+		paint = ViewmodelLook.paint(model, id, GUN_SCALE),
 		magazine = magazine,
 		back = back,
 	}
@@ -233,6 +302,8 @@ local function dress(h: Held, source: Model?)
 				pivot:ToObjectSpace(lower.CFrame),
 				pivot:ToObjectSpace(upper.CFrame),
 			},
+			grip = ViewmodelArms.grip(hand, "Left"),
+			half = hand.Size.X / 2 / GUN_SCALE,
 			moved = false,
 		}
 	end
@@ -258,7 +329,32 @@ local function get(id: string): Held?
 	return h
 end
 
--- Puts the off hand back on the gun after a card play (#138), relative to wherever the gun is now.
+-- Puts the gun's own parts back into the hands after a toss. The model's pivot hangs on them, so this comes first.
+local function settle(h: Held)
+	local pivot = h.tossed
+	if pivot then
+		h.tossed = nil
+		for i, part in h.gunParts do
+			part.CFrame = pivot * h.rest[i]
+		end
+	end
+end
+
+-- Takes a reload's things out of the world; they are kept for the next one.
+local function clearThings(things: Things)
+	if not things.out then
+		return
+	end
+	things.out = false
+	for _, prop in things.props do
+		ReloadProps.hide(prop)
+	end
+	for _, bit in things.bits do
+		bit.Parent = nil
+	end
+end
+
+-- Puts the off hand back on the gun after a card play (#138) or a reload, relative to wherever the gun is now.
 local function restoreOff(h: Held)
 	local off = h.off
 	if off and off.moved then
@@ -274,7 +370,8 @@ local function show(h: Held?, camera: Camera)
 		return
 	end
 	if shown then
-		restoreOff(shown) -- a swap or a hide in the middle of a card play
+		restoreOff(shown) -- a swap or a hide in the middle of a card play or a reload
+		clearThings(shown.things)
 		shown.model.Parent = nil
 	end
 	shown = h
@@ -299,6 +396,7 @@ function Viewmodel.shot(boosted: boolean): Vector3?
 	state.kickAt = os.clock()
 	state.kickBoosted = boosted
 	state.boostSpent = state.boostSpent or boosted
+	ViewmodelRun.shot(run, state.weapon, state.kickAt)
 	local muzzle = Viewmodel.muzzle()
 	return if muzzle then muzzle.WorldPosition else nil
 end
@@ -310,6 +408,7 @@ function Viewmodel.dodge(direction: Vector3)
 		state.dodgeSide, state.dodgeAhead = ViewmodelMath.dashParts(camera.CFrame.RightVector, direction)
 		state.dodgeAt = os.clock()
 		state.dodgeKeep = 1
+		ViewmodelRun.up(run, state.dodgeAt + ViewmodelMath.DODGE_SECONDS)
 	end
 end
 
@@ -382,54 +481,197 @@ local function turn(camera: Camera, dt: number): (number, number)
 	return -math.deg(yaw) * k, math.deg(pitch) * k
 end
 
-local CARD_SCALE = Viewmodel.ARMS_SIZE * Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the arms' drawn size
+local CARD_SCALE = Viewmodel.ARMS_SIZE * GUN_SCALE -- the arms' drawn size
 
--- The off hand during a card play (#138), `t` seconds in: blends from its place on the gun to the card pose
--- (ViewmodelCard), held at a screen position so it lands on the same spot at any field of view. The rest of the arm
--- hangs off the hand (ViewmodelArms.chain). Also sets where the card is for `socket("card")`.
-local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
-	local times = ViewmodelCard.TIMES
-	if t < 0 or t >= times.done then
-		cardSocket = nil
-		restoreOff(h)
+local drawnRest = Viewmodel.REST[WeaponConfig.DefaultWeaponId] -- of the gun on screen
+
+-- The pivot of the gun on screen in the camera's axes, `p` off its rest pose.
+local function pivotOf(p: Pose): CFrame
+	return CFrame.new((drawnRest + Vector3.new(p.x, p.y, p.z)) * Viewmodel.VIEW_SCALE)
+		* CFrame.Angles(math.rad(p.pitch), math.rad(p.yaw), math.rad(p.roll))
+		* Viewmodel.REST_ROTATION
+end
+
+local atPose = ViewmodelMath.newPose()
+
+-- The same pivot where its reload has the gun at key time `t`: what flies off a hit starts there.
+local function pivotAt(t: number): CFrame
+	ViewmodelReload.gun(play.reload, t, false, atPose)
+	atPose.y -= ViewmodelReload.low(play.id, t, state.fieldOfView)
+	return pivotOf(atPose)
+end
+
+local function aspectOf(camera: Camera): number
+	local viewport = camera.ViewportSize
+	return if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
+end
+
+local function onTouch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+local look: ViewmodelReload.Look = {
+	pivot = CFrame.identity,
+	scale = GUN_SCALE,
+	viewScale = Viewmodel.VIEW_SCALE,
+	hold = CFrame.identity,
+	wrist = CFrame.identity,
+	grip = CFrame.identity,
+	halfHand = 0,
+	fieldOfView = 70,
+	aspect = 16 / 9,
+	touch = false,
+}
+-- Where a reload has the off hand this frame, in the camera's axes (nil: it doesn't), and the bends that go with it.
+local reloadHand = { at = nil :: CFrame?, wrist = CFrame.identity, elbow = CFrame.identity }
+
+local function leftHold(h: Held): ViewmodelArms.Side
+	return (ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]).Left
+end
+
+local function findReloadHand(h: Held, camera: Camera, pivot: CFrame, calm: boolean)
+	local off = h.off
+	if not off or play.hand <= 0 then
+		reloadHand.at = nil
 		return
 	end
-	local weight = ViewmodelCard.handAt(state.cardId, t, calm, cardPose)
-	local left = ViewmodelCard.carry(os.clock() - carryAt)
-	ViewmodelMath.add(cardPose, carryHand, left)
-	ViewmodelMath.add(cardPose, follow, ViewmodelCard.FOLLOW) -- the body's motion, so the card isn't pinned to the glass
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-		cardPose.x += ViewmodelCard.TOUCH.x
-		cardPose.y += ViewmodelCard.TOUCH.y
+	local side = leftHold(h)
+	look.pivot, look.hold, look.wrist = pivot, off.hold[1], side.wrist
+	look.grip, look.halfHand = off.grip, off.half
+	look.fieldOfView, look.aspect, look.touch = camera.FieldOfView, aspectOf(camera), onTouch()
+	local at, wrist, away = ViewmodelReload.handAt(play.reload, play.t, look, play.hand, calm)
+	reloadHand.at, reloadHand.wrist = at, wrist
+	-- A straight arm off the gun: it heads down out of the view, so its open end never shows
+	reloadHand.elbow = side.elbow:Lerp(CFrame.identity, away)
+end
+
+-- The off hand: on the gun, at a reload's work (`reloadHand`), or with a card (#138), `t` seconds in, which takes it from
+-- either. The card's hand blends from there to the card pose (ViewmodelCard), held at a screen position so it lands on
+-- the same spot at any field of view. The rest of the arm hangs off the hand (ViewmodelArms.chain). Also sets where the
+-- card is for `socket("card")`.
+local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
+	local times = ViewmodelCard.TIMES
+	local cardUp = t >= 0 and t < times.done
+	if not cardUp then
+		cardSocket = nil
+		if not reloadHand.at then
+			restoreOff(h)
+			return
+		end
 	end
-	local viewport = camera.ViewportSize
-	local aspect = if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
-	local handAt = camera.CFrame * ViewmodelCard.place(cardPose, camera.FieldOfView, aspect, Viewmodel.VIEW_SCALE)
 	local off = h.off
-	if off then
-		local rest = Viewmodel.REST[h.id] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
-		local resting = camera.CFrame * CFrame.new(rest * Viewmodel.VIEW_SCALE) * Viewmodel.REST_ROTATION
-		handAt = ViewmodelCard.blend(h.model:GetPivot() * off.hold[1], resting * off.hold[1], handAt, weight)
+	local handAt = if reloadHand.at then camera.CFrame * reloadHand.at else CFrame.identity
+	if off and not reloadHand.at then
+		handAt = h.model:GetPivot() * off.hold[1]
 	end
-	-- In the fingers all the way, the swing onto the gun too
-	cardSocket = if weight > 0 and ViewmodelCard.socketUp(t, carryHand, left)
-		then ViewmodelCard.cardOn(handAt, CARD_SCALE)
-		else nil
+	local weight = 0
+	if cardUp then
+		weight = ViewmodelCard.handAt(state.cardId, t, calm, cardPose)
+		local left = ViewmodelCard.carry(os.clock() - carryAt)
+		ViewmodelMath.add(cardPose, carryHand, left)
+		ViewmodelMath.add(cardPose, follow, ViewmodelCard.FOLLOW) -- the body's motion, so the card isn't pinned to the glass
+		if onTouch() then
+			cardPose.x += ViewmodelCard.TOUCH.x
+			cardPose.y += ViewmodelCard.TOUCH.y
+		end
+		local onCard = camera.CFrame
+			* ViewmodelCard.place(cardPose, camera.FieldOfView, aspectOf(camera), Viewmodel.VIEW_SCALE)
+		if off then
+			local resting = camera.CFrame * pivotOf(ViewmodelMath.ZERO)
+			handAt = ViewmodelCard.blend(handAt, resting * off.hold[1], onCard, weight, leftHold(h).lean)
+		else
+			handAt = onCard
+		end
+		-- In the fingers all the way, the swing onto the gun too
+		cardSocket = if weight > 0 and ViewmodelCard.socketUp(t, carryHand, left)
+			then ViewmodelCard.cardOn(handAt, CARD_SCALE)
+			else nil
+	end
 	if not off then
 		return -- no arms yet: the card still has its place
 	end
-	local pose = (ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]).Left
+	local side = leftHold(h)
+	local wrist, elbow = side.wrist, side.elbow
+	if reloadHand.at then
+		wrist, elbow = reloadHand.wrist, reloadHand.elbow
+	end
 	local lowerAt, upperAt = ViewmodelArms.chain(
 		off.hand,
 		off.lower,
 		off.upper,
 		"Left",
 		handAt,
-		pose.wrist:Lerp(ViewmodelCard.WRIST, weight),
-		pose.elbow:Lerp(ViewmodelCard.ELBOW, weight)
+		wrist:Lerp(ViewmodelCard.WRIST, weight),
+		elbow:Lerp(ViewmodelCard.ELBOW, weight)
 	)
 	off.hand.CFrame, off.lower.CFrame, off.upper.CFrame = handAt, lowerAt, upperAt
 	off.moved = true
+end
+
+local function put(prop: ReloadProps.Prop?, camera: Camera, at: CFrame?, size: number, fade: number)
+	if not prop then
+		return
+	end
+	if at and size > 0 then
+		ReloadProps.place(prop, camera.CFrame * at, size, camera, fade)
+	else
+		ReloadProps.hide(prop)
+	end
+end
+
+-- A reload's things: the ammo in the hand, in the air or on the gun, what flies out first, the empty window, the crumbs.
+-- They go away with the hand.
+local function drawThings(h: Held, camera: Camera, pivot: CFrame, fade: number, calm: boolean)
+	local things, reload, t, weight = h.things, play.reload, play.t, play.hand
+	local hand = reloadHand.at
+	if not hand or fade >= 1 then
+		clearThings(things)
+		return
+	end
+	things.out = true
+	local low = ViewmodelReload.low(h.id, t, state.fieldOfView)
+	local at, size = ViewmodelReload.ammoAt(reload, t, look, hand, weight, calm, low, pivotOf, play.letGo)
+	put(things.props.ammo, camera, at, size * GUN_SCALE, fade)
+	at, size = nil, 0
+	if not calm then
+		at, size = ViewmodelReload.oldAt(reload, play.at, play.seconds, GUN_SCALE, pivotAt)
+	end
+	put(things.props.old, camera, at, size * weight * GUN_SCALE, fade)
+	local window = pivot * CFrame.new(ViewmodelReload.COVER_AT * GUN_SCALE)
+	put(things.props.cover, camera, window, ViewmodelReload.cover(reload, t) * weight * GUN_SCALE, fade)
+	for i, bit in things.bits do
+		local bitAt: CFrame?, width: number, color: ViewmodelReload.BitColor = nil, 0, "corn"
+		if weight >= 1 and not calm then
+			bitAt, width, color = ViewmodelReload.bitAt(reload, i, play.at, play.seconds, GUN_SCALE, pivotAt)
+		end
+		if bitAt then
+			bit.Size = Vector3.new(width, 0.8 * width, width)
+			bit.CFrame = camera.CFrame * bitAt
+			bit.LocalTransparencyModifier = fade
+			if not bit.Parent then
+				bit.Color = ReloadProps.BIT_COLORS[color]
+				bit.Parent = camera
+			end
+		elseif bit.Parent then
+			bit.Parent = nil
+		end
+	end
+end
+
+-- Throws the gun inside the hands: only its own parts turn, until `settle` puts them back.
+local function toss(h: Held, calm: boolean)
+	local thrown = if play.hand > 0
+		then ViewmodelReload.tossAt(play.reload, play.t, play.hand, calm, play.letGo)
+		else nil
+	if not thrown then
+		return
+	end
+	local pivot = h.model:GetPivot()
+	h.tossed = pivot
+	local at = pivot * (thrown.Rotation + thrown.Position * GUN_SCALE)
+	for i, part in h.gunParts do
+		part.CFrame = at * h.rest[i]
+	end
 end
 
 local function step(dt: number)
@@ -439,12 +681,17 @@ local function step(dt: number)
 		return
 	end
 	local id = state.weapon
+	if shown then
+		settle(shown)
+	end
 	if not id or not isVisible(player, camera) then
 		show(nil, camera)
 		cardSocket = nil
 		state.cardAt = -math.huge -- no card play carries over a knockout or a menu
 		state.lastLook = nil
 		state.fallSpeed = 0 -- a knockout in mid-air must not dip the gun on respawn
+		ViewmodelRun.rest(run)
+		ReloadPlay.rest(play)
 		return
 	end
 	local clock = os.clock()
@@ -464,6 +711,7 @@ local function step(dt: number)
 		return
 	end
 	local drawTune = ViewmodelMath.tuning(drawId)
+	drawnRest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 
 	-- Scope (Sniper): tuck away while the camera is zoomed to the scope.
 	local scopeFov = WeaponConfig.Weapons[id] and WeaponConfig.Weapons[id].scopeFieldOfView
@@ -473,6 +721,9 @@ local function step(dt: number)
 		if scoped then 1 else 0,
 		dt / (if scoped then ViewmodelMath.SCOPE_IN else ViewmodelMath.SCOPE_OUT)
 	)
+	if not scoped then
+		state.fieldOfView = camera.FieldOfView
+	end
 
 	-- The motion state picks how much of the always-on layers to keep.
 	local kickKeys = if state.kickBoosted then drawTune.kickBoosted else drawTune.kick
@@ -499,15 +750,27 @@ local function step(dt: number)
 			state.cardAt = clock - cut
 		end
 	end
+	local cardT = clock - state.cardAt
+	local cardUp = cardT >= 0 and cardT < ViewmodelCard.TIMES.done
+
+	-- How much of the reload plays. A gun on its way down has let go of its own.
+	playNow.id, playNow.dt = drawId, dt
+	playNow.alpha = if swap.awayAt then nil else reloadAlpha
+	playNow.seconds = state.reloadEnd - state.reloadStart
+	playNow.free, playNow.again = not cardUp, state.reloadAgain
+	playNow.changed = h.model:GetAttribute("CardChanged") ~= nil -- CardGunFx: what it adds must not go round in a toss
+	ReloadPlay.step(play, playNow)
+	ReloadPlay.pose(play, calm, state.fieldOfView, reloadPose)
+
 	local target = ViewmodelMath.LAYERS[mode]
 	local rate = dt / ViewmodelMath.BLEND_SECONDS
-	for name, value: number in target :: any do
-		layer[name] = approach(layer[name], if calm then 0 else value, rate)
+	for name, value in layer do
+		layer[name] = approach(value, if calm then 0 else (target :: any)[name], rate)
 	end
 
 	-- Always-on layers.
 	ViewmodelMath.clear(ordinary)
-	ViewmodelMath.add(ordinary, ViewmodelMath.idle(drawTune, clock, scratch), layer.idle)
+	ViewmodelMath.add(ordinary, ViewmodelMath.idle(drawTune, clock, scratch), layer.idle * (1 - 0.7 * run.weight))
 
 	local h2, v2 = turn(camera, dt)
 	ViewmodelMath.swayTarget(drawTune, h2, v2, swayTarget)
@@ -528,15 +791,14 @@ local function step(dt: number)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = humanoid and humanoid.RootPart
+	walk.side, walk.ahead, walk.grounded = 0, 0, true
 	if humanoid and root then
 		local velocity = root.AssemblyLinearVelocity
 		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
-		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-		local want = ViewmodelMath.walk(grounded, humanoid.MoveDirection.Magnitude > 0, speed)
-		local blend = if want > state.bobWeight then drawTune.bob.blendIn else drawTune.bob.blendOut
-		state.bobWeight = approach(state.bobWeight, want, dt / blend)
-		if state.bobWeight > 0 then
-			state.bobPhase = (state.bobPhase + 2 * math.pi * drawTune.bob.hz * dt) % (2 * math.pi)
+		walk.grounded = grounded
+		if humanoid.MoveDirection.Magnitude > 0 then -- sliding on after a dodge or a push is no walk
+			local level = Vector3.new(velocity.X, 0, velocity.Z)
+			walk.side, walk.ahead = ViewmodelMath.dashParts(camera.CFrame.RightVector, level)
 		end
 		if not grounded then
 			state.fallSpeed = math.max(state.fallSpeed, -velocity.Y)
@@ -546,7 +808,15 @@ local function step(dt: number)
 			state.fallSpeed = 0
 		end
 	end
-	ViewmodelMath.add(ordinary, ViewmodelMath.bob(drawTune, state.bobPhase, state.bobWeight, scratch), layer.bob)
+	walk.time, walk.dt, walk.calm = clock, dt, calm
+	walk.dashing = dodgeT < ViewmodelRun.DASH_SETTLE
+	walk.busy = cardUp or not (mode == "normal" or mode == "firing")
+	walk.soft = target.run
+	if reloadAlpha then
+		ViewmodelRun.up(run, clock + ViewmodelRun.UP_AFTER_RELOAD)
+	end
+	ViewmodelRun.step(run, walk)
+	ViewmodelMath.add(ordinary, ViewmodelRun.motion(run, drawId, layer.stride, scratch))
 	ViewmodelMath.add(
 		ordinary,
 		ViewmodelMath.sample(drawTune.landing, clock - state.landAt, scratch),
@@ -564,7 +834,7 @@ local function step(dt: number)
 			ViewmodelMath.add(ordinary, scratch, state.dodgeKeep)
 		end
 		-- A card's gun move (#138): from its play's activation, or on its own (gunMotion). Inside the limit box.
-		ViewmodelMath.add(ordinary, ViewmodelCard.gunAt(state.cardId, clock - state.cardAt, scratch))
+		ViewmodelMath.add(ordinary, ViewmodelCard.gunAt(state.cardId, cardT, scratch))
 		ViewmodelMath.add(ordinary, carryGun, ViewmodelCard.carry(clock - carryAt))
 		local moveT = clock - state.gunMoveAt
 		if moveT >= 0 and moveT < 1 then
@@ -574,21 +844,27 @@ local function step(dt: number)
 	ViewmodelMath.limit(drawTune, ordinary)
 
 	-- State motions that lower the gun on purpose (not limited).
-	ViewmodelMath.add(ordinary, ViewmodelMath.swapPose(swap, drawTune, clock, reloadAlpha, scratch))
+	ViewmodelMath.add(ordinary, ViewmodelRun.carry(run, drawId, scratch))
+	ordinary.y -= ViewmodelReload.wide(state.fieldOfView) * ViewmodelReload.WIDE.run * ViewmodelRun.weight(run)
+	ViewmodelMath.add(ordinary, ViewmodelMath.swapPose(swap, drawTune, clock, reloadPose, scratch))
 	local fade = ViewmodelMath.scope(state.scope, scratch)
 	ViewmodelMath.add(ordinary, scratch)
 
-	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
-	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
-	local rotation = CFrame.Angles(math.rad(ordinary.pitch), math.rad(ordinary.yaw), math.rad(ordinary.roll))
-	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * Viewmodel.REST_ROTATION)
-	poseOffHand(h, camera, clock - state.cardAt, calm)
+	local pivot = pivotOf(ordinary)
+	h.model:PivotTo(camera.CFrame * pivot)
+	findReloadHand(h, camera, pivot, calm)
+	poseOffHand(h, camera, cardT, calm)
+	drawThings(h, camera, pivot, fade, calm)
+	toss(h, calm)
 
 	if math.abs(fade - hiddenFade) > 0.01 then
 		hiddenFade = fade
 		for _, part in h.parts do
 			part.LocalTransparencyModifier = fade
 		end
+	end
+	if h.paint then
+		ViewmodelLook.update(h.paint, fade)
 	end
 
 	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck. Off while
@@ -729,6 +1005,7 @@ function Viewmodel.start()
 		local endsAt = player:GetAttribute("ReloadEndsAt")
 		local t = now()
 		if typeof(endsAt) == "number" and endsAt > t then
+			state.reloadAgain = reloadStarts[endsAt] ~= nil
 			state.reloadStart, state.reloadEnd = ViewmodelMath.reloadStart(reloadStarts, endsAt, t), endsAt
 		else
 			state.reloadEnd = 0
