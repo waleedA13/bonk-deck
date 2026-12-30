@@ -113,16 +113,17 @@ def tube(keys, count, wide, ridge):
 
 
 # How far out, how high, half width, thickness, for the four strips
-STRIP = [(0.2, 0.68, 0.22, 0.05), (0.4, 0.5, 0.34, 0.07), (0.62, 0.25, 0.4, 0.075), (0.86, 0.1, 0.38, 0.07), (1.02, 0.08, 0.3, 0.06), (1.11, 0.09, 0.21, 0.055), (1.16, 0.11, 0.1, 0.045)]
+STRIP = [(0.2, 0.68, 0.22, 0.05), (0.4, 0.5, 0.34, 0.07), (0.62, 0.25, 0.4, 0.075), (0.86, 0.1, 0.38, 0.07), (1.02, 0.06, 0.3, 0.06), (1.11, 0.045, 0.21, 0.055), (1.16, 0.035, 0.1, 0.045)]
 # Degrees, length, width, how high the tip curls: the card's three, and one behind
-STRIPS = [(322, 1.05, 1.1, 0.04), (55, 1.05, 1.0, 0.16), (160, 0.98, 0.9, 0.04), (248, 1.05, 0.95, 0.5)]
+STRIPS = [(322, 1.05, 1.1, 0), (55, 1.05, 1.0, 0.24), (160, 0.98, 0.9, 0), (248, 1.05, 0.95, 0.55)]
 # Round the strip: across (-1 to 1), up (-1 to 1). Starts under it; the cream lies between the two rims
 SHAPE = [(0, -1), (-0.85, -0.6), (-1, 0.3), (-0.84, 1), (0, 0.35), (0.84, 1), (1, 0.3), (0.85, -0.6)]
-INK_SHAPE = [(0, -1), (-0.85, -0.6), (-0.95, -0.1), (0, -0.4), (0.95, -0.1), (0.85, -0.6)]
-STATIONS = [0, 0.16, 0.32, 0.47, 0.6, 0.72, 0.83, 0.92, 1]
+# Its ink goes round the edge at half height: over the rim it would show from above, under it from below
+INK_SHAPE = [(0, -1), (-0.88, -0.7), (-1, -0.1), (0, -0.1), (1, -0.1), (0.88, -0.7)]
+STATIONS = [0, 0.18, 0.36, 0.52, 0.66, 0.78, 0.86, 0.92, 0.965, 1]
 
 
-def strip(angle, long, broad, curl, shape, under=0.0):
+def strip(angle, long, broad, curl, shape, ink=0.0):
     a = math.radians(angle)
     out, side = np.array((math.sin(a), 0, math.cos(a))), np.array((math.cos(a), 0, -math.sin(a)))
 
@@ -138,8 +139,9 @@ def strip(angle, long, broad, curl, shape, under=0.0):
         up = np.cross(along, side)
         if np.dot(up, np.array((0, 1, 0)) - out * 0.5) < 0:
             up = -up
-        flat = 1 if t < 0.9 else 0  # the hollow runs out before the tip, or it ends in a notch
-        loop = [middle(t) + side * w * broad * x + up * (h * (u if u < 0 else 0.35 + (u - 0.35) * flat) - under) for x, u in shape]
+        flat = min(max((0.95 - t) / 0.15, 0), 1)  # the hollow runs out before the tip, or it ends in a notch
+        foot = middle(t) + along * ink * 0.6 * (t == 1)
+        loop = [foot + side * (w * broad + ink * (t < 1)) * x + up * (h * (u if u < 0 else 0.35 + (u - 0.35) * flat) - ink * (u < -0.5)) for x, u in shape]
         loops.append(loop + [loop[0]])
     return loops
 
@@ -164,7 +166,7 @@ def picture():
         (v > 0.965, SHADOW),
     ])
     # u goes round the strip, v out to its tip. The cream keeps a wide yellow rim
-    inner = lambda v: 0.098 * np.sqrt(np.clip((0.93 - v) / 0.2, 0, 1))
+    inner = lambda v: 0.098 * np.sqrt(np.clip((0.95 - v) / 0.09, 0, 1))
     paint(FLAP, lambda u, v: [
         (np.abs(u - 0.5) > 0.25, EDGE),
         (np.abs(u - 0.5) < inner(v) + 0.012, SHADOW),
@@ -189,12 +191,12 @@ def picture():
 def peel():
     add(*rings(tube(TRUNK, 9, 15, 0.035), BODY, closed_top=False))
     add(*rings(tube(NECK, 4, 10, 0.05), STEM, closed_bottom=False))
-    add(*rings(tube(TRUNK, 6, 10, 0.03), BODY, closed_top=False), inside_out=OUTLINE)
+    slim = [(x, y, z, r - 0.07 * (y < 0.6)) for x, y, z, r in TRUNK]  # no ink of the body through the flaps
+    add(*rings(tube(slim, 6, 10, 0.03), BODY, closed_top=False), inside_out=OUTLINE)
     add(*rings(tube(NECK, 3, 8, 0), STEM, closed_bottom=False), inside_out=OUTLINE)
     for shape in STRIPS:
         add(*rings(strip(*shape, SHAPE), FLAP, rows=STATIONS))
-        # The ink lies lower than its strip, or it would show through the cream
-        add(*rings(strip(*shape, INK_SHAPE, 0.035), FLAP), inside_out=0.06)
+        add(*rings(strip(*shape, INK_SHAPE, 0.065), FLAP), inside_out=1e-6)
     p, n, t, f = take()
     p[:, 1] -= p[:, 1].min()
     return p, n, t, f
