@@ -268,8 +268,8 @@ describe("ScopeRing.draw", function()
 					expect(d.Transparency).toBeCloseTo(clear, 5)
 				end
 			end
-			expect(strokes).toBe(8) -- four bands, four ticks
-			for _, face in { part("Lid"), part("LidInk"), part("Tick") } do
+			expect(strokes).toBe(10) -- six bands, four ticks
+			for _, face in { part("Lid"), part("LidInk"), part("Tick"), part("Across"), part("Down") } do
 				expect(face.BackgroundTransparency).toBeCloseTo(clear, 5)
 			end
 		end
@@ -277,7 +277,14 @@ describe("ScopeRing.draw", function()
 
 	it("lays the ink, the blue and the line round the eye, in step with the screen's height", function()
 		-- From the eye's edge outwards, in 360ths of the screen's height.
-		local bands = { Rim = { -2, 18 }, Ring = { 0.5, 15.5 }, Track = { 0, 5 }, Line = { 1, 5 } }
+		local bands = {
+			Rim = { -2, 44 },
+			Ring = { 0.5, 41 },
+			Under = { 28, 41 },
+			Shine = { 13, 18 },
+			Track = { 0, 5 },
+			Line = { 1, 5 },
+		}
 		for _, height in { 360, 1080 } do
 			ScopeRing.draw(view, aimed(1), height, false)
 			for name, band in bands :: { [string]: { number } } do
@@ -292,7 +299,7 @@ describe("ScopeRing.draw", function()
 
 	it("puts the blue over its ink, and the line on top", function()
 		local below = 0
-		for _, name in { "LidInk", "Lid", "Rim", "Ring", "Track", "Line" } do
+		for _, name in { "LidInk", "Lid", "Rim", "Ring", "Under", "Shine", "Track", "Line" } do
 			expect(part(name).ZIndex).toBeGreaterThan(below)
 			below = part(name).ZIndex
 		end
@@ -302,6 +309,38 @@ describe("ScopeRing.draw", function()
 		end
 		expect(color("Ring")).never.toEqual(color("Rim"))
 		expect(color("Line")).never.toEqual(color("Track"))
+	end)
+
+	it("fills the screen's height with a thick tube, and leaves the sides of a phone free", function()
+		draw(aimed(1))
+		local outer = view.eye.Size.Y.Scale / 2 + 44 / 360
+		expect(outer).toBeGreaterThan(0.55) -- off the top and bottom
+		expect(outer).toBeLessThan(0.6) -- a 4:3 screen, the narrowest, is 0.67 to each side
+	end)
+
+	it("draws two thin lines through the middle, from ring to ring, that never hop", function()
+		local scope = aimed(1)
+		for _, blink in { 0, 1 } do
+			scope.blink = blink
+			draw(scope)
+			local radius, hop = view.eye.Size.Y.Scale / 2, 0.5 - view.eye.Position.Y.Scale
+			expect(view.hairs.Position).toEqual(UDim2.fromScale(0.5, 0.5))
+			expect(view.hairs.SizeConstraint).toBe(Enum.SizeConstraint.RelativeYY)
+			local reach = view.hairs.Size.Y.Scale / 2
+			expect(reach).toBeGreaterThan(radius + hop) -- no gap to the ring
+			expect(reach).toBeLessThan(radius - hop + 44 / 360) -- and no end sticks out of it
+		end
+		for _, name in { "Across", "Down" } do
+			local line = part(name)
+			expect(line.Position).toEqual(UDim2.fromScale(0.5, 0.5))
+			local long, thin =
+				math.max(line.Size.X.Scale, line.Size.Y.Scale), math.min(line.Size.X.Scale, line.Size.Y.Scale)
+			expect(long).toBe(1)
+			expect(thin * 360).toBeLessThan(1.6) -- a far target still shows round it
+		end
+		expect(view.hairs.ZIndex).toBeGreaterThan(view.shade.ZIndex)
+		expect(view.eye.ZIndex).toBeGreaterThan(view.hairs.ZIndex) -- under the lid and the ring
+		expect(view.cross.ZIndex).toBeGreaterThan(view.eye.ZIndex)
 	end)
 
 	it("shows its cross only where nothing else marks the middle", function()

@@ -132,10 +132,10 @@ function BlasterController.start()
 		return currentPace
 	end
 
-	-- The scope (Noodle Sniper), while Scope is held and the gun is on screen.
+	-- The scope (Noodle Sniper), while Scope is held. It shows only with the gun (`shown` below).
 	input.Scope.Pressed:Connect(function()
 		local zoomed = heldStats().scopeFieldOfView
-		if zoomed and Viewmodel.isShown() then
+		if zoomed then
 			Scope.press(zoomed)
 		end
 	end)

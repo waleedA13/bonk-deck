@@ -228,9 +228,9 @@ function ScopeTiming.fieldOfView(scope: Scope, normal: number, zoomed: number): 
 end
 
 -- How much slower to turn than at `normal`: the zoom's own ratio, so aim feels the same on screen, times the player's
--- `sensitivity` for the scope. Both come in with the zoom.
+-- `sensitivity` for the scope. It comes in with the zoom, in one ease: two would go past the end on the way.
 function ScopeTiming.turnRatio(scope: Scope, normal: number, zoomed: number, sensitivity: number): number
-	return ScopeTiming.fieldOfView(scope, normal, zoomed) / normal * (1 + (sensitivity - 1) * scope.zoom)
+	return 1 + (zoomed / normal * sensitivity - 1) * scope.zoom
 end
 
 return ScopeTiming

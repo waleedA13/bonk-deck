@@ -93,10 +93,13 @@ end
 
 function Scope.step(rig: Rig, camera: Camera, now: number, dt: number, held: Held, reducedMotion: boolean)
 	if not held.shown then
+		local aiming = timing.held
 		ScopeTiming.stop(timing)
+		timing.held = aiming -- a phone's aim button stays on, so the scope comes back with the gun
+	else
+		ScopeTiming.step(timing, now, dt, held.reloadEndsAt, held.reloadSeconds, reducedMotion)
 	end
-	ScopeTiming.step(timing, now, dt, held.reloadEndsAt, held.reloadSeconds, reducedMotion)
-	up = timing.held and (reducedMotion or not timing.out)
+	up = held.shown and timing.held and (reducedMotion or not timing.out)
 
 	if timing.zoom > 0 or zoomed then -- once more at 0, to put everything back
 		zoomed = timing.zoom > 0

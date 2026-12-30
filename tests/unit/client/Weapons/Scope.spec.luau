@@ -82,7 +82,20 @@ describe("Scope", function()
 		expect(Scope.isUp()).toBe(false)
 	end)
 
-	it("eases the turning speed with the zoom, never faster than normal and never the wrong way", function()
+	it("never turns faster on the way in than without the scope or at its end, whatever the settings", function()
+		for _, choice in { { 70, 2 }, { 110, 3 }, { 60, 1 } } do
+			settings.FieldOfView, settings.ScopeSensitivity = choice[1], choice[2]
+			local most = math.max(1, ZOOMED / choice[1] * choice[2])
+			Scope.press(ZOOMED)
+			run(0.2, function()
+				expect(Scope.turnRatio()).toBeLessThanOrEqual(most + 1e-6)
+			end)
+			Scope.release()
+			run(0.3)
+		end
+	end)
+
+	it("eases the turning speed with the zoom, and never the wrong way", function()
 		local last = 1
 		Scope.press(ZOOMED)
 		run(0.2, function()
@@ -136,22 +149,35 @@ describe("Scope", function()
 		expect(mouse.MouseIcon).toBe("mine")
 	end)
 
-	it("ends on the next frame when the gun is hidden or you are knocked out, and needs a new press", function()
+	it("ends on the next frame when you are knocked out, and needs a new press", function()
 		Scope.press(ZOOMED)
 		run(0.3)
 		Scope.stop()
 		run(FRAME)
 		expectNormalView()
-
-		Scope.press(ZOOMED)
-		run(0.3)
-		shown = false
-		run(FRAME)
-		expectNormalView()
-		shown = true
 		run(0.3)
 		expectNormalView()
 	end)
+
+	it(
+		"is gone while the gun is hidden, and there again with it if you still aim, as the phone's button says",
+		function()
+			shown = false
+			Scope.press(ZOOMED)
+			run(0.3, expectNormalView)
+			expect(Scope.isUp()).toBe(false)
+			shown = true
+			run(0.3)
+			expect(rig.ring.gui.Enabled).toBe(true)
+			shown = false
+			run(FRAME)
+			expectNormalView()
+			Scope.release()
+			shown = true
+			run(0.3)
+			expectNormalView()
+		end
+	)
 
 	it("eases out at a weapon swap and needs a new press", function()
 		Scope.press(ZOOMED)

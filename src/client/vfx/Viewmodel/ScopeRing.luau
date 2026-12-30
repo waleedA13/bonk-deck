@@ -1,15 +1,16 @@
 --!strict
--- What you look through with the Noodle Sniper (#312): the inside of its googly eye. A blue ring with a slanted lid at the
--- top closes in, a thin cross marks the middle, and once it has been closed a while the screen outside darkens. The lid
--- blinks at a shot and comes down in a reload, both only if you stay zoomed in for it; the mint line inside the ring
--- fills with the reload.
+-- What you look through with the Noodle Sniper (#312): the inside of its googly eye. A thick blue tube with a slanted lid
+-- at the top closes in until it fills the screen's height, two thin lines cross in the middle, and once it has been
+-- closed a while the screen outside darkens. The lid blinks at a shot and comes down in a reload, both only if you stay
+-- zoomed in for it; the mint line inside the ring fills with the reload.
 -- Only a picture: ScopeTiming says when, the server never reads it, and it takes no taps.
 --   build   once, then parent `gui`
 --   draw    once per frame, after ScopeTiming.step
 -- All of it is frames, strokes and gradients: no image to load, and no new instances per frame.
 -- The numbers are from the approved motion preview (rmp-vault, Assets/refs/bonk-deck/motion-preview: `AIM` in next.js and
--- `drawHud` in main.js), whose lines are drawn for a screen 360 px high. Left out: there the ring also lights up for a
--- moment as a reload ends, and at a shot under Reduced Motion.
+-- `drawHud` in main.js), whose lines are drawn for a screen 360 px high. The thick tube and the lines from side to side
+-- came later (hatimthegoat-ui, 2026-12-29). Left out: there the ring also lights up for a moment as a reload ends, and
+-- at a shot under Reduced Motion.
 -- Weapons/Scope puts it in the game and hides the mouse cursor, which would sit in the middle of the cross.
 -- Spec: tests/unit/client/vfx/Viewmodel/ScopeRing.spec.luau
 
@@ -24,6 +25,8 @@ local ScopeRing = {}
 local BLUE = Color3.fromHex("#3A9BE2") -- the sniper's own blue (`sniper_blue` in weapon_lib.py)
 local MINT = Color3.fromHex("#A6F9CB") -- the pale rim of its noodle (#270)
 local INK = UiStyle.Colors.Ink
+local UNDER = BLUE:Lerp(INK, 0.35) -- the tube's far side
+local SHINE = BLUE:Lerp(UiStyle.Colors.Text, 0.45)
 
 -- Shares of the screen's height.
 local RADIUS = 0.45
@@ -42,6 +45,8 @@ local SLANT = math.atan(0.16) -- the lid's edge climbs to the right
 local STEP = 0.001 -- a hard edge in a gradient
 local LINES = 360 -- px of screen height the widths below are for
 local LID_INK = 5
+local HAIR = 1.25
+local HAIR_IN = 20 -- how far the lines go on under the ring, so a blink never shows their ends
 
 ScopeRing.HOLE = 1 / 4.5 -- the hole's share of the shade, so the shade is over the corners of a 32:9 screen too
 
@@ -59,6 +64,7 @@ export type View = {
 	shade: Frame,
 	eye: Frame,
 	cross: Frame,
+	hairs: Frame, -- the two lines through the middle
 	lid: UIGradient,
 	lidInk: UIGradient,
 	line: UIGradient,
@@ -145,7 +151,13 @@ function ScopeRing.build(): View
 	hole.Transparency = step(ScopeRing.HOLE, 1)
 	hole.Parent = shade
 
-	local eye = frame("Eye", gui, INK, 2)
+	local hairs = frame("Hairs", gui, INK, 2) -- where the shots go, like the cross: they never hop
+	hairs.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	hairs.BackgroundTransparency = 1
+	local across, down = frame("Across", hairs, INK, 1), frame("Down", hairs, INK, 1)
+	across.Size, down.Size = UDim2.fromScale(1, HAIR / LINES), UDim2.fromScale(HAIR / LINES, 1)
+
+	local eye = frame("Eye", gui, INK, 3)
 	eye.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	eye.BackgroundTransparency = 1
 
@@ -172,19 +184,21 @@ function ScopeRing.build(): View
 		insets[round], lines[stroke] = from, width
 		return stroke
 	end
-	band("Rim", INK, 3, -2, 20)
-	band("Ring", BLUE, 4, 0.5, 15)
-	band("Track", INK, 5, 0, 5) -- from under the ink, or a hairline of the blue shows beside the line
+	band("Rim", INK, 3, -2, 46)
+	band("Ring", BLUE, 4, 0.5, 40.5)
+	band("Under", UNDER, 5, 28, 13)
+	band("Shine", SHINE, 6, 13, 5)
+	band("Track", INK, 7, 0, 5) -- from under the ink, or a hairline of the blue shows beside the line
 	local line = Instance.new("UIGradient")
 	line.Type = Enum.GradientType.Conical
 	line.Rotation = -90 -- from the top, clockwise
-	line.Parent = band("Line", MINT, 6, 1, 4)
+	line.Parent = band("Line", MINT, 8, 1, 4)
 
-	local cross = frame("Cross", gui, INK, 3) -- in the middle of the screen, where the shots go: it never hops
+	local cross = frame("Cross", gui, INK, 4) -- in the middle of the screen, where the shots go: it never hops
 	cross.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	cross.Size = UDim2.fromScale(18 / LINES, 18 / LINES)
 	cross.BackgroundTransparency = 1
-	local faces = { lidInkFace, lidFace }
+	local faces = { lidInkFace, lidFace, across, down }
 	for _, side in { Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(-1, 0), Vector2.new(0, -1) } do
 		local tick = frame("Tick", cross, UiStyle.Colors.Text, 1)
 		local middle = side * 6.5 / 18
@@ -202,6 +216,7 @@ function ScopeRing.build(): View
 		shade = shade,
 		eye = eye,
 		cross = cross,
+		hairs = hairs,
 		lid = lidEdge,
 		lidInk = lidInk,
 		line = line,
@@ -226,6 +241,8 @@ function ScopeRing.draw(view: View, scope: ScopeTiming.Scope, height: number, re
 	view.eye.Size = UDim2.fromScale(across, across)
 	view.shade.Size = UDim2.fromScale(across / ScopeRing.HOLE, across / ScopeRing.HOLE)
 	view.shade.BackgroundTransparency = 1 - look.dark
+	local reach = across + 2 * HAIR_IN / LINES
+	view.hairs.Size = UDim2.fromScale(reach, reach)
 
 	local clear = 1 - look.opacity
 	for stroke, width in view.lines do
