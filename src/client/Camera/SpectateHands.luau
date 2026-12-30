@@ -1,83 +1,45 @@
 --!strict
--- The arms and gun of the fighter you watch (#265), in first person and moving like your own. Spectate hides their body, or
--- you would look out of the inside of their head, and that took their hands and their gun too.
---   * Viewmodel draws the local player and nobody else. This is a second, smaller one from the same parts: ViewmodelArms
---     copies their arms, ViewmodelMath, ViewmodelRun, ViewmodelReload and ReloadPlay move them. Only the state is here.
---   * It shows what every client is told anyway, no remote of its own: the Player attributes `Weapon`, `ReloadEndsAt` and
---     `ReloadTime`, and the shots (ShotFired). A bot has no such attributes: its gun is the one it last shot with, the
---     starter pistol until then, and its reloads don't show.
---   * Left out: sway, landing, dodge, the scope, the 2x glow, a card play, and what flies in a reload (the toss, crumbs,
---     the sniper's old noodle). Their cards' looks on the gun too: CardPieceFx.gun must not take this gun for yours, so it
---     hangs in a folder of its own.
---   * Reduced Motion, as in Viewmodel: no idle and no run, a smaller reload.
+-- The arms and gun of the fighter you watch (#265), in first person. Spectate hides their body, or you would look out of
+-- the inside of their head, and that took their hands and their gun too.
+--   * Viewmodel draws the local player and nobody else. This is a second, much smaller one from the same parts:
+--     ViewmodelArms copies their arms, ViewmodelMath has the kick and the swap. Only the state is here.
+--   * It shows what every client is told anyway, no remote of its own: the Player attribute `Weapon` and the shots
+--     (ShotFired). A bot has no such attribute: its gun is the one it last shot with, the starter pistol until then.
+--   * The small version: arms, gun, a kick per shot and the gun change. No reload, run, muzzle pop or scope (#265).
+--   * The gun hangs in a folder of its own: CardPieceFx.gun takes the first Model under the camera for the gun in your
+--     hands, and would dress this one in your cards.
 -- Spectate calls `draw` every frame at Viewmodel's place in the render order: after everything that moves the camera.
 -- Spec: tests/unit/client/Camera/SpectateHands.spec.luau
 
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local StandInPistol = require(script.Parent.Parent.Weapons.StandInPistol)
-local vfx = script.Parent.Parent.vfx
-local CombatFx = require(vfx.CombatFx)
-local PistolFx = require(vfx.PistolFx)
-local ReloadPlay = require(vfx.Viewmodel.ReloadPlay)
-local ReloadProps = require(vfx.Viewmodel.ReloadProps)
-local Viewmodel = require(vfx.Viewmodel.Viewmodel)
-local ViewmodelArms = require(vfx.Viewmodel.ViewmodelArms)
-local ViewmodelLook = require(vfx.Viewmodel.ViewmodelLook)
-local ViewmodelMath = require(vfx.Viewmodel.ViewmodelMath)
-local ViewmodelReload = require(vfx.Viewmodel.ViewmodelReload)
-local ViewmodelRun = require(vfx.Viewmodel.ViewmodelRun)
+local viewmodel = script.Parent.Parent.vfx.Viewmodel
+local Viewmodel = require(viewmodel.Viewmodel)
+local ViewmodelArms = require(viewmodel.ViewmodelArms)
+local ViewmodelLook = require(viewmodel.ViewmodelLook)
+local ViewmodelMath = require(viewmodel.ViewmodelMath)
 
 local SpectateHands = {}
 
 local SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the gun model's own studs to studs as drawn
--- studs/s up or down that is no slope. shortcut: the engine doesn't say whether another body is on the ground, so the top
--- of a jump counts as ground for a moment; if that shows, cast a ray down like CardActiveFx.grounded.
-local AIR_SPEED = 12
+local STILL = ViewmodelMath.newPose() -- the gun at rest, for the swap
 
 type Hands = {
 	id: string, -- the gun
 	holder: Folder, -- what goes under the camera
-	model: Model, -- the gun, with the arms and a reload's things in it
-	muzzle: Attachment?,
-	hand: BasePart, -- the off hand and the rest of its arm
-	lower: BasePart,
-	upper: BasePart,
-	side: ViewmodelArms.Side,
-	busy: boolean, -- the off hand is off the gun
-	ammo: ReloadProps.Prop?,
-	cover: ReloadProps.Prop?,
+	model: Model, -- the gun, with the arms in it
 }
 
 local hands: Hands? = nil
 local watched: Model? = nil
 local weapon = WeaponConfig.DefaultWeaponId :: string
-local rest = Viewmodel.REST[weapon]
 local swap = ViewmodelMath.newSwap()
-local run = ViewmodelRun.new()
-local play = ReloadPlay.new()
-local reloadStart, reloadEnd = 0, 0
-local reloadAgain = false -- the gun was put away in the middle of this reload
-local reloadStarts: { [number]: number } = {}
 local kickAt, kickBoosted = -math.huge, false
-local pose, scratch, reloadPose = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
-
-local look: ViewmodelReload.Look = {
-	pivot = CFrame.identity,
-	scale = SCALE,
-	viewScale = Viewmodel.VIEW_SCALE,
-	hold = CFrame.identity,
-	wrist = CFrame.identity,
-	grip = CFrame.identity,
-	halfHand = 0,
-	fieldOfView = 70,
-	aspect = 16 / 9,
-	touch = false, -- there is no weapon bar to keep clear of
-}
+local pose, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 
 -- Takes the hands away and forgets whose they were.
 function SpectateHands.clear()
@@ -90,10 +52,6 @@ function SpectateHands.clear()
 	end
 	watched = nil
 	swap = ViewmodelMath.newSwap()
-	run = ViewmodelRun.new()
-	play = ReloadPlay.new()
-	reloadStart, reloadEnd = 0, 0
-	table.clear(reloadStarts)
 	kickAt = -math.huge
 end
 
@@ -112,10 +70,6 @@ local function build(body: Model, id: string): Hands?
 	ViewmodelLook.paint(model, id, SCALE)
 	arms:ScaleTo(arms:GetScale() * SCALE)
 	arms:PivotTo(model:GetPivot())
-	local hand = arms:FindFirstChild("LeftHand") :: BasePart
-	look.hold = model:GetPivot():ToObjectSpace(hand.CFrame)
-	look.wrist, look.grip = at.Left.wrist, ViewmodelArms.grip(hand, "Left")
-	look.halfHand = hand.Size.X / 2 / SCALE
 	arms.Parent = model
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
@@ -132,57 +86,7 @@ local function build(body: Model, id: string): Hands?
 	local holder = Instance.new("Folder")
 	holder.Name = "SpectateHands"
 	model.Parent = holder
-	local muzzle = model:FindFirstChild("Muzzle", true)
-	local reload = ViewmodelReload.of(id)
-	return {
-		id = id,
-		holder = holder,
-		model = model,
-		muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
-		hand = hand,
-		lower = arms:FindFirstChild("LeftLowerArm") :: BasePart,
-		upper = arms:FindFirstChild("LeftUpperArm") :: BasePart,
-		side = at.Left,
-		busy = false,
-		ammo = if reload.ammo then ReloadProps.ammo(reload.ammo.model) else nil,
-		cover = if reload.cover then ReloadProps.cover() else nil,
-	}
-end
-
--- The gun's pivot in the camera's axes, `p` off its rest pose.
-local function pivotOf(p: ViewmodelMath.Pose): CFrame
-	return CFrame.new((rest + Vector3.new(p.x, p.y, p.z)) * Viewmodel.VIEW_SCALE)
-		* CFrame.Angles(math.rad(p.pitch), math.rad(p.yaw), math.rad(p.roll))
-		* Viewmodel.REST_ROTATION
-end
-
-local function put(h: Hands, prop: ReloadProps.Prop?, at: CFrame?, size: number)
-	if prop and at and size > 0 then
-		ReloadProps.place(prop, at, size * SCALE, h.model)
-	elseif prop then
-		ReloadProps.hide(prop)
-	end
-end
-
--- The off hand, on the gun or at a reload's work, with what it brings.
-local function poseOffHand(h: Hands, camera: Camera, calm: boolean)
-	local reload, t, weight = play.reload, play.t, play.hand
-	local at, wrist, away = ViewmodelReload.handAt(reload, t, look, weight, calm)
-	h.hand.CFrame = camera.CFrame * at
-	h.lower.CFrame, h.upper.CFrame = ViewmodelArms.chain(
-		h.hand,
-		h.lower,
-		h.upper,
-		"Left",
-		h.hand.CFrame,
-		wrist,
-		h.side.elbow:Lerp(CFrame.identity, away) -- as in Viewmodel: a straight arm off the gun hides its open end
-	)
-	local low = ViewmodelReload.low(h.id, t, look.fieldOfView)
-	local ammoAt, size = ViewmodelReload.ammoAt(reload, t, look, at, weight, calm, low, pivotOf, play.letGo)
-	put(h, h.ammo, if ammoAt then camera.CFrame * ammoAt else nil, size)
-	local window = camera.CFrame * look.pivot * CFrame.new(ViewmodelReload.COVER_AT * SCALE)
-	put(h, h.cover, window, ViewmodelReload.cover(reload, t) * weight)
+	return { id = id, holder = holder, model = model }
 end
 
 local function isUp(body: Model, signals: Instance): boolean
@@ -197,13 +101,9 @@ local function isUp(body: Model, signals: Instance): boolean
 	})
 end
 
-local function number(value: unknown): number
-	return if type(value) == "number" then value else 0
-end
-
 -- One frame at `clock` (os.clock) of the hands of `body`. `signals` carries their attributes: the Player, or a bot's body.
 -- Without them, or while that fighter is down, no hands show.
-function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Model?, signals: Instance?)
+function SpectateHands.draw(camera: Camera, clock: number, body: Model?, signals: Instance?)
 	if not body or not signals or not isUp(body, signals) then
 		SpectateHands.clear()
 		return
@@ -230,92 +130,33 @@ function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Mod
 	if not h then
 		return
 	end
-	rest = Viewmodel.REST[id] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
-	local calm = GuiService.ReducedMotionEnabled
+
 	local tune = ViewmodelMath.tuning(id)
-	local viewport = camera.ViewportSize
-	look.fieldOfView = camera.FieldOfView
-	look.aspect = if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
-
-	-- The reload: only its end is sent. It started `ReloadTime` before that, also when you join on its way (a reload that
-	-- Butter Fingers slowed may start over then: the server already sends the next one's ReloadTime).
-	local now, endsAt = Workspace:GetServerTimeNow(), number(signals:GetAttribute("ReloadEndsAt"))
-	if endsAt ~= reloadEnd then
-		reloadAgain = reloadStarts[endsAt] ~= nil
-		local seen = ViewmodelMath.reloadStart(reloadStarts, endsAt, now)
-		reloadStart, reloadEnd = math.min(seen, endsAt - number(signals:GetAttribute("ReloadTime"))), endsAt
-	end
-	local alpha = if swap.awayAt then nil else ViewmodelMath.reloadAlpha(now, reloadStart, reloadEnd)
-	ReloadPlay.step(play, {
-		id = id,
-		dt = dt,
-		alpha = alpha,
-		seconds = reloadEnd - reloadStart,
-		free = true,
-		again = reloadAgain,
-		changed = true, -- leaves out the toss
-	})
-
-	local root = body:FindFirstChild("HumanoidRootPart")
-	local velocity = if root and root:IsA("BasePart") then root.AssemblyLinearVelocity else Vector3.zero
-	local side, ahead = ViewmodelMath.dashParts(camera.CFrame.RightVector, velocity)
-	local swapping = clock - swap.at < WeaponConfig.SwapSeconds
-	ViewmodelRun.step(run, {
-		time = clock,
-		dt = dt,
-		side = side,
-		ahead = ahead,
-		grounded = math.abs(velocity.Y) < AIR_SPEED,
-		dashing = false,
-		busy = swapping or alpha ~= nil,
-		soft = if swapping then 0 elseif alpha then ViewmodelMath.LAYERS.reloading.run else 1,
-		calm = calm,
-	})
-
-	ViewmodelMath.clear(pose)
-	if not calm then
-		ViewmodelMath.add(pose, ViewmodelMath.idle(tune, clock, scratch), 1 - 0.7 * run.weight)
-	end
-	ViewmodelMath.add(pose, ViewmodelRun.motion(run, id, 1, scratch))
-	local kick = if kickBoosted then tune.kickBoosted else tune.kick
-	ViewmodelMath.add(pose, ViewmodelMath.sample(kick, clock - kickAt, scratch))
+	ViewmodelMath.sample(if kickBoosted then tune.kickBoosted else tune.kick, clock - kickAt, pose)
 	ViewmodelMath.limit(tune, pose)
-	ViewmodelMath.add(pose, ViewmodelRun.carry(run, id, scratch))
-	ReloadPlay.pose(play, calm, look.fieldOfView, reloadPose)
-	ViewmodelMath.add(pose, ViewmodelMath.swapPose(swap, tune, clock, reloadPose, scratch))
-
-	look.pivot = pivotOf(pose)
-	h.model:PivotTo(camera.CFrame * look.pivot)
-	if play.hand > 0 or h.busy then -- else it rides along on the gun
-		poseOffHand(h, camera, calm)
-		h.busy = play.hand > 0
-	end
+	ViewmodelMath.add(pose, ViewmodelMath.swapPose(swap, tune, clock, STILL, scratch))
+	local rest = Viewmodel.REST[id] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
+	h.model:PivotTo(
+		camera.CFrame
+			* CFrame.new((rest + Vector3.new(pose.x, pose.y, pose.z)) * Viewmodel.VIEW_SCALE)
+			* CFrame.Angles(math.rad(pose.pitch), math.rad(pose.yaw), math.rad(pose.roll))
+			* Viewmodel.REST_ROTATION
+	)
 	if h.holder.Parent ~= camera then
 		h.holder.Parent = camera
 	end
 end
 
--- The server accepted a shot by the fighter in `body`: the hands you watch kick, with the puff at their muzzle.
-function SpectateHands.shot(camera: Camera, shot: Types.ShotFiredPayload, body: Model?, clock: number)
+-- The server accepted a shot by the fighter in `body`: the hands you watch kick.
+function SpectateHands.shot(shot: Types.ShotFiredPayload, body: Model?, clock: number)
 	if not body or not WeaponConfig.Weapons[shot.weaponId] then
 		return
 	end
 	if shot.attacker < 0 then
 		body:SetAttribute("Weapon", shot.weaponId) -- on this client only: nothing else tells what a bot holds
 	end
-	if body ~= watched then
-		return
-	end
-	kickAt, kickBoosted = clock, shot.boosted == true
-	ViewmodelRun.shot(run, shot.weaponId, clock)
-	local muzzle = if hands and hands.id == shot.weaponId then hands.muzzle else nil
-	if not muzzle then
-		return
-	elseif PistolFx.isPistol(shot.weaponId) then
-		PistolFx.muzzle(muzzle)
-	else
-		local eye = camera.CFrame.Position
-		CombatFx.playShot(shot, true, eye, muzzle.WorldPosition, kickBoosted, camera.FieldOfView)
+	if body == watched then
+		kickAt, kickBoosted = clock, shot.boosted == true
 	end
 end
 

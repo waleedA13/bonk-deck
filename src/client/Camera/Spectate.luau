@@ -205,11 +205,11 @@ local function renderStep(dt: number)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 end
 
-local function handsStep(dt: number)
+local function handsStep()
 	local camera = Workspace.CurrentCamera
 	if camera then
 		local body = if target then Spectate.source.character(target) else nil
-		SpectateHands.draw(camera, dt, os.clock(), body, playerOf(target) or body)
+		SpectateHands.draw(camera, os.clock(), body, playerOf(target) or body)
 	end
 end
 
@@ -506,9 +506,8 @@ function Spectate.start()
 	table.insert(
 		connections,
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
-			local camera = Workspace.CurrentCamera
-			if camera and shot.attacker ~= localPlayer.UserId then
-				SpectateHands.shot(camera, shot, Spectate.source.character(shot.attacker), os.clock())
+			if shot.attacker ~= localPlayer.UserId then
+				SpectateHands.shot(shot, Spectate.source.character(shot.attacker), os.clock())
 			end
 		end)
 	)
