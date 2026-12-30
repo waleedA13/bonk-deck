@@ -25,6 +25,10 @@ ViewmodelArms.PARTS = table.freeze({
 	"LeftUpperArm",
 })
 
+-- The upper arm is drawn this many times as long: its open shoulder end has to stay off the screen up to a field of view
+-- of 110, also while the gun kicks or reloads (#443).
+ViewmodelArms.UPPER = 6
+
 local function deg(pitch: number, yaw: number, roll: number): CFrame
 	return CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
 end
@@ -43,13 +47,14 @@ local poses: { [string]: Pose } = {
 			lean = 30,
 		},
 	},
+	-- The left elbows here bend away from the camera: the other way you look into the open shoulder (#443).
 	ChickenBlaster = {
-		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, 0) },
+		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, -10) },
 	},
 	NoodleSniper = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, -10) },
 	},
 }
 ViewmodelArms.POSES = table.freeze(poses)
@@ -144,6 +149,13 @@ function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
 	model:ScaleTo(size) -- before posing: the grips stay in the weapon's units, only the arms grow
 	for _, side in { "Right", "Left" } do
 		local hand, lower, upper = copies[side .. "Hand"], copies[side .. "LowerArm"], copies[side .. "UpperArm"]
+		-- Only the shoulder end moves away: the elbow keeps its distance to the sleeve's edge.
+		local more = upper.Size.Y * (ViewmodelArms.UPPER - 1)
+		upper.Size += Vector3.new(0, more, 0)
+		local elbow = upper:FindFirstChild(side .. "ElbowRigAttachment")
+		if elbow and elbow:IsA("Attachment") then
+			elbow.Position -= Vector3.new(0, more / 2, 0)
+		end
 		pose(hand, lower, upper, side, if side == "Right" then at.Right else at.Left)
 	end
 	local shirt = character:FindFirstChildOfClass("Shirt")
