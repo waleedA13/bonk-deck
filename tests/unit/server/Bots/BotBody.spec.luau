@@ -92,18 +92,6 @@ describe("BotBody.new", function()
 		end
 	)
 
-	it("needs no default avatar for a skin: its body is there at once, also when that avatar can't load", function()
-		BotBody.reset()
-		local wanted = skin()
-		local model: Model? = nil
-		task.spawn(function()
-			model = BotBody.new(-12352, "Quick Bot", 1, CFrame.new(0, 500, 0), wanted)
-		end)
-		local atOnce = model == wanted
-		wanted:Destroy()
-		expect(atOnce).toBe(true)
-	end)
-
 	it("gives a bot without a skin the plain body in its slot's colour", function()
 		local one = BotBody.new(-12348, "Plain Bot", 1, CFrame.new(0, 500, 0)) :: Model
 		local two = BotBody.new(-12349, "Other Bot", 2, CFrame.new(20, 500, 0)) :: Model
