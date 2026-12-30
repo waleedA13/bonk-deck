@@ -6,7 +6,9 @@
 --   * It shows what every client is told anyway, no remote of its own: the Player attributes `Weapon`, `ReloadEndsAt` and
 --     `ReloadTime`, and the shots (ShotFired). A bot has no such attributes: its gun is the one it last shot with, the
 --     starter pistol until then, and its reloads don't show.
---   * Left out: sway, landing, dodge, the scope, a card play, and a reload's toss and crumbs.
+--   * Left out: sway, landing, dodge, the scope, the 2x glow, a card play, and what flies in a reload (the toss, crumbs,
+--     the sniper's old noodle). Their cards' looks on the gun too: CardPieceFx.gun must not take this gun for yours, so it
+--     hangs in a folder of its own.
 --   * Reduced Motion, as in Viewmodel: no idle and no run, a smaller reload.
 -- Spectate calls `draw` every frame at Viewmodel's place in the render order: after everything that moves the camera.
 -- Spec: tests/unit/client/Camera/SpectateHands.spec.luau
@@ -33,16 +35,20 @@ local ViewmodelRun = require(vfx.Viewmodel.ViewmodelRun)
 local SpectateHands = {}
 
 local SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the gun model's own studs to studs as drawn
-local AIR_SPEED = 12 -- studs/s up or down that is no slope: the engine doesn't say whether another body is on the ground
+-- studs/s up or down that is no slope. shortcut: the engine doesn't say whether another body is on the ground, so the top
+-- of a jump counts as ground for a moment; needs the server to send it.
+local AIR_SPEED = 12
 
 type Hands = {
 	id: string, -- the gun
+	holder: Folder, -- what goes under the camera
 	model: Model, -- the gun, with the arms and a reload's things in it
 	muzzle: Attachment?,
 	hand: BasePart, -- the off hand and the rest of its arm
 	lower: BasePart,
 	upper: BasePart,
 	side: ViewmodelArms.Side,
+	busy: boolean, -- the off hand is off the gun
 	ammo: ReloadProps.Prop?,
 	cover: ReloadProps.Prop?,
 }
@@ -55,6 +61,8 @@ local swap = ViewmodelMath.newSwap()
 local run = ViewmodelRun.new()
 local play = ReloadPlay.new()
 local reloadStart, reloadEnd = 0, 0
+local reloadAgain = false -- the gun was put away in the middle of this reload
+local reloadStarts: { [number]: number } = {}
 local kickAt, kickBoosted = -math.huge, false
 local pose, scratch, reloadPose = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
 
@@ -73,8 +81,11 @@ local look: ViewmodelReload.Look = {
 
 -- Takes the hands away and forgets whose they were.
 function SpectateHands.clear()
+	if not watched then
+		return
+	end
 	if hands then
-		hands.model:Destroy()
+		hands.holder:Destroy()
 		hands = nil
 	end
 	watched = nil
@@ -82,6 +93,7 @@ function SpectateHands.clear()
 	run = ViewmodelRun.new()
 	play = ReloadPlay.new()
 	reloadStart, reloadEnd = 0, 0
+	table.clear(reloadStarts)
 	kickAt = -math.huge
 end
 
@@ -117,16 +129,21 @@ local function build(body: Model, id: string): Hands?
 			item.LocalTransparencyModifier = 0
 		end
 	end
+	local holder = Instance.new("Folder")
+	holder.Name = "SpectateHands"
+	model.Parent = holder
 	local muzzle = model:FindFirstChild("Muzzle", true)
 	local reload = ViewmodelReload.of(id)
 	return {
 		id = id,
+		holder = holder,
 		model = model,
 		muzzle = if muzzle and muzzle:IsA("Attachment") then muzzle else nil,
 		hand = hand,
 		lower = arms:FindFirstChild("LeftLowerArm") :: BasePart,
 		upper = arms:FindFirstChild("LeftUpperArm") :: BasePart,
 		side = at.Left,
+		busy = false,
 		ammo = if reload.ammo then ReloadProps.ammo(reload.ammo.model) else nil,
 		cover = if reload.cover then ReloadProps.cover() else nil,
 	}
@@ -205,7 +222,7 @@ function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Mod
 	local id = ViewmodelMath.swapGun(swap, clock, held, hands and hands.id)
 	if not hands or hands.id ~= id then
 		if hands then
-			hands.model:Destroy()
+			hands.holder:Destroy()
 		end
 		hands = build(body, id)
 	end
@@ -220,10 +237,13 @@ function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Mod
 	look.fieldOfView = camera.FieldOfView
 	look.aspect = if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
 
-	-- The reload: only its end is sent. The start is `ReloadTime` before that, so one you join half way is half way.
+	-- The reload: only its end is sent. It started `ReloadTime` before that, also when you join on its way (a reload that
+	-- Butter Fingers slowed may start over then: the server already sends the next one's ReloadTime).
 	local now, endsAt = Workspace:GetServerTimeNow(), number(signals:GetAttribute("ReloadEndsAt"))
 	if endsAt ~= reloadEnd then
-		reloadStart, reloadEnd = math.min(now, endsAt - number(signals:GetAttribute("ReloadTime"))), endsAt
+		reloadAgain = reloadStarts[endsAt] ~= nil
+		local seen = ViewmodelMath.reloadStart(reloadStarts, endsAt, now)
+		reloadStart, reloadEnd = math.min(seen, endsAt - number(signals:GetAttribute("ReloadTime"))), endsAt
 	end
 	local alpha = if swap.awayAt then nil else ViewmodelMath.reloadAlpha(now, reloadStart, reloadEnd)
 	ReloadPlay.step(play, {
@@ -232,7 +252,7 @@ function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Mod
 		alpha = alpha,
 		seconds = reloadEnd - reloadStart,
 		free = true,
-		again = false,
+		again = reloadAgain,
 		changed = true, -- leaves out the toss
 	})
 
@@ -266,9 +286,12 @@ function SpectateHands.draw(camera: Camera, dt: number, clock: number, body: Mod
 
 	look.pivot = pivotOf(pose)
 	h.model:PivotTo(camera.CFrame * look.pivot)
-	poseOffHand(h, camera, calm)
-	if h.model.Parent ~= camera then
-		h.model.Parent = camera
+	if play.hand > 0 or h.busy then -- else it rides along on the gun
+		poseOffHand(h, camera, calm)
+		h.busy = play.hand > 0
+	end
+	if h.holder.Parent ~= camera then
+		h.holder.Parent = camera
 	end
 end
 

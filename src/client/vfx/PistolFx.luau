@@ -1,7 +1,8 @@
 --!strict
 -- The starter pistol's look (#178, client only): the smallest hit of the three weapons, agreed with feel on the issue.
 --   hit:    a teal star and 2 chips where the shot landed (CombatFx.playHit sends pistol hits here)
---   muzzle: a small star, then a thin ring and 2 foam flecks, on the gun's own Muzzle attachment (your shots only)
+--   muzzle: a small star, then a thin ring and 2 foam flecks, on the gun's own Muzzle attachment (your shots,
+--           and those of the player you spectate)
 -- The star, ring and chips are drawn in screen pixels, so a hit 130 studs away is as easy to see as one up close, on the
 -- smallest phone too. Reduced Motion: one still star, no ring or chips.
 -- Its foam dart is drawn like every other gun's shot (Weapons/ShotVisuals, #311).
@@ -32,7 +33,7 @@ PistolFx.MUZZLE_STAR_SECONDS = 0.033
 PistolFx.MUZZLE_SECONDS = 0.083
 PistolFx.FLECKS = 2
 PistolFx.HIT_POOL = 4 -- 3 shots a second at 90 ms each: four at once is a whole lobby of pistols
-local MUZZLE_POOL = 1 -- only your own, and it is over long before your next shot
+local MUZZLE_POOL = 1 -- one gun on screen, and it is over long before its next shot
 local MUZZLE_NEARER = 0.75 -- the pop is drawn at this share of the muzzle's distance (clearOfGun)
 local CANVAS = 64 -- px, room for the ring and the flying chips
 
@@ -316,7 +317,7 @@ function PistolFx.hit(position: Vector3, important: boolean, cameraPosition: Vec
 	return true
 end
 
--- Your own shot's pop, on the held gun's `muzzle`; nothing when no gun shows.
+-- The pop of a shot from the gun on screen, on its `muzzle`; nothing when no gun shows.
 function PistolFx.muzzle(muzzle: Attachment?)
 	if muzzle == nil then
 		return
