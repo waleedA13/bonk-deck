@@ -9,6 +9,7 @@
 --                   runs. The card icon says which card caused it (Vee) and reads without words (Lucas). With hands
 --                   on the skull over their head says it for everyone (CardIcons), so only your own icon is left
 --   Both:           the sauce or the butter on their body itself (CardWearLook.CURSES), where a thrown card hits (CardFx)
+-- A Curse that takes another's place takes all of its looks off, the puddles too.
 -- Splats and drips are cosmetic: anchored, no collision, no queries, no shadows. Nothing changes gameplay here.
 
 local GuiService = game:GetService("GuiService")
@@ -62,6 +63,7 @@ local drafted: number? = nil -- the one the draft's Curses are on
 -- shortcut: one pool of puddles for everybody, so with three sauced players running the oldest go before their 3 s
 local folder: Folder? = nil
 local splats: { BasePart } = {}
+local leftBy: { [BasePart]: Model } = {} -- the body that dripped each puddle
 local nextSplat = 1
 local HEAD_CARD = 44 -- px, the width of the card over the cursed Leader
 local selfIcon: GuiObject? = nil
@@ -72,6 +74,7 @@ local rng = Random.new()
 -- A puddle spreads as it lands, a little past its size and back
 local LANDS_FROM = 0.25
 local LANDS = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local DRIES = TweenInfo.new(0.2)
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -85,6 +88,7 @@ local function root(): Folder
 	local created = Instance.new("Folder")
 	created.Name = CurseFx.FOLDER_NAME
 	table.clear(splats)
+	table.clear(leftBy)
 	for i = 1, CurseModel.SPLAT_POOL do
 		local part = Instance.new("Part")
 		part.Name = `Splat{i}`
@@ -191,7 +195,21 @@ local function wear(id: number, cardId: string, on: boolean, delay: number?)
 	if not on then
 		CardPieceFx.unwear(id, cardId)
 	elseif not CardPieceFx.wearing(id, cardId) then
-		CardPieceFx.wear(id, cardId, isMe(id), delay or 0)
+		CardPieceFx.wear(id, cardId, isMe(id), delay or 0, id == drafted)
+	end
+end
+
+-- Fades a puddle's picture out from how it is now.
+local function fadeOut(part: BasePart, info: TweenInfo)
+	for _, piece in part:GetDescendants() do
+		local fade = if piece:IsA("ImageLabel")
+			then "ImageTransparency"
+			elseif piece:IsA("Frame") then "BackgroundTransparency"
+			elseif piece:IsA("UIStroke") then "Transparency"
+			else nil
+		if fade then
+			TweenService:Create(piece, info, { [fade] = 1 }):Play()
+		end
 	end
 end
 
@@ -207,6 +225,7 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 	end
 	local part = splats[nextSplat]
 	nextSplat = nextSplat % #splats + 1
+	leftBy[part] = character
 	local size = rng:NextNumber(CurseFx.SPLAT_SIZE.Min, CurseFx.SPLAT_SIZE.Max)
 	local full = Vector3.new(0.08, size, size * rng:NextNumber(0.75, 1))
 	part.Size = full
@@ -228,21 +247,24 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 		CurseModel.SPLAT_LIFE * 0.5
 	)
 	for _, piece in part:GetDescendants() do
-		local fade: string
 		if piece:IsA("ImageLabel") then
 			piece.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
 			piece.ImageTransparency = 0
-			fade = "ImageTransparency"
 		elseif piece:IsA("Frame") then
 			piece.BackgroundTransparency = 0
-			fade = "BackgroundTransparency"
 		elseif piece:IsA("UIStroke") then
 			piece.Transparency = 0
-			fade = "Transparency"
-		else
-			continue
 		end
-		TweenService:Create(piece, tweenInfo, { [fade] = 1 }):Play()
+	end
+	fadeOut(part, tweenInfo)
+end
+
+local function dryUp(character: Model?)
+	for part, from in leftBy do
+		if from == character then
+			leftBy[part] = nil
+			fadeOut(part, DRIES)
+		end
 	end
 end
 
@@ -507,11 +529,27 @@ end
 -- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
 local function stepLooks(v: Victim, t: number, body: Model?)
 	local id, up = v.id, not knockedOut(body)
-	wear(id, CurseModel.SAUCE, up and CurseModel.active(v.state.sauce, t))
 	local slow = reloading(v, t) and CardPieceFx.wearing(id, CurseModel.BUTTER)
 	local hands = CurseModel.buttered(v.state.butter, t, slow)
-	wear(id, CurseModel.BUTTER, up and hands > 0)
-	CardPieceFx.setLeft(id, CurseModel.BUTTER, hands)
+	local on: { [string]: boolean } = {
+		[CurseModel.SAUCE] = CurseModel.active(v.state.sauce, t),
+		[CurseModel.BUTTER] = hands > 0,
+		[CurseModel.MELON] = CurseModel.active(v.state.melon, t),
+	}
+	-- The card of a Curse that took another's place is still in the air: the first one's look stays until it hits, or
+	-- that of an older card would show in between
+	local coming = false
+	for cardId, runs in on do
+		coming = coming or (runs and CardPieceFx.waiting(id, cardId))
+	end
+	for cardId, runs in on do
+		if runs or not (up and coming) then
+			wear(id, cardId, up and runs)
+		end
+	end
+	if hands > 0 then
+		CardPieceFx.setLeft(id, CurseModel.BUTTER, hands)
+	end
 end
 
 -- The card of the Curse just put on `id` has to wait its turn in the thrower's hand: it hits in `delay` seconds.
@@ -570,6 +608,7 @@ local function stepVictim(v: Victim, t: number): boolean
 	end
 	return CurseModel.active(state.sauce, t)
 		or CurseModel.active(butter, t)
+		or CurseModel.active(state.melon, t)
 		or icon ~= nil -- cleared in this step or not: the next one looks again
 		or CardPieceFx.wearing(v.id, CurseModel.BUTTER) -- the last slow reload still runs
 end
@@ -578,6 +617,7 @@ local function drop(v: Victim)
 	clearButter(v)
 	wear(v.id, CurseModel.SAUCE, false)
 	wear(v.id, CurseModel.BUTTER, false)
+	wear(v.id, CurseModel.MELON, false)
 	setDrip(v, nil)
 	victims[v.id] = nil
 end
@@ -599,7 +639,7 @@ end
 local function set(id: number, state: CurseModel.State, thrown: boolean, fresh: boolean): { string }
 	local v = victims[id]
 	if v == nil then
-		if not (state.sauce or state.butter) then
+		if not CurseModel.any(state) then
 			return {}
 		end
 		v = { id = id, state = {}, thrown = thrown, spentAt = -math.huge, slowUntil = 0 } :: Victim
@@ -608,6 +648,9 @@ local function set(id: number, state: CurseModel.State, thrown: boolean, fresh: 
 	local added = CurseModel.added(v.state, state)
 	if fresh then -- a throw that takes a Curse's place spends no use of it
 		v.spentAt, v.slowUntil = -math.huge, 0
+		if v.state.sauce and not state.sauce then
+			dryUp(CurseFx.characterOf(id))
+		end
 	elseif CurseModel.uses(state) == CurseModel.uses(v.state) - 1 then -- more at once: the server took the Curse off
 		v.spentAt = now()
 	end
@@ -631,7 +674,7 @@ function CurseFx.onCurseState(payload: any): { string }
 		drop(before)
 		before = nil
 	end
-	if state.target == nil or (before == nil and not (state.sauce or state.butter)) then
+	if state.target == nil or (before == nil and not CurseModel.any(state)) then
 		drafted = nil
 		return {}
 	end
@@ -661,6 +704,7 @@ function CurseFx.stop()
 		folder = nil
 	end
 	table.clear(splats)
+	table.clear(leftBy)
 	reloadStart = nil
 end
 

@@ -77,7 +77,8 @@ local function portrait(card: Instance, inStack: boolean)
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
 	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge
 	image.Position = if inStack then UDim2.fromScale(0.16, 0.3) else UDim2.fromScale(0.9, 0.08)
-	image.Size = UDim2.fromScale(PORTRAIT, PORTRAIT * DraftModel.CARD_ASPECT)
+	image.Size = UDim2.fromScale(PORTRAIT, 1)
+	Instance.new("UIAspectRatioConstraint").Parent = image -- round on a card of any shape
 	image.BackgroundColor3 = UiStyle.World.CreamFloor
 	image.Image = `rbxthumb://type=AvatarHeadShot&id={Players.LocalPlayer.UserId}&w=150&h=150`
 	image.ZIndex = 6
@@ -364,6 +365,8 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	-- beside the lifted card's top corner, clear of the stack
 	bar.key.Position =
 		UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + KEY / 2, lifted.position.Y + KEY + 8)
+	local info = DraftModel.cardInfo(id, {})
+	info.effect = CardBarModel.line(info.effect or "", bar.gui.AbsoluteSize)
 	if stamp ~= bar.liftedId then
 		bar.liftedId = stamp
 		bar.reason.Visible = false -- it was about the card before
@@ -371,7 +374,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 		if old then
 			old:Destroy()
 		end
-		local card = DraftScreen.card(bar.lifted, id, DraftModel.cardInfo(id, {}), true)
+		local card = DraftScreen.card(bar.lifted, id, info, true)
 		if CardBarModel.isCharacter(hand, selected) then
 			portrait(card, false)
 		end
@@ -393,6 +396,11 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 				stand()
 			end
 		end
+	end
+	local raised = bar.lifted:FindFirstChild("Card")
+	if raised and raised:IsA("Frame") then -- again on every redraw: the window may have changed size
+		local face = CardBarModel.face(info.name, DraftModel.cardText(info), lifted.size, bar.gui.AbsoluteSize)
+		DraftScreen.setFace(raised, face, lifted.size)
 	end
 	fly(bar, hand)
 end

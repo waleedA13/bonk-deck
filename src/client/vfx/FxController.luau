@@ -375,7 +375,11 @@ function FxController.onCardPlayed(payload: Types.CardPlayedPayload)
 	local cardId, id, now = payload.cardId, payload.playerId, os.clock()
 	local body, at = Fighters.find(id), CardFxModel.turn(turns[id], now)
 	if body == nil or at == nil then -- no body: a leaver's cards, for the bot that takes their slot
-		CardFx.keep(cardId, id)
+		local behind = CardFxModel.behind(turns[id], now)
+		if behind > 0 then
+			turns[id] += 0.01 -- the next one lands after this one
+		end
+		CardFx.keep(cardId, id, behind)
 		return
 	end
 	turns[id] = at + CardFxModel.TURN

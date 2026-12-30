@@ -8,6 +8,7 @@
 --     +Z, `Tip1`, `Tip2`), its pivot at the root. Off (`ready`) without them or their pictures.
 --   * As the card hits, the gun's rim lights up, the gun squashes back and the view nudges (none with Reduce Motion).
 --   * Every other slammed card does only that here; what six of them leave on it is CardPieceFx's (CardWearLook).
+--   * One card's look at a time: a change goes off while a newer card's shows (CardPieceFx.newest).
 --   * Nothing here moves or blocks the gun: it follows `gun()`, asked every frame, through swaps and respawns. Players
 --     and bots go by combatant id (Fighters), so a change outlives the body.
 --   * Phones get no smoke, steam or light and fewer bits. Reduce Motion: no rim, squash or bits, a calm flame.
@@ -494,7 +495,8 @@ local function placeModel(change: Change, model: Model, pivot: CFrame, elapsed: 
 	end
 end
 
-local function stepChange(change: Change, elapsed: number)
+-- `newest`: the card whose look shows on this player, nil if none was told to CardPieceFx.
+local function stepChange(change: Change, elapsed: number, newest: string?)
 	local again = change.again
 	if again and elapsed >= again + CardGunLook.CONTACT then
 		-- What the first copy left stays on until this one's burst covers the gun
@@ -531,6 +533,11 @@ local function stepChange(change: Change, elapsed: number)
 		end
 	end
 	if look.skin ~= "changed" or LAYERS[change.cardId] == nil then
+		return
+	elseif newest and newest ~= change.cardId then
+		if change.rig then
+			takeOff(change)
+		end
 		return
 	end
 	if change.rig == nil then
@@ -624,7 +631,7 @@ function CardGunFx.stepAt(id: number, elapsed: number)
 	local held = changes[id]
 	if held then
 		for _, change in held do
-			stepChange(change, elapsed)
+			stepChange(change, elapsed, CardPieceFx.newest(id))
 		end
 	end
 end
@@ -632,9 +639,10 @@ end
 local function step()
 	local now = os.clock()
 	for id, held in changes do
+		local newest = CardPieceFx.newest(id)
 		for cardId, change in held do
 			change.calm = GuiService.ReducedMotionEnabled -- it can be switched during the match
-			stepChange(change, now - change.from)
+			stepChange(change, now - change.from, newest)
 			-- A card that leaves nothing on the gun here is finished
 			if LAYERS[cardId] == nil and change.again == nil and now - change.from > CardGunLook.DONE then
 				takeOff(change)
