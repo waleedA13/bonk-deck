@@ -85,7 +85,7 @@ describe("FireGate", function()
 		expect(FireGate.canFire(gate, 10 + FireGate.PickTimeoutSeconds, STATS)).toBe(true)
 
 		FireGate.pickSent(gate, 20, "B")
-		FireGate.pickAnswered(gate, "B")
+		FireGate.pickAnswered(gate, 20.1, "B")
 		expect(FireGate.canFire(gate, 20.1, STATS)).toBe(true)
 	end)
 
@@ -97,30 +97,40 @@ describe("FireGate", function()
 	end)
 end)
 
--- A pick is asked for only when it isn't the weapon FireGate.wanted names. "A" is held, and B and C are the other weapons.
+-- "A" is held at the start, B and C are the other weapons. The server answers a pick by changing the held weapon, and
+-- gives no answer to one it refuses or that changes nothing.
 describe("FireGate: weapons picked faster than the server answers (#416)", function()
 	local TIMEOUT = FireGate.PickTimeoutSeconds
 
-	it("wants the weapon asked for last, not the held one, so A, B, A ends on A", function()
+	it("sends the pick back to the held weapon while another one is on its way, so A, B, A ends on A", function()
+		local gate = FireGate.new()
+		expect(FireGate.shouldPick(gate, 10, "A", "A")).toBe(false)
+		expect(FireGate.shouldPick(gate, 10, "B", "A")).toBe(true)
+		FireGate.pickSent(gate, 10, "B")
+		expect(FireGate.shouldPick(gate, 10.1, "A", "A")).toBe(true)
+		FireGate.pickSent(gate, 10.1, "A")
+		expect(FireGate.shouldPick(gate, 10.2, "A", "A")).toBe(false)
+	end)
+
+	it("counts from the weapon asked for last until the server has answered that one", function()
 		local gate = FireGate.new()
 		expect(FireGate.wanted(gate, 10, "A")).toBe("A")
 		FireGate.pickSent(gate, 10, "B")
-		expect(FireGate.wanted(gate, 10.1, "A")).toBe("B") -- so A is a new pick, and goes to the server
-		FireGate.pickSent(gate, 10.1, "A")
-		expect(FireGate.wanted(gate, 10.2, "A")).toBe("A")
-		FireGate.pickAnswered(gate, "B")
-		expect(FireGate.wanted(gate, 10.3, "B")).toBe("A") -- B is only passing by
-		FireGate.pickAnswered(gate, "A")
-		expect(FireGate.wanted(gate, 10.4, "A")).toBe("A")
+		expect(FireGate.wanted(gate, 10.1, "A")).toBe("B")
+		FireGate.pickSent(gate, 10.1, "C")
+		FireGate.pickAnswered(gate, 10.3, "B") -- only passing by
+		expect(FireGate.wanted(gate, 10.3, "B")).toBe("C")
+		FireGate.pickAnswered(gate, 10.4, "C")
+		expect(FireGate.wanted(gate, 10.4, "A")).toBe("A") -- settled: the server's weapon counts again
 	end)
 
 	it("holds fire until the last pick is answered, not the first", function()
 		local gate = FireGate.new()
 		FireGate.pickSent(gate, 10, "B")
 		FireGate.pickSent(gate, 10.1, "A")
-		FireGate.pickAnswered(gate, "B")
+		FireGate.pickAnswered(gate, 10.3, "B")
 		expect(FireGate.canFire(gate, 10.3, STATS)).toBe(false)
-		FireGate.pickAnswered(gate, "A")
+		FireGate.pickAnswered(gate, 10.4, "A")
 		expect(FireGate.canFire(gate, 10.4, STATS)).toBe(true)
 	end)
 
@@ -129,19 +139,39 @@ describe("FireGate: weapons picked faster than the server answers (#416)", funct
 		FireGate.pickSent(gate, 10, "B")
 		FireGate.pickSent(gate, 10.1, "A")
 		FireGate.pickSent(gate, 10.2, "B")
-		FireGate.pickAnswered(gate, "B") -- the first one
-		FireGate.pickAnswered(gate, "A")
-		expect(FireGate.wanted(gate, 10.4, "A")).toBe("B") -- pressing A now is a new pick
-		FireGate.pickAnswered(gate, "B")
-		expect(FireGate.wanted(gate, 10.5, "B")).toBe("B")
-		expect(FireGate.wanted(gate, 10.5, "C")).toBe("C") -- settled: the server's weapon counts again
+		FireGate.pickAnswered(gate, 10.3, "B") -- the first one
+		FireGate.pickAnswered(gate, 10.4, "A")
+		expect(FireGate.wanted(gate, 10.4, "A")).toBe("B")
+		FireGate.pickAnswered(gate, 10.5, "B")
+		expect(FireGate.wanted(gate, 10.5, "C")).toBe("C")
+	end)
+
+	it("keeps the picks on their way when another one is made between the answers", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickSent(gate, 10.1, "A")
+		FireGate.pickSent(gate, 10.2, "B")
+		FireGate.pickAnswered(gate, 10.3, "B")
+		FireGate.pickSent(gate, 10.35, "A")
+		FireGate.pickAnswered(gate, 10.4, "A") -- the second one
+		FireGate.pickAnswered(gate, 10.5, "B")
+		expect(FireGate.wanted(gate, 10.5, "B")).toBe("A")
+		expect(FireGate.canFire(gate, 10.5, STATS)).toBe(false)
+	end)
+
+	it("waits from the last pick, not the first", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickSent(gate, 10.8, "A")
+		expect(FireGate.wanted(gate, 11.2, "B")).toBe("A")
+		expect(FireGate.canFire(gate, 11.2, STATS)).toBe(false)
 	end)
 
 	it("passes over a pick the server refused once a later one is answered", function()
 		local gate = FireGate.new()
-		FireGate.pickSent(gate, 10, "B") -- refused: no answer
+		FireGate.pickSent(gate, 10, "B") -- refused
 		FireGate.pickSent(gate, 10.1, "C")
-		FireGate.pickAnswered(gate, "C")
+		FireGate.pickAnswered(gate, 10.3, "C")
 		expect(FireGate.wanted(gate, 10.3, "A")).toBe("A")
 		expect(FireGate.canFire(gate, 10.3, STATS)).toBe(true)
 	end)
@@ -150,40 +180,90 @@ describe("FireGate: weapons picked faster than the server answers (#416)", funct
 		local gate = FireGate.new()
 		FireGate.pickSent(gate, 10, "B")
 		FireGate.pickSent(gate, 10.1, "A")
-		FireGate.pickSent(gate, 10.2, "B") -- refused: too many in a second
+		FireGate.pickSent(gate, 10.2, "B") -- refused
 		FireGate.pickSent(gate, 10.3, "A") -- the server holds A already
-		FireGate.pickAnswered(gate, "B")
+		FireGate.pickAnswered(gate, 10.4, "B")
 		expect(FireGate.canFire(gate, 10.4, STATS)).toBe(false)
-		FireGate.pickAnswered(gate, "A")
+		FireGate.pickAnswered(gate, 10.5, "A")
 		expect(FireGate.canFire(gate, 10.5, STATS)).toBe(true)
 		expect(FireGate.wanted(gate, 10.5, "A")).toBe("A")
 	end)
 
-	it("goes back to the server's weapon when the last pick gets no answer in time", function()
+	it("asks again for a weapon you still don't hold, in case the server refused the first pick", function()
 		local gate = FireGate.new()
-		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickSent(gate, 10, "B") -- refused
+		expect(FireGate.shouldPick(gate, 10.1, "B", "A")).toBe(true)
+	end)
+
+	it("goes back to the server's weapon when the first pick gets no answer in time", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B") -- refused
 		expect(FireGate.wanted(gate, 10 + TIMEOUT - 0.01, "A")).toBe("B")
-		expect(FireGate.wanted(gate, 10 + TIMEOUT, "A")).toBe("A") -- so B can be asked for again
-		FireGate.pickSent(gate, 12, "C")
-		FireGate.pickAnswered(gate, "C")
-		expect(FireGate.wanted(gate, 12.1, "C")).toBe("C")
+		expect(FireGate.wanted(gate, 10 + TIMEOUT, "A")).toBe("A")
+		FireGate.pickSent(gate, 12, "B") -- asked for again
+		FireGate.pickAnswered(gate, 12.1, "B")
+		expect(FireGate.wanted(gate, 12.1, "C")).toBe("C") -- the old one is not still waiting
 		expect(FireGate.canFire(gate, 12.1, STATS)).toBe(true)
 	end)
 
-	it("forgets its picks when the server changes the weapon by itself, as a new match does", function()
+	it("gives up on a pick sooner once it knows how fast the server answers", function()
 		local gate = FireGate.new()
 		FireGate.pickSent(gate, 10, "B")
-		FireGate.pickSent(gate, 10.1, "C")
-		FireGate.pickAnswered(gate, "A")
-		expect(FireGate.wanted(gate, 10.2, "A")).toBe("A") -- so C can be asked for again at once
+		FireGate.pickAnswered(gate, 10.05, "B") -- 0.05 s
+		FireGate.pickSent(gate, 10.6, "A") -- refused: too many in a second
+		local over = 10.6 + 0.05 + FireGate.PickSlackSeconds
+		expect(FireGate.wanted(gate, over - 0.01, "B")).toBe("A")
+		expect(FireGate.wanted(gate, over + 0.01, "B")).toBe("B") -- the swap button counts from the gun you see
+		expect(FireGate.canFire(gate, over + 0.01, STATS)).toBe(false) -- the hold on fire is as long as before
+		expect(FireGate.canFire(gate, 10.6 + TIMEOUT, STATS)).toBe(true)
+	end)
+
+	it("holds fire on a weapon passing by only as long as the last pick's answer can take", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickAnswered(gate, 10.3, "B") -- 0.3 s
+		FireGate.pickSent(gate, 20, "A")
+		FireGate.pickSent(gate, 20.1, "B") -- refused
+		FireGate.pickAnswered(gate, 20.3, "A")
+		local over = 20.1 + 0.3 + FireGate.PickSlackSeconds
+		expect(FireGate.canFire(gate, over - 0.01, STATS)).toBe(false)
+		expect(FireGate.canFire(gate, over + 0.01, STATS)).toBe(true)
+	end)
+
+	it("never waits longer than the timeout, however slow the last answer was", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickAnswered(gate, 13, "B")
+		FireGate.pickSent(gate, 20, "A")
+		expect(FireGate.wanted(gate, 20 + TIMEOUT, "B")).toBe("B")
+	end)
+
+	it("forgets its picks when the server changes the weapon by itself, as a weapon card does", function()
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "A")
+		FireGate.pickSent(gate, 10.1, "B")
+		FireGate.pickAnswered(gate, 10.2, "C")
+		expect(FireGate.wanted(gate, 10.2, "C")).toBe("C")
 		expect(FireGate.canFire(gate, 10.2, STATS)).toBe(true)
+	end)
+
+	it("keeps the picks on their way when two answers come in one frame", function()
+		-- with deferred signals both runs read the last value
+		local gate = FireGate.new()
+		FireGate.pickSent(gate, 10, "B")
+		FireGate.pickSent(gate, 10.1, "A")
+		FireGate.pickSent(gate, 10.2, "B")
+		FireGate.pickAnswered(gate, 10.4, "A")
+		FireGate.pickAnswered(gate, 10.4, "A")
+		expect(FireGate.wanted(gate, 10.4, "A")).toBe("B")
+		expect(FireGate.canFire(gate, 10.4, STATS)).toBe(false)
 	end)
 
 	it("keeps wanting the last pick when a reload on the weapon passing by ends the hold", function()
 		local gate = FireGate.new()
 		FireGate.pickSent(gate, 10, "B")
 		FireGate.pickSent(gate, 10.1, "A")
-		FireGate.pickAnswered(gate, "B")
+		FireGate.pickAnswered(gate, 10.3, "B")
 		FireGate.syncReload(gate, 11) -- B is reloading
 		expect(FireGate.wanted(gate, 10.3, "B")).toBe("A")
 	end)
