@@ -161,6 +161,31 @@ describe("ViewmodelArms.build", function()
 		expect(ViewmodelArms.build(Instance.new("Model"), POSE, 1)).toBeNil()
 	end)
 
+	it("holds the Foam Popper with both hands on the grip, the left one over the right one's fingers", function()
+		-- The stock R15 grip, turned as on a real hand: our skins come without grips of their own.
+		local rig = character()
+		for _, side in { "Right", "Left" } do
+			child(child(rig, side .. "Hand"), side .. "GripAttachment"):Destroy()
+		end
+		local arms = ViewmodelArms.build(rig, ViewmodelArms.POSES.StarterPistol, Viewmodel.ARMS_SIZE)
+		assert(arms, "built")
+		local function at(name: string): CFrame
+			return (child(arms :: Model, name) :: BasePart).CFrame
+		end
+		local across = at("LeftHand").Position - at("RightHand").Position
+		expect(across.X).toBeLessThan(-0.15) -- round the grip's left side
+		expect(across.Y).toBeLessThan(-0.1) -- under the trigger guard
+		expect(across.Z).toBeLessThan(-0.3) -- in front of the right hand
+		expect(across.Z).toBeGreaterThan(-0.7) -- and still on it, not out under the barrel
+		expect(-at("LeftHand").UpVector.X).toBeGreaterThan(0.6) -- its fingers (-Y) wrap round the front
+		-- Seen from above the forearms come in like a V.
+		local left = (at("LeftLowerArm").Position - at("LeftHand").Position).Unit
+		local right = (at("RightLowerArm").Position - at("RightHand").Position).Unit
+		expect(left.X).toBeLessThan(-0.35)
+		expect(left.Y).toBeLessThan(-0.2)
+		expect(right.X).toBeGreaterThan(left.X + 0.5)
+	end)
+
 	it("keeps the left arm off the Noodle Sniper's bare foam (#199)", function()
 		-- The bare foam in front of the receiver, from the model (tools/blender/weapons/noodle_sniper.py): the tube's
 		-- height over the grip, its radius, and how far ahead it starts and ends (its slight droop is left out).

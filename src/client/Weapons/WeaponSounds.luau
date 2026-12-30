@@ -12,20 +12,21 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local ViewmodelMath = require(script.Parent.Parent.vfx.Viewmodel.ViewmodelMath)
+local ViewmodelReload = require(script.Parent.Parent.vfx.Viewmodel.ViewmodelReload)
 
 local WeaponSounds = {}
 
 export type Part = { at: number, name: string }
 
--- Each gun's reload, part by part: `at` is a share of the whole reload, so the parts stay on the gun's own motion when a
--- card makes it longer (Butter Fingers).
+-- Each gun's reload, part by part: `at` is a key time of its motion (ViewmodelReload), so a part stays on what you see
+-- when a card makes the reload longer or shorter.
 local RELOAD: { [string]: { Part } } = {
 	StarterPistol = { { at = 0, name = "PistolReload" } },
 	ChickenBlaster = {
 		{ at = 0, name = "ChickenReloadGrab" },
-		{ at = 0.41, name = "ChickenReloadSqueak" },
-		{ at = 0.59, name = "ChickenReloadSeat" },
-		{ at = 0.91, name = "ChickenReloadReady" },
+		{ at = 0.43, name = "ChickenReloadSqueak" },
+		{ at = 0.55, name = "ChickenReloadSeat" },
+		{ at = 0.935, name = "ChickenReloadReady" },
 	},
 	NoodleSniper = {
 		{ at = 0, name = "NoodleReloadGrab" },
@@ -40,12 +41,17 @@ function WeaponSounds.forSwap(before: any, after: any): string?
 	return if before ~= nil and after ~= nil and before ~= after then "WeaponSwap" else nil
 end
 
--- The sounds for `ReloadEndsAt` becoming `endsAt` (0 when a reload is over).
-function WeaponSounds.forReload(weaponId: any, endsAt: any, now: number): { Part }
-	if typeof(endsAt) ~= "number" or endsAt <= now then
-		return {}
+-- The sounds of a reload that takes `seconds`: `at` is in seconds from its start here.
+function WeaponSounds.forReload(weaponId: any, seconds: number): { Part }
+	local id = if typeof(weaponId) == "string" then weaponId else WeaponConfig.DefaultWeaponId
+	local parts: { Part } = {}
+	if seconds > 0 then
+		local reload = ViewmodelReload.of(id)
+		for i, part in RELOAD[id] or ({} :: { Part }) do
+			parts[i] = { at = ViewmodelReload.realTime(reload, part.at, seconds), name = part.name }
+		end
 	end
-	return RELOAD[if typeof(weaponId) == "string" then weaponId else WeaponConfig.DefaultWeaponId] or {}
+	return parts
 end
 
 -- Plays them for `player`'s attributes. `gunShows`: a weapon also changes with no gun on screen (a new match, a card
@@ -76,14 +82,13 @@ function WeaponSounds.watch(
 		player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(function()
 			run += 1 -- over, or another gun's: what this one still had to play is dropped
 			local endsAt, now = player:GetAttribute("ReloadEndsAt"), Workspace:GetServerTimeNow()
-			local parts = WeaponSounds.forReload(player:GetAttribute("Weapon"), endsAt, now)
-			if #parts == 0 then
-				return
+			if typeof(endsAt) ~= "number" or endsAt <= now then
+				return -- 0: a reload is over
 			end
 			-- Swapping away and back during it sends the same end again: only what is still to come is played.
-			local start = ViewmodelMath.reloadStart(starts, endsAt :: number, now)
-			for _, each in parts do
-				local left = start + each.at * (endsAt :: number - start) - now
+			local start = ViewmodelMath.reloadStart(starts, endsAt, now)
+			for _, each in WeaponSounds.forReload(player:GetAttribute("Weapon"), endsAt - start) do
+				local left = start + each.at - now
 				if left > 0 then
 					task.delay(left, part, run, each.name)
 				elseif start == now then
