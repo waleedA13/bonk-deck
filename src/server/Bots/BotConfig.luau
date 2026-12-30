@@ -48,6 +48,10 @@ return table.freeze({
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
 		DelayMax = 5,
 	}),
+	Jump = table.freeze({ -- in a fight (#430); not against a player in their first match
+		EveryMin = 2, -- seconds from one jump to the next
+		EveryMax = 6,
+	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close
 		StuckSeconds = 2.5, -- no progress for this long: pick another route

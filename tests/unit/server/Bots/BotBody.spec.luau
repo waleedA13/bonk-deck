@@ -76,7 +76,7 @@ describe("BotBody.new", function()
 		"dresses a bot in the skin it is given: the skin's own colours, our clips, the bot's name and id (#430)",
 		function()
 			local wanted = skin()
-			local model: Model? = (BotBody :: any).new(-12347, "Skin Bot", 1, CFrame.new(0, 500, 0), wanted)
+			local model = BotBody.new(-12347, "Skin Bot", 1, CFrame.new(0, 500, 0), wanted)
 			expect(model == wanted).toBe(true)
 			expect(wanted.Parent).toBe(workspace:FindFirstChild("Bots"))
 			expect(wanted.Name).toBe("Skin Bot")

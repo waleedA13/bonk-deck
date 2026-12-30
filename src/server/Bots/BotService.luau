@@ -7,8 +7,8 @@
 -- slips on a peel (#66) has no client to turn it, so this file turns its facing one full circle over the spin
 -- (SpinRules.track / lookAt) and holds its fire until the spin ends.
 -- Rules are pure and specced: BotFill (when to add or remove, which bot goes), BotDraft (picks), BotAim (reaction and
--- spread), BotNav (routes, cover, storm margin), BotTarget (who to shoot), BotTakeover (a leaver takeover and its
--- undo). This file is the wiring, checked in Studio.
+-- spread), BotNav (routes, cover, storm margin), BotTarget (who to shoot), BotJump (jumps in a fight), BotSkins (who
+-- wears what), BotTakeover (a leaver takeover and its undo). This file is the wiring, checked in Studio.
 -- Rewards: bots are never Players, so #21's 2-human guard and `winner = nil` for a bot need nothing here.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -32,11 +32,14 @@ local BotBody = require(script.Parent.BotBody)
 local BotConfig = require(script.Parent.BotConfig)
 local BotDraft = require(script.Parent.BotDraft)
 local BotFill = require(script.Parent.BotFill)
+local BotJump = require(script.Parent.BotJump)
 local BotNav = require(script.Parent.BotNav)
+local BotSkins = require(script.Parent.BotSkins)
 local BotTakeover = require(script.Parent.BotTakeover)
 local BotTarget = require(script.Parent.BotTarget)
 
 local AIM = BotConfig.Aim
+local JUMP = BotConfig.Jump
 local MOVE = BotConfig.Move
 local CHEST = Vector3.new(0, CombatConfig.ChestHeight, 0)
 local THINK_EVERY = 1 / BotConfig.ThinkHz
@@ -90,6 +93,8 @@ type Bot = {
 	strafeUntil: number,
 	coverUntil: number,
 	coverReadyAt: number,
+	jumpAt: number, -- #430: the next jump, if it is in a fight then
+	airUntil: number, -- on its way through the air until then
 	progressAt: number,
 	progressDistance: number,
 	here: BotNav.Node?, -- the node it walks from, kept until it moves a few studs
@@ -222,6 +227,8 @@ local function newBot(): Bot
 		strafeUntil = 0,
 		coverUntil = 0,
 		coverReadyAt = 0,
+		jumpAt = 0,
+		airUntil = 0,
 		progressAt = now(),
 		progressDistance = math.huge,
 		here = nil,
@@ -246,14 +253,29 @@ local function resetMind(bot: Bot)
 	BotAim.drop(bot.aim)
 	bot.facing = nil
 	bot.goal, bot.route, bot.step = nil, nil, 1
+	bot.airUntil = 0
 	bot.progressAt, bot.progressDistance = now(), math.huge
 	bot.here = nil
+end
+
+-- What the players in the match wear, for BotSkins.
+local function playerSkins(): { string }
+	local skins = {}
+	for _, player in RoundService.players() do
+		local skin = player:GetAttribute("EquippedSkin") -- SkinService sets it once the save has loaded
+		if typeof(skin) == "string" then
+			table.insert(skins, skin)
+		end
+	end
+	return skins
 end
 
 -- The respawn RoundService calls for this bot: a fresh body at `at`, tracked by combat. May yield (the first rig).
 local function respawnFor(bot: Bot): RoundService.Respawn
 	return function(at: CFrame): Model?
-		local model = BotBody.new(bot.id, bot.name, bot.slot, at)
+		-- first, before anything yields: two bots spawning at once never pick the same skin
+		local skin = BotSkins.body(bot.id, ReplicatedStorage:FindFirstChild("Skins"), playerSkins(), rng)
+		local model = BotBody.new(bot.id, bot.name, bot.slot, at, skin)
 		if not model then
 			return nil
 		end
@@ -326,6 +348,7 @@ local function removeBot(bot: Bot)
 	DraftService.forget(bot.id)
 	HandService.forget(bot.id)
 	CombatService.forget(bot.shooter)
+	BotSkins.forget(bot.id)
 	dropBody(bot)
 end
 
@@ -405,9 +428,12 @@ local function takeOver(leaverId: number)
 		return
 	end
 	local othersLeft = false
+	local skin: any = nil -- the leaver's
 	for _, player in RoundService.players() do -- #135: another player still in the match, not one in the menu
 		if player.UserId ~= leaverId then
 			othersLeft = true
+		else
+			skin = player:GetAttribute("EquippedSkin")
 		end
 	end
 	if
@@ -426,6 +452,9 @@ local function takeOver(leaverId: number)
 	local bot = newBot()
 	bot.takeover = true
 	bots[bot.id] = bot
+	if typeof(skin) == "string" then
+		BotSkins.give(bot.id, skin)
+	end
 	-- BotTakeover: cards first, then the slot; if the loop refuses, the bot goes, the cards go back to the leaver (so
 	-- the leaver's own removal ends them) and combat forgets the build the adopt gave the bot's id
 	local tookOver = BotTakeover.run(leaverId, bot.id, {
@@ -438,6 +467,7 @@ local function takeOver(leaverId: number)
 		end,
 		drop = function()
 			bots[bot.id] = nil
+			BotSkins.forget(bot.id)
 		end,
 		forget = function()
 			CombatService.forget(bot.shooter)
@@ -642,7 +672,39 @@ local function nodeHere(bot: Bot, g: BotNav.Graph, position: Vector3): BotNav.No
 	return bot.here
 end
 
+-- #430: a jump now and then in a fight, on the way to `node`. Where there is no room for one, it asks again next think.
+local function maybeJump(bot: Bot, humanoid: Humanoid, root: BasePart, node: BotNav.Node, wants: boolean, t: number)
+	if t < bot.jumpAt then
+		return
+	end
+	if wants then
+		local centre, radius = RoundService.storm(t)
+		local jump = BotJump.plan({
+			position = root.Position,
+			node = node.position,
+			walkSpeed = humanoid.WalkSpeed,
+			jumpHeight = humanoid.JumpHeight,
+			gravity = workspace.Gravity,
+			centre = centre,
+			radius = radius,
+		})
+		if
+			not jump
+			or humanoid.FloorMaterial == Enum.Material.Air
+			or not BotJump.hasRoom(jump, humanoid.Parent :: Instance)
+		then
+			return
+		end
+		humanoid.Jump = true
+		bot.airUntil = t + jump.seconds
+	end
+	bot.jumpAt = t + rng:NextNumber(JUMP.EveryMin, JUMP.EveryMax)
+end
+
 local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target?, t: number)
+	if t < bot.airUntil then
+		return -- it lands on the line to its node; up there it would see over cover and pick another way
+	end
 	local position = root.Position
 	local centre, radius = RoundService.storm(t)
 	local g = navGraph()
@@ -747,6 +809,7 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 		return
 	end
 	humanoid:MoveTo(node.position)
+	maybeJump(bot, humanoid, root, node, BotJump.wants(target, t < bot.coverUntil), t)
 end
 
 -- The Banana spin (#66) the bot is in, from its model's `SpinEndsAt`, or nil.

@@ -1,6 +1,7 @@
 --!strict
--- A bot's body (#22): a default R15 rig in its own colours, in `workspace.Bots`, with the attributes clients read
--- (#19): `BotId` (its combatant id, the `victim` / `attacker` in Remotes.Knockout), `DisplayName` and `InRound`.
+-- A bot's body (#22): one of our skins (#430, BotSkins picks it), or a default R15 rig in its own colours where the
+-- place has none, in `workspace.Bots`, with the attributes clients read (#19): `BotId` (its combatant id, the
+-- `victim` / `attacker` in Remotes.Knockout), `DisplayName` and `InRound`.
 -- The server owns its physics, and plays the player animation set itself (#158; a LocalScript Animate never runs
 -- in a model no player owns): idle, walk or run by speed, jump, fall and land from the Humanoid's states, fire and
 -- reload from the combat attributes BotService passes on (`BotBody.attributeChanged`; a reload that starts with the
@@ -83,6 +84,9 @@ local bodies: { [number]: Body } = {}
 -- Combat attributes that clients draw on other people's characters (#138, #205, #207). On a player they are on the
 -- Player; a bot has none, so they go on its model.
 local MODEL_SIGNALS: { [string]: boolean } = { Healing = true, Shield = true, UnderdogBonus = true }
+-- The gun in its hands and the reload, on the model too for whoever watches the bot (#265). Not among the signals
+-- above: the bot's own fire and reload clips follow them as well.
+local WATCHED: { [string]: boolean } = { Weapon = true, ReloadEndsAt = true, ReloadTime = true }
 
 local template: Model? = nil
 local building = false
@@ -337,6 +341,9 @@ local function syncReload(body: Body, afterFire: boolean?)
 end
 
 local function onAttribute(body: Body, name: string, value: any)
+	if WATCHED[name] then
+		body.model:SetAttribute(name, value)
+	end
 	if MODEL_SIGNALS[name] then
 		body.model:SetAttribute(name, value)
 	elseif name == "Weapon" then
@@ -452,22 +459,29 @@ local function animate(id: number, model: Model, humanoid: Humanoid, root: BaseP
 	play(body, "Idle")
 end
 
--- A new body for bot `id` standing at `at`, parented to workspace.Bots. nil if the rig couldn't be built. Yields
--- the first time.
-function BotBody.new(id: number, name: string, slot: number, at: CFrame): Model?
-	local base = getTemplate()
+-- A new body for bot `id` standing at `at`, parented to workspace.Bots. `skin`: a copy of one of our skins, to be the
+-- body; without it, the plain rig in the slot's colour. nil if the rig couldn't be built. Yields the first time.
+function BotBody.new(id: number, name: string, slot: number, at: CFrame, skin: Model?): Model?
+	local base = getTemplate() -- a skin needs its clips
 	if not base then
 		return nil
 	end
-	local model = base:Clone()
+	local model = skin or base:Clone()
 	model.Name = name
 	model:SetAttribute("BotId", id)
 	model:SetAttribute("DisplayName", name)
 	model:SetAttribute("InRound", false)
-	local colour = COLOURS[(slot - 1) % #COLOURS + 1]
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-			part.Color = colour
+	if skin then
+		local clips = base:FindFirstChild("BotAnimations")
+		if clips then
+			clips:Clone().Parent = skin
+		end
+	else
+		local colour = COLOURS[(slot - 1) % #COLOURS + 1]
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+				part.Color = colour
+			end
 		end
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid")

@@ -31,6 +31,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BotConfig = require(script.Parent.Parent.Bots.BotConfig)
 local BotDraft = require(script.Parent.Parent.Bots.BotDraft)
+local BotSkins = require(script.Parent.Parent.Bots.BotSkins)
 local AimedCurses = require(script.Parent.Parent.Combat.AimedCurses)
 local WeaponStats = require(script.Parent.Parent.Combat.WeaponStats)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
@@ -70,9 +71,8 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 		characterOf = function(id)
 			local player = playerOf(id)
 			if player == nil then
-				-- A bot gets the card of the skin it wears (hatimthegoat-ui). BotBody dresses bots in no skin today,
-				-- so they get none; a bot skin has to be read here.
-				return ""
+				-- a bot gets the card of the skin it wears (hatimthegoat-ui), known since its first body in the lobby
+				return CharacterCards.forSkin(BotSkins.of(id)) or ""
 			end
 			local skin = player:GetAttribute("EquippedSkin") -- set once the save has loaded (SkinService)
 			return if type(skin) == "string" then CharacterCards.forSkin(skin) or "" else nil
