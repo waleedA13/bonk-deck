@@ -465,6 +465,8 @@ function FxController.start()
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
 			if shot.attacker ~= Players.LocalPlayer.UserId then -- your own shots come through shotFired
 				CardActiveFx.onShot(shot.attacker)
+			elseif shot.bounces then
+				CardActiveFx.onBounces(#shot.bounces)
 			end
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),

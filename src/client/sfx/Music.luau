@@ -21,11 +21,11 @@ local showing = { menu = false, awards = false }
 local mapSignal: RBXScriptConnection? = nil
 
 -- Which loops play. `mapId`: Workspace's MapId, nil in the Practice Range and until a map is in.
-function Music.wanted(menu: boolean, _awards: boolean, _mapId: unknown): { [string]: boolean }
+function Music.wanted(menu: boolean, awards: boolean, mapId: unknown): { [string]: boolean }
 	return {
 		MenuTheme = menu,
-		Music = false,
-		CafeteriaAmbience = false,
+		Music = not menu and not awards, -- the awards have their own fanfare, in another key
+		CafeteriaAmbience = not menu and mapId == "CafeteriaClash", -- the one map where people eat
 	}
 end
 
