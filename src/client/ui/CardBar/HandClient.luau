@@ -31,12 +31,13 @@ function HandClient.start(enabled: boolean)
 	end
 	started = true
 	local sync = HandSync.new()
-	local function show()
-		CardBarController.setHand(HandSync.shown(sync))
+	local function show(dealt: boolean?)
+		local ids, character = HandSync.shown(sync)
+		CardBarController.setHand(ids, character, dealt)
 	end
 	CardBarController.start()
-	CardBarController.setSender(function(cardId: string)
-		local payload = HandSync.play(sync, cardId)
+	CardBarController.setSender(function(cardId: string, target: number?)
+		local payload = HandSync.play(sync, cardId, target)
 		Remotes.PlayCard:FireServer(payload)
 		task.delay(HandSync.WAIT_SECONDS, function()
 			if HandSync.giveUp(sync, payload.request) then
@@ -47,7 +48,7 @@ function HandClient.start(enabled: boolean)
 	end)
 	Remotes.HandState.OnClientEvent:Connect(function(payload: Types.HandStatePayload)
 		local refused = HandSync.receive(sync, payload)
-		show()
+		show(payload.answers == nil) -- a hand that answers no play is a deal
 		if refused then
 			CardBarController.giveBack(refused, payload.refused)
 		end

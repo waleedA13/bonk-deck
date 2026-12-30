@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -90,13 +91,51 @@ describe("CardBarModel.use", function()
 	end)
 end)
 
-describe("CardBarModel.tap", function()
-	it("switches to another card on the first tap and uses it on the second", function()
-		local hand = CardBarModel.new({ "A", "B" })
-		expect(CardBarModel.tap(hand, 2)).toBeNil()
-		expect(hand.selected).toBe(2)
-		expect(CardBarModel.tap(hand, 2)).toBe("B")
-		expect(hand.ids).toEqual({ "A" })
+describe("CardBarModel.arm", function()
+	local function armed(): CardBarModel.Hand
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.arm(hand)
+		return hand
+	end
+
+	it("readies the raised card, and nothing in an empty hand", function()
+		expect(CardBarModel.new({ "A" }).armed).toBe(false)
+		expect(armed().armed).toBe(true)
+		local none = CardBarModel.new({})
+		CardBarModel.arm(none)
+		expect(none.armed).toBe(false)
+	end)
+
+	it("ends as you switch or use it; a wheel or D-pad step also puts your only card down", function()
+		local ends: { (CardBarModel.Hand) -> () } = {
+			function(hand)
+				CardBarModel.select(hand, 2)
+			end,
+			function(hand)
+				CardBarModel.scroll(hand, 1)
+			end,
+			function(hand)
+				CardBarModel.use(hand)
+			end,
+		}
+		for _, change in ends do
+			local hand = armed()
+			change(hand)
+			expect(hand.armed).toBe(false)
+		end
+		local one = CardBarModel.new({ "A" })
+		CardBarModel.arm(one)
+		CardBarModel.scroll(one, 1)
+		expect(one.armed).toBe(false)
+	end)
+
+	it("lasts through the server's word on the hand while the same card is up", function()
+		local hand = armed()
+		CardBarModel.setHand(hand, { "0", "A", "B" })
+		expect(hand.ids[hand.selected]).toBe("A")
+		expect(hand.armed).toBe(true)
+		CardBarModel.setHand(hand, { "B" })
+		expect(hand.armed).toBe(false)
 	end)
 end)
 
@@ -252,6 +291,17 @@ describe("CardBarModel.stripValue", function()
 	end)
 end)
 
+describe("CardBarModel.stripValue on the smallest phones", function()
+	it("still shows two digits with ten cards", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			local count = CardBarModel.MAX_SHOWN
+			local _, places, lifted = CardBarModel.layout(count, count, screen)
+			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
+			expect(CardBarModel.stripValue("+50%", strip)).toBe("50")
+		end
+	end)
+end)
+
 describe("CardBarModel.giveBack", function()
 	it("goes back to a refused card", function()
 		local hand = CardBarModel.new({ "A", "B", "C" })
@@ -260,6 +310,15 @@ describe("CardBarModel.giveBack", function()
 		expect(hand.ids[hand.selected]).toBe("B")
 		expect(CardBarModel.giveBack(hand, "A")).toBe(true) -- so the bar says why above this card
 		expect(hand.ids[hand.selected]).toBe("A")
+	end)
+
+	it("comes back lowered, also when the card after it was readied meanwhile", function()
+		local hand = CardBarModel.new({ "Zoomies", "ButterFingers" })
+		CardBarModel.use(hand)
+		CardBarModel.arm(hand) -- the Curse behind it, before the server answered
+		CardBarModel.setHand(hand, { "Zoomies", "ButterFingers" })
+		expect(CardBarModel.giveBack(hand, "Zoomies")).toBe(true)
+		expect(hand.armed).toBe(false)
 	end)
 
 	it("goes back after a second card was used without switching", function()
@@ -279,16 +338,13 @@ describe("CardBarModel.giveBack", function()
 		expect(hand.selected).toBe(1)
 	end)
 
-	it("stays when you switched since, by wheel, key or tap", function()
+	it("stays when you switched since, by wheel or by picking a card", function()
 		local switches: { (CardBarModel.Hand) -> () } = {
 			function(hand)
 				CardBarModel.scroll(hand, 1)
 			end,
 			function(hand)
 				CardBarModel.select(hand, 2)
-			end,
-			function(hand)
-				CardBarModel.tap(hand, 2)
 			end,
 		}
 		for _, switch in switches do
@@ -339,7 +395,9 @@ describe("CardBarModel.reasonPlace", function()
 			Vector2.new(1366, 768),
 			PHONE,
 			Vector2.new(720, 336),
+			Vector2.new(705, 280),
 			Vector2.new(667, 317),
+			Vector2.new(568, 262),
 		}
 		for _, screen in screens do
 			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
@@ -356,8 +414,19 @@ describe("CardBarModel.reasonPlace", function()
 					local middle = CardBarModel.MARGIN + lifted.position.X + lifted.size.X / 2
 					expect(`{name} {math.abs(box.position.X + box.size.X / 2 - middle) < 1}`).toBe(`{name} true`)
 				end
+				-- how many cards you hold stays readable meanwhile, and the health bar above
+				if count > 1 then
+					local _, places = CardBarModel.layout(count, 1, screen)
+					expect(`{name} {corner.Y <= places[1].position.Y - CardBarModel.COUNT_UP}`).toBe(`{name} true`)
+				end
+				if screen.Y < HudModel.PHONE_HEIGHT then
+					local health = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.Y) * HudModel.scale(screen)
+					expect(`{name} {box.position.Y >= health}`).toBe(`{name} true`)
+				end
 				-- two lines at the smallest text size: room for a longer language
-				expect(`{name} {box.size.X >= 220 and box.size.Y >= 2 * UiStyle.MinText + 4}`).toBe(`{name} true`)
+				expect(
+					`{name} {box.size.X >= (if screen.X < 600 then 170 else 220) and box.size.Y >= 2 * UiStyle.MinText + 4}`
+				).toBe(`{name} true`)
 			end
 		end
 	end)
@@ -513,14 +582,144 @@ describe("CardBarModel.layout", function()
 		end
 	)
 
-	it("ends above the thumbstick at rest on a phone", function()
+	it("ends above the thumbstick at rest on a phone, or stands beside it", function()
 		for _, screen in { PHONE, Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(748, 332) } do
-			local size, places, lifted = CardBarModel.layout(5, 1, screen)
-			local ring = screen.Y - 92 -- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge
-			for _, place in places do
-				expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+			-- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge and ends 103 px from the left
+			local ring = screen.Y - 92
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local size, places, lifted = CardBarModel.layout(count, 1, screen)
+				for _, place in places do
+					expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+				end
+				local above = lifted.position.Y + lifted.size.Y <= ring
+				local beside = CardBarModel.MARGIN + lifted.position.X > 103
+				expect(`{screen.X} {count} {above or beside}`).toBe(`{screen.X} {count} true`)
 			end
-			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
 		end
+	end)
+end)
+
+-- Whether every word of `text` is drawn whole in `box` at the smallest text size.
+local function fits(text: string, box: Vector2): boolean
+	local font, small = Enum.Font.FredokaOne, DraftModel.SMALL_TEXT
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, small, font, Vector2.new(1e4, 1e4)).X > box.X then
+			return false
+		end
+	end
+	return TextService:GetTextSize(text, small, font, Vector2.new(box.X, 1e4)).Y <= box.Y
+end
+
+-- Lucas plays in Portuguese: words run about a third longer.
+local function translated(text: string): string
+	return (string.gsub(text, "%a+", function(word)
+		return word .. string.rep("e", math.round(#word / 3))
+	end))
+end
+
+describe("the raised card's text (#109)", function()
+	-- What is cut off the raised card, by card id: its name, or its effect with hands on.
+	local function cutOff(count: number, screen: Vector2, change: (string) -> string): { string }
+		local cut = {}
+		local _, _, lifted = CardBarModel.layout(count, 1, screen)
+		for _, card in Cards.all() do
+			local info = DraftModel.cardInfo(card.id, {})
+			local effect = string.gsub(DraftModel.cardText(info), "the Leader", "the target")
+			effect = CardBarModel.line(effect, screen)
+			local face = CardBarModel.face(info.name, effect, lifted.size, screen)
+			if not fits(change(info.name), face.name * lifted.size) then
+				table.insert(cut, `{card.id} name`)
+			end
+			if not fits(change(effect), face.effect * lifted.size) then
+				table.insert(cut, `{card.id} effect`)
+			end
+		end
+		return cut
+	end
+
+	for _, screen in SCREENS do
+		it(`shows every card's whole name and effect at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, function(text)
+					return text
+				end)).toEqual({})
+			end
+		end)
+
+		it(`still does when translated, at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, translated)).toEqual({})
+			end
+		end)
+	end
+
+	it("never gets lower than a stacked card, also before the window has a size", function()
+		for _, screen in { Vector2.zero, Vector2.new(400, 200) } do
+			local size, _, lifted = CardBarModel.layout(6, 1, screen)
+			expect(lifted.size.Y).toBeGreaterThanOrEqual(size.Y)
+		end
+	end)
+
+	it("shortens only a weapon's line, keeps its numbers, and only on a phone", function()
+		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs"
+		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo, 40% past 90 studs")
+		expect(CardBarModel.line("10 s: the target leaves a sauce trail", SCREENS[1])).toBe(
+			"10 s: the target leaves a sauce trail"
+		)
+		expect(CardBarModel.line(line, PC)).toBe(line)
+	end)
+
+	it("still shows a picture on a phone, half the card at most", function()
+		for _, screen in SCREENS do
+			local _, _, lifted = CardBarModel.layout(6, 1, screen)
+			for _, card in Cards.all() do
+				local info = DraftModel.cardInfo(card.id, {})
+				local effect = CardBarModel.line(DraftModel.cardText(info), screen)
+				local art = CardBarModel.face(info.name, effect, lifted.size, screen).artHeight * lifted.size.Y
+				local name = `{screen.X} {card.id} {art}`
+				expect(`{name} {art >= (if screen.X < 600 then 6 else 15)}`).toBe(`{name} true`)
+				expect(art).toBeLessThanOrEqual(lifted.size.Y / 2)
+			end
+		end
+	end)
+end)
+
+describe("CardBarModel.layout, a readied Curse", function()
+	it("goes up a little, on screen, and never into the round timer", function()
+		for _, screen in SCREENS do
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				local _, _, lifted = CardBarModel.layout(count, 1, screen)
+				local top = lifted.position.Y - lifted.rise
+				local name = `{screen.X} {count}`
+				local under = screen.Y < HudModel.PHONE_HEIGHT
+					and CardBarModel.MARGIN + lifted.position.X + lifted.size.X
+						> (screen.X - HudModel.Sizes.Pill.X * HudModel.scale(screen)) / 2
+				expect(`{name} {top >= 0} {lifted.rise == 0}`).toBe(`{name} true {under}`)
+				-- the line that says why stays off it
+				local reason = CardBarModel.reasonPlace(count, 1, screen)
+				expect(`{name} {reason.position.Y + reason.size.Y <= top}`).toBe(`{name} true`)
+			end
+		end
+	end)
+end)
+
+describe("CardBarModel.dealt", function()
+	it("finds the places of the cards that are new in the hand, copies too", function()
+		expect(CardBarModel.dealt({}, { "A", "B" })).toEqual({ 1, 2 })
+		expect(CardBarModel.dealt({ "A", "C" }, { "A", "A", "B", "C" })).toEqual({ 2, 3 })
+		expect(CardBarModel.dealt({ "A", "C" }, { "A" })).toEqual({})
+	end)
+
+	it("deals any hand in half a second, one card after the other", function()
+		for count = 1, CardBarModel.MAX_SHOWN + 1 do
+			local last = -1
+			for n = 1, count do
+				local starts = CardBarModel.dealStart(n, count)
+				expect(starts).toBeGreaterThan(last)
+				last = starts
+			end
+			expect(last + CardBarModel.DEAL_SECONDS).toBeLessThanOrEqual(0.5)
+		end
+		expect(CardBarModel.dealStart(1, 6)).toBe(0)
 	end)
 end)

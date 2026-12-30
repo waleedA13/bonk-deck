@@ -284,9 +284,16 @@ end
 -- The hand between its place on the gun and the card pose, `weight` off the gun. The two can be almost half a turn
 -- apart, and a dodge that rolls the gun takes them past it, where one Lerp would suddenly turn the other way round. So
 -- it goes through a middle taken from the gun at rest, which no gun motion moves.
-function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number): CFrame
+-- `lean`: a hold with the fingers round the front of the grip (the pistol's) rolls the hand to the right on its way, and
+-- the top of the card with it, through the crosshair box. So the hand leans back this many degrees, then snaps over.
+function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number, lean: number?): CFrame
 	local middle = onRestingGun:Lerp(onCard, 0.5)
-	return onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	local hand = onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	if lean == nil then
+		return hand
+	end
+	local share = 1 - (2 * weight - 1) ^ 6 -- none at either end, nearly all of it in between
+	return hand * ViewmodelCard.HAND:Inverse() * CFrame.Angles(0, 0, math.rad(lean * share)) * ViewmodelCard.HAND
 end
 
 export type Move = { hand: { Key }, gun: { Key } }
@@ -391,10 +398,27 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.42, Q),
 		},
 	},
+	-- A Curse: as heavy as a melon. The hand sinks under it and heaves it up and away. The gun sinks along.
+	MelonHead = {
+		hand = {
+			k(0),
+			k(0.11, Q, 0.02, -0.17, 0.1, -14, 0, 5),
+			k(0.2, I, 0, 0.08, -0.4, 20, 0, -3),
+			k(0.27, Q, 0, 0.11, -0.46, 26, 0, -4),
+			k(0.46, S),
+		},
+		gun = {
+			k(0),
+			k(0.11, Q, 0, -0.04, 0, -3, 0, -4),
+			k(0.21, I, 0, 0.012, 0.02, 1.5, 0, 3),
+			k(0.38, Q),
+		},
+	},
 }) :: { [string]: Move }
 
 -- The thrown Curses leave the hand whole, this many seconds after TIMES.activate, and CardFx flies them on.
-ViewmodelCard.LETS_GO = table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19 }) :: { [string]: number }
+ViewmodelCard.LETS_GO =
+	table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19, MelonHead = 0.2 }) :: { [string]: number }
 
 local NO_MOVE: Move = { hand = {}, gun = {} }
 

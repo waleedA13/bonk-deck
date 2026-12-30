@@ -19,7 +19,7 @@ local expect = JestGlobals.expect
 
 local SLAM = ViewmodelCard.SLAM
 -- Thrown at the floor or the Leader, so they never go into the gun
-local THROWN = { "BananaDrop", "ButterFingers", "SauceTrail" }
+local THROWN = { "BananaDrop", "ButterFingers", "MelonHead", "SauceTrail" }
 -- For your own body: slapped on below the screen, then the arm comes up with it
 local ON_BODY = { "BubbleWrapArmor", "ThiccSkin" }
 local ONTO = ViewmodelCard.ONTO
@@ -150,7 +150,7 @@ local function where(t: number): (number, number)
 end
 
 describe("ViewmodelCard per-card moves", function()
-	it("throws three cards, each its own way, puts two on yourself, and slams every other one", function()
+	it("throws four cards, each its own way, puts two on yourself, and slams every other one", function()
 		local seen: { [string]: string } = {}
 		for _, id in THROWN do
 			expect(table.find(CARD_IDS, id)).toBeTruthy()
@@ -241,7 +241,7 @@ describe("ViewmodelCard per-card moves", function()
 
 	it("lets go of a thrown Curse while the hand still swings forward, two tenths in at the most", function()
 		local p = ViewmodelMath.newPose()
-		for _, id in { "ButterFingers", "SauceTrail" } do
+		for _, id in { "ButterFingers", "SauceTrail", "MelonHead" } do
 			local at = ViewmodelCard.LETS_GO[id]
 			expect(at).toBeLessThanOrEqual(0.2)
 			ViewmodelCard.handAt(id, T.activate + at, false, p)
@@ -344,7 +344,7 @@ local function drawnHand(
 		seen.y += ViewmodelCard.TOUCH.y
 	end
 	local hand = ViewmodelCard.place(seen, screen.fov, screen.aspect, Viewmodel.VIEW_SCALE)
-	return ViewmodelCard.blend(onGun(gun, moved), onGun(gun, STILL), hand, weight)
+	return ViewmodelCard.blend(onGun(gun, moved), onGun(gun, STILL), hand, weight, ViewmodelArms.POSES[gun].Left.lean)
 end
 
 -- The drawn card, in the same axes.
@@ -364,10 +364,24 @@ local function inBox(pose: ViewmodelMath.Pose, weight: number, gun: string, move
 	for _, screen in SCREENS do
 		local card, size = drawn(pose, weight, screen, gun, moved), ViewmodelCard.CARD * screen.size
 		local tan = math.tan(math.rad(screen.fov) / 2)
+		local function seen(i: number, j: number): (number, number, boolean)
+			local p = card * Vector3.new((i / 10 - 0.5) * size.X, (j / 10 - 0.5) * size.Y, 0)
+			return p.X / (-p.Z * tan * screen.aspect), p.Y / (-p.Z * tan), p.Z < 0
+		end
+		-- All four corners in front of the camera and past the same side of the box: so is every point between them.
+		-- (Behind the camera x and y change sign, so such a card is checked point by point.)
+		local left, right, under, over = true, true, true, true
+		for corner = 0, 3 do
+			local x, y, ahead = seen(corner % 2 * 10, corner // 2 * 10)
+			left, right = left and ahead and x <= -BOX_X, right and ahead and x >= BOX_X
+			under, over = under and ahead and y <= -BOX_Y, over and ahead and y >= BOX_Y
+		end
+		if left or right or under or over then
+			continue
+		end
 		for i = 0, 10 do
 			for j = 0, 10 do
-				local p = card * Vector3.new((i / 10 - 0.5) * size.X, (j / 10 - 0.5) * size.Y, 0)
-				local x, y = p.X / (-p.Z * tan * screen.aspect), p.Y / (-p.Z * tan)
+				local x, y = seen(i, j)
 				if math.abs(x) < BOX_X and math.abs(y) < BOX_Y then
 					return `({x}, {y}) at field of view {screen.fov}, aspect {screen.aspect}`
 				end
@@ -396,18 +410,17 @@ describe("ViewmodelCard crosshair (TTV)", function()
 
 	it("keeps at least half of a slammed card in sight until it breaks on the gun", function()
 		local p = ViewmodelMath.newPose()
-		for _, screen in SCREENS do
-			for _, t in steps(T.up, gone("ExtraCrispy"), 60) do
-				local middle = drawn(
-					p,
-					ViewmodelCard.handAt("ExtraCrispy", t, false, p),
-					screen,
-					"ChickenBlaster",
-					STILL
-				) * Vector3.zero
-				local y = middle.Y / (-middle.Z * math.tan(math.rad(screen.fov) / 2))
-				if y < -1 then
-					error(`at {t} the middle of the card is below the screen, {y}, at field of view {screen.fov}`)
+		for _, gun in GUNS do
+			for _, screen in SCREENS do
+				for _, t in steps(T.up, gone("ExtraCrispy"), 60) do
+					local weight = ViewmodelCard.handAt("ExtraCrispy", t, false, p)
+					local middle = drawn(p, weight, screen, gun, STILL).Position
+					local y = middle.Y / (-middle.Z * math.tan(math.rad(screen.fov) / 2))
+					if y < -1 then
+						error(
+							`{gun} at {t}: the middle of the card is below the screen, {y}, field of view {screen.fov}`
+						)
+					end
 				end
 			end
 		end
@@ -446,6 +459,20 @@ describe("ViewmodelCard crosshair (TTV)", function()
 				expect(ViewmodelCard.socketUp(t2 + age, hand, ViewmodelCard.carry(age))).toBe(true)
 			end
 		end
+	end)
+
+	it("leans the hand back only on its way: not at the hold, not on the gun", function()
+		local from, to = onGun("StarterPistol", STILL), ViewmodelCard.place(STILL, 70, 16 / 9, Viewmodel.VIEW_SCALE)
+		local function off(weight: number): number
+			local plain = ViewmodelCard.blend(from, from, to, weight)
+			local leant = ViewmodelCard.blend(from, from, to, weight, 30)
+			expect((leant.Position - plain.Position).Magnitude).toBeLessThan(1e-4) -- it turns in its place
+			return turned(plain, leant)
+		end
+		expect(off(0)).toBeLessThan(0.1)
+		expect(off(1)).toBeLessThan(0.1)
+		expect(off(0.5)).toBeCloseTo(30, 1)
+		expect(off(0.85)).toBeGreaterThan(20) -- before the card's corner is level with the crosshair box
 	end)
 
 	it("places a screen point at the same spot whatever the field of view or screen shape", function()

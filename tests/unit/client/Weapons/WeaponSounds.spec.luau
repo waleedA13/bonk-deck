@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local client = StarterPlayer.StarterPlayerScripts.Client
 local SoundManifest = require(client.sfx.SoundManifest)
+local ViewmodelReload = require(client.vfx.Viewmodel.ViewmodelReload)
 local WeaponSounds = require(client.Weapons.WeaponSounds)
 
 local describe = JestGlobals.describe
@@ -26,13 +27,29 @@ describe("WeaponSounds", function()
 
 	it("plays the held gun's reload when one starts, not when it ends or for a gun without one", function()
 		local pistol = { { at = 0, name = "PistolReload" } }
-		expect(WeaponSounds.forReload("StarterPistol", 11.3, 10)).toEqual(pistol)
-		expect(WeaponSounds.forReload(nil, 11.3, 10)).toEqual(pistol) -- the pistol until the server says
-		expect(#WeaponSounds.forReload("ChickenBlaster", 11.6, 10)).toBe(4)
-		expect(#WeaponSounds.forReload("NoodleSniper", 12.2, 10)).toBe(4)
-		expect(WeaponSounds.forReload("StarterPistol", 0, 10)).toEqual({})
-		expect(WeaponSounds.forReload("Banana", 11.3, 10)).toEqual({})
-		expect(WeaponSounds.forReload("StarterPistol", "soon", 10)).toEqual({})
+		expect(WeaponSounds.forReload("StarterPistol", 1.3)).toEqual(pistol)
+		expect(WeaponSounds.forReload(nil, 1.3)).toEqual(pistol) -- the pistol until the server says
+		expect(#WeaponSounds.forReload("ChickenBlaster", 1.6)).toBe(4)
+		expect(#WeaponSounds.forReload("NoodleSniper", 2.2)).toBe(4)
+		expect(WeaponSounds.forReload("StarterPistol", 0)).toEqual({})
+		expect(WeaponSounds.forReload("Banana", 1.3)).toEqual({})
+	end)
+
+	it("plays each part when the gun gets there, also in a reload a card made shorter or longer", function()
+		-- The key times of what you see: the pop, the shove; the throw, the chomp, the hand back on the gun
+		local seen = {
+			NoodleSniper = { 0, 0.31, 0.65, 0.94 },
+			ChickenBlaster = { 0, 0.43, 0.55, 0.935 },
+		} :: { [string]: { number } }
+		for weaponId, keys in seen do
+			local reload = ViewmodelReload.of(weaponId)
+			for _, times in { 0.5, 1, 2 } do
+				local seconds = reload.base * times
+				for i, part in WeaponSounds.forReload(weaponId, seconds) do
+					expect(ViewmodelReload.keyTime(reload, part.at / seconds, seconds)).toBeCloseTo(keys[i], 4)
+				end
+			end
+		end
 	end)
 
 	it("follows the server's attributes: a reload sounds once, a swap only while a gun shows", function()
@@ -80,14 +97,14 @@ describe("WeaponSounds", function()
 			expect(SoundManifest.Sounds[name] ~= nil).toBe(true)
 		end
 		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
-			for _, part in WeaponSounds.forReload(weaponId, 12, 10) do
+			for _, part in WeaponSounds.forReload(weaponId, 2) do
 				expect(SoundManifest.Sounds[part.name] ~= nil).toBe(true)
 			end
 		end
 	end)
 end)
 
--- The food guns' reload is a few sounds, each at its share of the reload the server gave: Butter Fingers doubles it.
+-- The food guns' reload is a few sounds, each when the gun gets there in the reload the server gave: Butter Fingers doubles it.
 describe("WeaponSounds.watch during a food gun's reload", function()
 	local player: Folder
 	local connections: { RBXScriptConnection }
@@ -136,8 +153,8 @@ describe("WeaponSounds.watch during a food gun's reload", function()
 			task.wait(seconds + 0.1)
 			expect(names()).toBe("ChickenReloadGrab ChickenReloadSqueak ChickenReloadSeat ChickenReloadReady")
 			waits[i] = heard[4].at - from
-			for part, share in { 0, 0.41, 0.59, 0.91 } do
-				expect(heard[part].at - from >= share * seconds - 0.02).toBe(true)
+			for n, part in WeaponSounds.forReload("ChickenBlaster", seconds) do
+				expect(heard[n].at - from >= part.at - 0.02).toBe(true)
 			end
 		end
 		expect(waits[2] - waits[1] > 0.25).toBe(true) -- 0.36 s apart, less what a slow test machine takes away

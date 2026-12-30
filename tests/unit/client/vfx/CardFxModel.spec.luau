@@ -9,6 +9,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardFxModel)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
+local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -215,5 +216,46 @@ describe("CardFxModel.motion", function()
 		CardFxModel.motion(m, 0, false, 1 / 60)
 		expect(CardFxModel.motion(m, -1, false, 1 / 60)).toBe(nil)
 		expect(CardFxModel.motion(m, 0 / 0, false, 1 / 60)).toBe(nil)
+	end)
+end)
+
+describe("CardFxModel.turn", function()
+	it("plays a card from the hand at once, and the next when that one has hit", function()
+		expect(CardFxModel.turn(nil, 100)).toBe(100)
+		expect(CardFxModel.turn(90, 100)).toBe(100)
+		expect(CardFxModel.turn(100 + CardFxModel.TURN, 100.2)).toBe(100 + CardFxModel.TURN)
+	end)
+
+	it("gives a card none when it would play long after it worked", function()
+		local freeAt = 100
+		local played = 0
+		for _ = 1, 10 do -- a whole hand at once
+			local at = CardFxModel.turn(freeAt, 100)
+			if at then
+				played += 1
+				freeAt = at + CardFxModel.TURN
+				expect(at - 100).toBeLessThanOrEqual(2)
+			end
+		end
+		expect(played).toBeGreaterThan(1)
+		expect(played).toBeLessThan(5)
+	end)
+
+	it("lands what isn't played after the cards in line, and before one that is played next", function()
+		expect(CardFxModel.behind(nil, 100)).toBe(0)
+		expect(CardFxModel.behind(99, 100)).toBe(0)
+		expect(CardFxModel.behind(102, 100)).toBeGreaterThan(2)
+		expect(CardFxModel.behind(102, 100)).toBeLessThan(2 + ViewmodelCard.TIMES.activate)
+	end)
+
+	it("leaves time for the slowest card to hit before the next one comes up", function()
+		local slowest = 0
+		for _, card in Cards.all() do
+			local at = if ViewmodelCard.slams(card.id)
+				then ViewmodelCard.SLAM.hit
+				else ViewmodelCard.LETS_GO[card.id] or ViewmodelCard.ONTO.slap
+			slowest = math.max(slowest, ViewmodelCard.TIMES.activate + at)
+		end
+		expect(CardFxModel.TURN).toBeGreaterThanOrEqual(slowest)
 	end)
 end)

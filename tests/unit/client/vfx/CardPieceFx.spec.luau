@@ -91,14 +91,16 @@ describe("CardPieceFx", function()
 
 	it("starts a card's moment after its delay, and only what is worn follows the player", function()
 		local _, root = body(Vector3.zero)
+		local _, other = body(Vector3.new(0, 0, 6))
 		CardPieceFx.moment("BananaDrop", root, false, 0.2)
-		CardPieceFx.moment("FastHands", root, false, 0.2)
+		CardPieceFx.moment("FastHands", other, false, 0.2)
 		local now = os.clock()
 		CardPieceFx.step(now + 0.1)
 		expect(shown().Banana).toBeNil()
 		CardPieceFx.step(now + 0.22)
 		local banana, glove = shown().Banana[1].Position, shown().Glove[1].Position
 		root.CFrame += Vector3.new(20, 0, 0)
+		other.CFrame += Vector3.new(20, 0, 0)
 		CardPieceFx.step(now + 0.23)
 		expect((shown().Banana[1].Position - banana).Magnitude).toBeLessThan(2)
 		expect((shown().Glove[1].Position - glove).Magnitude).toBeGreaterThan(15)
@@ -118,6 +120,78 @@ describe("CardPieceFx", function()
 			count += if part.Name == "Banana" then 1 else 0
 		end
 		expect(count).toBe(1)
+	end)
+
+	it("ends a card's moment as the next one's begins on the same body, and no other body's", function()
+		local _, root = body(Vector3.zero)
+		local _, other = body(Vector3.new(0, 0, 6))
+		CardPieceFx.moment("BananaDrop", other, false, 0)
+		CardPieceFx.moment("FastHands", root, false, 0.1)
+		CardPieceFx.moment("BananaDrop", root, false, 0) -- heard of later, and there first
+		local now = os.clock()
+		CardPieceFx.step(now + 0.05)
+		expect(#shown().Banana).toBe(2)
+		expect(shown().Glove).toBeNil()
+		CardPieceFx.step(now + 0.13)
+		expect(#shown().Banana).toBe(1)
+		expect(shown().Glove).never.toBeNil()
+	end)
+
+	it("a new card takes the look of the last one off, also one that leaves nothing itself", function()
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		CardPieceFx.wear(BOT, "BananaDrop", false, 2)
+		local now = os.clock()
+		CardPieceFx.step(now + 1.9)
+		expect(shown().MoonBoot).never.toBeNil() -- the new one has not landed yet
+		CardPieceFx.step(now + 2.1)
+		expect(next(shown()) == nil).toBe(true)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 3) -- played again
+		CardPieceFx.step(now + 2.9)
+		expect(next(shown()) == nil).toBe(true)
+		CardPieceFx.step(now + 3.2)
+		expect(shown().MoonBoot).never.toBeNil()
+	end)
+
+	it("keeps both landings of a card played twice when the later one is known first", function()
+		body(Vector3.zero)
+		-- 3: a copy that got no turn, so it lands behind the cards in line. 0: one that is on already
+		for _, copies in { { 3, 1 }, { 1, 3 }, { 0, 3, 1 } } do
+			CardPieceFx.clearWorn()
+			for _, lands in copies do
+				CardPieceFx.wear(BOT, "MoonShoes", false, lands)
+			end
+			CardPieceFx.wear(BOT, "BananaDrop", false, 2)
+			local now = os.clock()
+			CardPieceFx.step(now + 1.5)
+			expect(shown().MoonBoot).never.toBeNil()
+			CardPieceFx.step(now + 2.5)
+			expect(next(shown()) == nil).toBe(true)
+			CardPieceFx.step(now + 3.5)
+			expect(shown().MoonBoot).never.toBeNil()
+		end
+	end)
+
+	it("a Curse takes the look of your last card off while it runs", function()
+		local model = body(Vector3.zero)
+		local hand = Instance.new("Part")
+		hand.Name = "LeftHand"
+		hand.Anchored = true
+		hand.CFrame = CFrame.new(-1, 3, 0)
+		hand.Parent = model
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		CardPieceFx.wear(BOT, "ButterFingers", false, 1)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.9)
+		expect(shown().MoonBoot).never.toBeNil()
+		expect(shown().Butter).toBeNil()
+		CardPieceFx.step(now + 1.2)
+		expect(shown().MoonBoot).toBeNil()
+		expect(shown().Butter).never.toBeNil()
+		CardPieceFx.unwear(BOT, "ButterFingers")
+		CardPieceFx.step(now + 1.3)
+		expect(shown().MoonBoot).never.toBeNil()
+		expect(shown().Butter).toBeNil()
 	end)
 
 	it("keeps a worn look on the body part it belongs to", function()
@@ -339,15 +413,19 @@ describe("CardPieceFx", function()
 		expect(out).toBe(0)
 	end)
 
-	it("puts off a look that is not on yet when its card is still in the air", function()
-		body(Vector3.zero)
+	it("puts off a Curse's look that is not on yet when its card is still in the air", function()
+		local hand = Instance.new("Part")
+		hand.Name = "LeftHand"
+		hand.Anchored = true
+		hand.CFrame = CFrame.new(-1, 3, 0)
+		hand.Parent = body(Vector3.zero)
 		local now = os.clock()
-		CardPieceFx.wear(BOT, "MoonShoes", false, 1)
-		CardPieceFx.wear(BOT, "MoonShoes", false, 1.5)
+		CardPieceFx.wear(BOT, "ButterFingers", false, 1)
+		CardPieceFx.wear(BOT, "ButterFingers", false, 1.5)
 		CardPieceFx.step(now + 1.2)
-		expect(shown().MoonBoot).toBeNil()
+		expect(shown().Butter).toBeNil()
 		CardPieceFx.step(now + 1.7)
-		expect(shown().MoonBoot).never.toBeNil()
+		expect(shown().Butter).never.toBeNil()
 	end)
 
 	it("knows which cards have a solid look whose models are here", function()
@@ -598,24 +676,28 @@ describe("CardPieceFx", function()
 				hands[side] =
 					limb(side .. "Hand", Vector3.new(1, 0.3, 1), Vector3.new(1.5 * out, 1.9, 0), "Other", Vector3.zero)
 			end
-			CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
-			CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
-			local now = os.clock() + 2
-			CardPieceFx.step(now)
-			local sleeve, pad = shown().WrapSleeveFull[1].Size, shown().PuffArm[1].Size
+			local function arms(cardId: string, name: string): { BasePart }
+				CardPieceFx.clearWorn(BOT)
+				CardPieceFx.wear(BOT, cardId, false, 0)
+				CardPieceFx.step(os.clock() + 2)
+				return shown()[name]
+			end
+			local sleeve = arms("BubbleWrapArmor", "WrapSleeveFull")[1].Size
+			local pad = arms("ThiccSkin", "PuffArm")[1].Size
 			for side, hand in hands do
 				local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
 				grip.Name = side .. "GripAttachment"
 				grip.Parent = hand
 			end
-			CardPieceFx.step(now + 0.1)
-			expect(#shown().WrapSleeveFull).toBe(2)
-			for _, wide in shown().WrapSleeveFull do
+			local wraps = arms("BubbleWrapArmor", "WrapSleeveFull")
+			expect(#wraps).toBe(2)
+			for _, wide in wraps do
 				expect(wide.Size.X / sleeve.X * 0.92).toBeGreaterThan(1.22) -- measured: no corner comes through, also with no air left
 				expect(wide.Size.Y).toBeCloseTo(sleeve.Y, 3)
 			end
-			expect(#shown().PuffArm).toBe(2)
-			for _, wide in shown().PuffArm do
+			local pads = arms("ThiccSkin", "PuffArm")
+			expect(#pads).toBe(2)
+			for _, wide in pads do
 				expect(wide.Size.X / pad.X).toBeGreaterThan(1.26)
 				expect(math.abs(wide.Position.X)).toBeCloseTo(1.5, 1) -- round the arm, not beside it
 			end

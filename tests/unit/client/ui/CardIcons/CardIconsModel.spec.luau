@@ -55,6 +55,20 @@ describe("CardIconsModel.clears", function()
 	end)
 end)
 
+describe("CardIconsModel.overHead (#421)", function()
+	it("shows no cards over a head while you play, and all of them while you spectate", function()
+		local build = CardIconsModel.newBuild()
+		CardIconsModel.add(build, "Zoomies")
+		CardIconsModel.add(build, "ExtraCrispy")
+		expect(CardIconsModel.overHead(build, false)).toBeNil()
+		expect(CardIconsModel.overHead(build, true)).toBe(build)
+	end)
+
+	it("has nothing to show for someone without a card", function()
+		expect(CardIconsModel.overHead(nil, true)).toBeNil()
+	end)
+end)
+
 describe("CardIconsModel.icons", function()
 	it("shows at most MAX_ICONS and counts the rest as overflow", function()
 		local build = CardIconsModel.newBuild()
@@ -77,6 +91,24 @@ describe("CardIconsModel.icons", function()
 	end)
 end)
 
+describe("CardIconsModel.icons beside a Curse's marks", function()
+	it("gives cards' room to the marks, so the row never gets wider and its owner stays clear", function()
+		local full = CardIconsModel.width(CardIconsModel.MAX_ICONS, 0)
+		for marks = 0, 2 do
+			for cards = 0, CardIconsModel.MAX_ICONS + 2 do
+				local build = CardIconsModel.newBuild()
+				for i = 1, cards do
+					CardIconsModel.add(build, `Card{i}`)
+				end
+				local icons, overflow = CardIconsModel.icons(build, marks)
+				expect(#icons + overflow).toBe(cards)
+				expect(CardIconsModel.width(#icons, overflow, marks)).toBeLessThanOrEqual(full)
+				expect(#icons >= math.min(cards, 1)).toBe(true) -- a card still shows
+			end
+		end
+	end)
+end)
+
 describe("CardIconsModel.countText", function()
 	it("labels repeats and hides the count for a single copy", function()
 		expect(CardIconsModel.countText(1)).toBeNil()
@@ -91,6 +123,8 @@ describe("CardIconsModel.width", function()
 		expect(w).toBe(3 * CardIconsModel.ICON.X + 2 * CardIconsModel.GAP)
 		expect(CardIconsModel.width(4, 2)).toBe(5 * CardIconsModel.ICON.X + 4 * CardIconsModel.GAP)
 		expect(CardIconsModel.width(0, 0)).toBe(0)
+		expect(CardIconsModel.width(0, 0, 1)).toBe(CardIconsModel.MARK) -- cursed before their first card
+		expect(CardIconsModel.width(3, 0, 2)).toBe(w + 2 * (CardIconsModel.MARK + CardIconsModel.GAP))
 	end)
 end)
 
@@ -130,6 +164,40 @@ describe("CardIconsModel.overlaps", function()
 	end)
 end)
 
+describe("CardIconsModel.behind (#421)", function()
+	local M = CardIconsModel
+	-- The Leader without cards beside the timer on a Galaxy A06, px: the outer boxes overlap by 30 x 27.
+	local AT, SIZE = Vector2.new(176, 72), Vector2.new(109, 60)
+	local crown = { position = Vector2.new(22, 0), size = Vector2.new(64, 44) }
+	local name = { position = Vector2.new(4, 36), size = Vector2.new(101, 24) }
+	local face = { position = Vector2.new(280, 76), size = Vector2.new(21, 21) }
+
+	it("doesn't count the empty corner beside the Leader's crown", function()
+		local outer = { position = Vector2.new(255, 6), size = Vector2.new(195, 93) }
+		expect(M.overlaps(outer, AT, SIZE)).toBe(true)
+		expect(M.behind({ face }, { crown, name }, AT)).toBe(false)
+	end)
+
+	it("doesn't count a round skull whose box only touches a round face with its corner", function()
+		local skull = { position = Vector2.new(4, 8), size = Vector2.new(M.MARK, M.MARK) }
+		local seen = Vector2.new(242, 39) -- on the A06: 6 x 11 px of the boxes overlap, and the pictures are apart
+		expect(M.behind({ face }, { skull }, seen)).toBe(false)
+		expect(M.behind({ face }, { skull }, seen + Vector2.new(6, 0))).toBe(true)
+	end)
+
+	it("counts the crown, the name or a win dot once one is behind a part of the timer", function()
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(30, 0))).toBe(true) -- the crown
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(10, -24))).toBe(true) -- the name, wider
+		local dot = { position = Vector2.zero, size = Vector2.new(M.DOT, M.DOT) }
+		expect(M.behind({ face }, { dot }, face.position + Vector2.new(5, 5))).toBe(true)
+	end)
+
+	it("counts nothing when either shows nothing", function()
+		expect(M.behind({}, { crown }, AT)).toBe(false)
+		expect(M.behind({ face }, {}, AT)).toBe(false)
+	end)
+end)
+
 describe("CardIconsModel.marker", function()
 	local M = CardIconsModel
 
@@ -163,10 +231,19 @@ describe("CardIconsModel.marker", function()
 end)
 
 describe("CardIconsModel.faded", function()
-	it("fades toward invisible by FADE, keeping what was already see-through", function()
+	it("fades toward invisible, keeping what was already see-through", function()
 		expect(CardIconsModel.faded(0, 0)).toBe(0)
-		expect(CardIconsModel.faded(0, 1)).toBe(CardIconsModel.FADE)
-		expect(CardIconsModel.faded(1, 1)).toBe(1)
-		expect(CardIconsModel.faded(0.5, 1)).toBeCloseTo(0.5 + 0.5 * CardIconsModel.FADE)
+		expect(CardIconsModel.faded(0, 0.75)).toBe(0.75)
+		expect(CardIconsModel.faded(1, 0.75)).toBe(1)
+		expect(CardIconsModel.faded(0.5, 0.75)).toBeCloseTo(0.5 + 0.5 * 0.75)
+	end)
+end)
+
+describe("CardIconsModel.fade", function()
+	it("fades the round timer over cards, and nearly away over a Curse's mark, which must stay bright", function()
+		expect(CardIconsModel.fade(0)).toBe(CardIconsModel.FADE)
+		expect(CardIconsModel.fade(1)).toBeGreaterThan(0.9)
+		expect(CardIconsModel.fade(2)).toBe(CardIconsModel.fade(1))
+		expect(CardIconsModel.fade(2)).toBeLessThan(1)
 	end)
 end)

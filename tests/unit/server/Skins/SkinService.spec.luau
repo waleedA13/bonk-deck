@@ -9,6 +9,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local SkinRules = require(ServerScriptService.Server.Skins.SkinRules)
 local SkinService = require(ServerScriptService.Server.Skins.SkinService)
+local sideBySide = require(ReplicatedStorage.Tests.support.sideBySide)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -282,6 +283,8 @@ describe("SkinService.equip", function()
 end)
 
 describe("SkinService.loadCharacter", function()
+	local test = sideBySide()
+
 	it("spawns the player from a copy of their skin, then takes the copy away", function()
 		local s = setup()
 		local player = joined(s, 1, "CapyBaraBa")
@@ -339,7 +342,7 @@ describe("SkinService.loadCharacter", function()
 		expect(s.loads[2].starter).toBe("CapyBaraBa")
 	end)
 
-	it("stops waiting after lockSeconds for a load that hangs, so one stuck spawn can't block everyone", function()
+	test("stops waiting after lockSeconds for a load that hangs, so one stuck spawn can't block everyone", function()
 		local s = setup({ lockSeconds = 0.2 })
 		local stuck = joined(s, 1, "SirYapsalot")
 		local after = joined(s, 2, "CapyBaraBa")
@@ -365,7 +368,7 @@ describe("SkinService.loadCharacter", function()
 		expect(#s.loads).toBe(3)
 	end)
 
-	it("lets waiters behind a hung load take over one at a time, never from each other", function()
+	test("lets waiters behind a hung load take over one at a time, never from each other", function()
 		local s = setup({ lockSeconds = 0.2 })
 		local stuck = joined(s, 1, "SirYapsalot")
 		local b = joined(s, 2, "CapyBaraBa")

@@ -191,3 +191,22 @@ describe("CurseModel.beside", function()
 		expect(CurseModel.beside(0, 44)).toBe(0)
 	end)
 end)
+
+describe("CurseModel.readAimed (#109)", function()
+	it("reads one player's thrown Curse as the state the looks are drawn from", function()
+		local butter = CurseModel.readAimed({ target = 7, cardId = "ButterFingers", endsAt = 50, usesLeft = 2 })
+		expect(butter).toEqual({ target = 7, butter = { endsAt = 50, usesLeft = 2 } })
+		expect(CurseModel.readAimed({ target = -4, cardId = "SauceTrail", endsAt = 50 })).toEqual({
+			target = -4,
+			sauce = { endsAt = 50 },
+		})
+	end)
+
+	it("reads nothing on them when it is over or only immune, and Melon Head as a Curse with no look here", function()
+		expect(CurseModel.readAimed({ target = 7, immune = true })).toEqual({ target = 7 })
+		local melon = CurseModel.readAimed({ target = 7, cardId = "MelonHead", endsAt = 50 })
+		expect(melon).toEqual({ target = 7, melon = { endsAt = 50 } })
+		expect(CurseModel.added({}, melon)).toEqual({}) -- the server grows the head, no look of ours comes with it
+		expect(CurseModel.readAimed("nonsense")).toEqual({})
+	end)
+end)

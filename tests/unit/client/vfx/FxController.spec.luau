@@ -6,9 +6,13 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local CardActiveFx = require(Client.vfx.CardActiveFx)
+local CardFx = require(Client.vfx.CardFx)
+local CardFxModel = require(Client.vfx.CardFxModel)
 local CardPieceFx = require(Client.vfx.CardPieceFx)
 local CombatFx = require(Client.vfx.CombatFx)
 local CurseFx = require(Client.vfx.CurseFx)
+local Curses = require(Client.Curses)
 local FxController = require(Client.vfx.FxController)
 local PistolFx = require(Client.vfx.PistolFx)
 local Sfx = require(Client.sfx.Sfx)
@@ -20,6 +24,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
+local jest = JestGlobals.jest
 
 local BOT = -715 -- no other spec's bot
 
@@ -274,5 +279,120 @@ describe("FxController.shotFired", function()
 	it("stays silent for a gun with no shot sound", function()
 		FxController.shotFired(SHOT, "Banana")
 		expect(played).toEqual({})
+	end)
+end)
+
+describe("FxController.onCardPlayed, a card from somebody's hand (#109)", function()
+	local bots: Folder
+	local seen: { string } = {}
+	local behind: { number } = {} -- s until the look of each kept card lands
+	local real: { [any]: { [string]: any } } = {}
+
+	local function stub(module: any, name: string, with: any)
+		real[module] = real[module] or {}
+		real[module][name] = module[name]
+		module[name] = with
+	end
+
+	beforeEach(function()
+		jest.useFakeTimers()
+		table.clear(seen)
+		table.clear(behind)
+		stub(CardActiveFx, "refresh", function() end) -- reads the local player
+		stub(CardFx, "play", function(cardId: string, id: number, target: number?)
+			table.insert(seen, if target then `play {cardId} {id} at {target}` else `play {cardId} {id}`)
+		end)
+		stub(CardFx, "keep", function(cardId: string, id: number, lands: number?)
+			table.insert(seen, `keep {cardId} {id}`)
+			table.insert(behind, lands or 0)
+		end)
+		bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local body = Instance.new("Model")
+		body:SetAttribute("BotId", BOT)
+		Instance.new("Humanoid").Parent = body
+		body.Parent = bots
+		bots.Parent = workspace
+	end)
+	afterEach(function()
+		jest.useRealTimers()
+		FxController.matchOver()
+		for module, functions in real do
+			for name, before in functions do
+				module[name] = before
+			end
+		end
+		table.clear(real)
+		Curses.reset()
+		bots:Destroy()
+	end)
+
+	local function plays(cardId: string, id: number?)
+		FxController.onCardPlayed({ playerId = id or BOT, cardId = cardId })
+	end
+
+	local function wait(seconds: number)
+		jest.advanceTimersByTime(seconds * 1000)
+	end
+
+	it("plays it at once, and a second one as the first has hit", function()
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor")
+		wait(CardFxModel.TURN - 0.05)
+		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
+		wait(0.1)
+		expect(seen).toEqual({ `play ThiccSkin {BOT}`, `play BubbleWrapArmor {BOT}` })
+	end)
+
+	it("sends a Curse to the one the server says it landed on, also when it waits its turn", function()
+		plays("ThiccSkin")
+		local thrown: any = { target = 7, cardId = "SauceTrail", endsAt = math.huge, by = BOT, immune = false }
+		Curses.receive(thrown)
+		plays("SauceTrail")
+		Curses.receive({ target = 8, cardId = "MelonHead", endsAt = 1e9, by = BOT, immune = true } :: any)
+		wait(CardFxModel.TURN + 0.2)
+		expect(seen[2]).toBe(`play SauceTrail {BOT} at 7`)
+	end)
+
+	it("leaves the card's look alone for someone with no body here, or out by the card's turn", function()
+		plays("ThiccSkin", BOT - 1) -- a bot that takes a leaver's slot: their cards come before its body
+		expect(seen).toEqual({ `keep ThiccSkin {BOT - 1}` })
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor");
+		((bots:GetChildren()[1] :: Instance):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
+		wait(CardFxModel.TURN + 0.2)
+		expect(seen[3]).toBe(`keep BubbleWrapArmor {BOT}`)
+	end)
+
+	it("lands a card that gets no turn behind the ones in line, or an older card's look would stay on", function()
+		plays("ThiccSkin", BOT - 1) -- nobody in line, so it is on at once
+		expect(behind).toEqual({ 0 })
+		for _, cardId in { "ThiccSkin", "MoonShoes", "Zoomies", "VampireFangs", "TripleJump", "BananaDrop" } do
+			plays(cardId)
+		end
+		expect(#behind).toBeGreaterThan(2)
+		local kept = #behind - 1
+		wait(10)
+		local turned = #seen - #behind
+		expect(turned + kept).toBe(6)
+		local before = turned * CardFxModel.TURN -- by then the last one in line has hit
+		for i = 2, #behind do
+			expect(behind[i]).toBeGreaterThan(before)
+			before = behind[i]
+		end
+	end)
+
+	it("drops what still waits its turn when the round ends", function()
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor")
+		FxController.matchOver()
+		wait(CardFxModel.TURN + 0.2)
+		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
+	end)
+
+	it("plays nothing for a payload that isn't one", function()
+		FxController.onCardPlayed("SauceTrail" :: any)
+		plays("NoSuchCard")
+		expect(seen).toEqual({})
 	end)
 end)

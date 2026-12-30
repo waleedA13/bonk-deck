@@ -362,11 +362,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local distance = away.Magnitude
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
 		local places: Places = {}
-		local function on(cardId: string): number?
-			local look = held[cardId]
-			return if look and look.from <= now then now - look.from else nil
-		end
-		local padded, wrapped = on("ThiccSkin"), on("BubbleWrapArmor")
+		local newest = CardWearLook.newest(held, now)
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
@@ -378,7 +374,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
-			if not plays or (behind and not look.own) or not CardWearLook.shows(held, cardId, now) then
+			if not plays or (behind and not look.own) or cardId ~= newest then
 				continue
 			end
 			local pieces = CardWearLook.pieces(cardId, {
@@ -392,8 +388,6 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				gun = weapon,
 				left = look.left,
 				by = look.by,
-				padded = padded,
-				wrapped = wrapped,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
@@ -434,6 +428,12 @@ local function colourBody(body: Instance?, color: string, there: number)
 end
 
 local function drawMoments(now: number, camera: Camera, calm: boolean, phone: boolean)
+	local last: { [BasePart]: number } = {} -- when the newest one on each body began: it ends those before it
+	for _, moment in moments do
+		if moment.from <= now then
+			last[moment.root] = math.max(last[moment.root] or 0, moment.from)
+		end
+	end
 	local view = camera.ViewportSize
 	local aspect = view.X / math.max(view.Y, 1)
 	local struck: Instance?, color, there = nil, "", 0
@@ -451,7 +451,8 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 		local humanoid = body and body:FindFirstChildOfClass("Humanoid")
 		-- Knocked out while the card was in the air
 		local out = humanoid ~= nil and humanoid.Health <= 0 and CardMomentLook.ON_TARGET[moment.cardId]
-		local pieces = if body and not out then CardMomentLook.pieces(moment.cardId, t, state) else nil
+		local over = out or moment.from < last[moment.root]
+		local pieces = if body and not over then CardMomentLook.pieces(moment.cardId, t, state) else nil
 		if pieces == nil then
 			table.remove(moments, i)
 			continue
@@ -463,8 +464,8 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
 			local hex, much = CardMomentLook.tint(moment.cardId, t, calm, away)
-			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; only the
-			-- Leader is ever cursed, so that needs a change of Leader in between
+			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; both still
+			-- get their splash
 			if much > there and not moment.own and faded < 1 then
 				struck, color, there = body, hex, much
 			end
@@ -578,24 +579,38 @@ function CardPieceFx.hasWorn(cardId: string): boolean
 end
 
 -- A card lands on player or bot `id` in `delay` seconds and stays on them, through every respawn, until `clearWorn`.
-function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number)
+-- Only the last one's look shows, so a card without one belongs here too. `over`: it shows over those that land later.
+function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number, over: boolean?)
 	local curse = CardWearLook.CURSES[cardId]
-	if CardPieceFx.hasWorn(cardId) or (curse and model(curse)) then
+	if curse == nil or model(curse) then
 		local held = worn[id] or {}
 		worn[id] = held
 		local look = held[cardId]
 		if look then
 			local lands = os.clock() + delay
-			if look.from > os.clock() then
+			if curse == nil then
+				-- The next landing and the last: a copy that got no turn (CardFx.keep) is known before those in line
+				local last = math.max(lands, look.from, look.again or 0)
+				if look.from > os.clock() then
+					look.from = math.min(look.from, lands)
+				end
+				look.again = if last > look.from then last else nil
+			elseif look.from > os.clock() then
 				look.from = lands -- not on yet
 			else
 				look.again = lands -- another copy: the look stays on, and lands again then
 			end
 		else
-			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own }
+			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own, over = over }
 		end
 		run()
 	end
+end
+
+-- The card whose look shows on `id` now.
+function CardPieceFx.newest(id: number): string?
+	local held = worn[id]
+	return if held then CardWearLook.newest(held, os.clock()) else nil
 end
 
 function CardPieceFx.wearing(id: number, cardId: string): boolean

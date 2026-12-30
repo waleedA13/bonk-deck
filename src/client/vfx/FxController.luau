@@ -11,11 +11,13 @@
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout; on you, each
 --                  Curse's card pops up on your HUD too, once your new body is up
+--   AimedCurse  -> the same for a Curse from somebody's hand (#109), on whoever it hit; heard through Curses
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
+--   CardPlayed  -> the same for a card from the hand (#109), at once; it lasts until the round ends
 --   shotFired(FirePayload, weapon) -> Viewmodel.shot + CombatFx.playShot (PistolFx.muzzle for the pistol) + the gun's
 --                             sound: #4's client calls this next to Remotes.Fire:FireServer, so your gun kicks, puffs
 --                             and is heard at once
@@ -27,11 +29,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Curses = require(script.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local CurseArt = require(script.Parent.Parent.ui.CurseArt)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BackyardFx = require(script.Parent.BackyardFx)
@@ -67,6 +72,7 @@ local HAND_WAIT = 2 -- s your card waits for the weapon to come up after a respa
 -- Each player's and bot's body once a card can play on it. `freeAt`: when the card playing on it is done.
 type Body = { character: Model, spawnedAt: number, freeAt: number }
 local bodies: { [number]: Body } = {}
+local turns: { [number]: number } = {} -- cards from the hand (#109): when each player's next one may play
 local stopWarm: (() -> ())? = nil
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
@@ -170,9 +176,11 @@ local function showOnMe()
 	onMe = {}
 end
 
--- Cards last one match, and so does all they left on a body. The server's own Curses run on until the Intermission.
+-- Cards last one match (with hands on, one round), and so does all they left on a body. The server's own Curses run on
+-- until the Intermission.
 function FxController.matchOver()
 	onMe = {}
+	table.clear(turns)
 	CurseFx.stop()
 	CardFx.stop()
 	CardFxModel.clear(cards)
@@ -190,6 +198,23 @@ function FxController.onCurseState(payload: Types.CurseStatePayload)
 			table.move(added, 1, #added, #onMe + 1, onMe)
 			task.delay(ON_ME_WAIT, showOnMe)
 		end
+	end
+end
+
+-- The Curse from the hand on one player changed (#109), and `by` threw it if it is new.
+function FxController.onAimedCurse(on: Curses.On)
+	CurseFx.onAimed(on)
+	local cardId = on.cardId
+	if cardId == nil or on.by == nil then
+		return
+	elseif on.target == Players.LocalPlayer.UserId then
+		Curses.whenHit(on.target, function() -- as its card hits you, on the spot the callout would take on a phone
+			if Curses.running(on.target, Workspace:GetServerTimeNow()) == cardId then
+				HudController.popCard(HudModel.cardInfo(cardId, Cards.get(cardId), 1), cardId)
+			end
+		end)
+	elseif on.target == Workspace:GetAttribute("Leader") then
+		Callouts.call("LeaderCursed")
 	end
 end
 
@@ -293,7 +318,7 @@ end
 -- This player's cards are over: they left the server, or the match for the menu (#135).
 local function dropCards(playerId: number)
 	waiting.picks[playerId] = nil
-	bodies[playerId] = nil -- a card still waiting its turn is dropped too
+	bodies[playerId], turns[playerId] = nil, nil -- a card still waiting its turn is dropped too
 	CardFxModel.remove(cards, playerId)
 	CardFx.forget(playerId)
 	CardActiveFx.refresh(cards)
@@ -341,6 +366,45 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- Somebody played a card from the hand (#109): it has worked already, so it shows now, or once their last one has hit.
+function FxController.onCardPlayed(payload: Types.CardPlayedPayload)
+	if not CardFxModel.onPlayed(cards, payload) then
+		return
+	end
+	CardActiveFx.refresh(cards)
+	local cardId, id, now = payload.cardId, payload.playerId, os.clock()
+	local body, at = Fighters.find(id), CardFxModel.turn(turns[id], now)
+	if body == nil or at == nil then -- no body: a leaver's cards, for the bot that takes their slot
+		local behind = CardFxModel.behind(turns[id], now)
+		if behind > 0 then
+			turns[id] += 0.01 -- the next one lands after this one
+		end
+		CardFx.keep(cardId, id, behind)
+		return
+	end
+	turns[id] = at + CardFxModel.TURN
+	local target = Curses.thrownAt(id, cardId) -- now: the same card may be thrown at someone else before its turn
+	local function play()
+		local humanoid = body:FindFirstChildOfClass("Humanoid")
+		if turns[id] == nil then
+			return -- the round is over, or they left
+		elseif Fighters.find(id) == body and (humanoid == nil or humanoid.Health > 0) then
+			CardFx.play(cardId, id, target)
+		else
+			CardFx.keep(cardId, id)
+		end
+	end
+	if at == now then
+		play()
+		return
+	end
+	if target then
+		Curses.arrives(target, at - now + Curses.HIT)
+		CurseFx.arrives(target, cardId, at - now + Curses.HIT)
+	end
+	task.delay(at - now, play)
+end
+
 -- What is warmed as a mesh: the guns, their food, the launcher's jelly, and what a card leaves on you, which is over
 -- before a mesh drawn for the first time would show (#311).
 function FxController.shapes(): { Instance }
@@ -365,7 +429,8 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE } -- the crown: or the first Leader has a gap there
+	-- the crown: or the first Leader has a gap there; the Curse's marks: or the first aim shows none
+	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET }
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
@@ -393,7 +458,7 @@ function FxController.start()
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
 		Remotes.RoundState.OnClientEvent:Connect(function(payload: Types.RoundStatePayload)
 			Callouts.onRoundState(payload)
-			if payload.phase == "MatchEnd" then
+			if payload.phase == "MatchEnd" or (Config.Hands.Enabled and payload.phase ~= "Round") then
 				FxController.matchOver()
 			end
 		end),
@@ -408,6 +473,7 @@ function FxController.start()
 		end),
 		Remotes.RoundState.OnClientEvent:Connect(LauncherFx.onRoundState),
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
+		Remotes.CardPlayed.OnClientEvent:Connect(FxController.onCardPlayed),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
 			FxController.dropGone(bodies)
@@ -423,6 +489,7 @@ function FxController.start()
 		Remotes.RoundState.OnClientEvent:Connect(clearHurt),
 		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(clearHurt),
 	}
+	Curses.listen(FxController.onAimedCurse)
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end

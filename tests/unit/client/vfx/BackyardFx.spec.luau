@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local BackyardFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BackyardFx)
 local BackyardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BackyardFxModel)
+local HazardFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HazardFx)
 
 local AT = Vector3.new(1500, 200, 1500) -- away from any map
 local made: { Instance } = {}
@@ -505,6 +506,14 @@ end)
 
 describe("BackyardFx plate", function()
 	local PINK = Color3.fromRGB(255, 126, 182)
+	local pulse = HazardFx.PULSE_SECONDS
+
+	beforeEach(function()
+		HazardFx.PULSE_SECONDS = pulse / 3 -- two tests watch a whole one, there and back
+	end)
+	afterEach(function()
+		HazardFx.PULSE_SECONDS = pulse
+	end)
 
 	local function brightness(color: Color3): number
 		return color.R + color.G + color.B
@@ -532,7 +541,7 @@ describe("BackyardFx plate", function()
 		for _ = 1, 26 do -- one whole pulse
 			local seen = brightness(plate.Color)
 			least, most = math.min(least, seen), math.max(most, seen)
-			task.wait(0.05)
+			task.wait(0.016)
 		end
 		expect(most).toBeLessThan(brightness(PINK) * 1.01) -- paler than its own pink is white in the garden's sun
 		expect(least).toBeLessThan(brightness(PINK) * 0.9)
@@ -552,7 +561,7 @@ describe("BackyardFx plate", function()
 		local least = math.huge
 		for _ = 1, 26 do -- one whole pulse
 			least = math.min(least, brightness(plate.Color))
-			task.wait(0.05)
+			task.wait(0.016)
 		end
 		expect(least).toBeGreaterThan(brightness(PINK) * 0.9)
 		expect(least).toBeLessThan(brightness(PINK) * 0.99) -- calmer, not gone

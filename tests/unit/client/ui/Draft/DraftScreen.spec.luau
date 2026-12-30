@@ -10,6 +10,7 @@ local DraftModel = require(Draft.DraftModel)
 local DraftScreen = require(Draft.DraftScreen)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
+local sideBySide = require(ReplicatedStorage.Tests.support.sideBySide)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -17,7 +18,7 @@ local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
 
 local NOW = 1000
-local screen: DraftScreen.Screen? = nil
+local screens: { DraftScreen.Screen } = {}
 local realPlay = Sfx.play
 
 local function open(
@@ -26,7 +27,7 @@ local function open(
 	onPick: ((slot: number) -> ())?
 ): (DraftScreen.Screen, DraftModel.Draft)
 	local s = DraftScreen.new(Instance.new("Folder"), onPick or function() end, reducedMotion)
-	screen = s
+	table.insert(screens, s)
 	local draft = assert(DraftModel.new({
 		offers = { "Zoomies", "VampireFangs", "BananaDrop", "MoonShoes" },
 		picks = picks,
@@ -50,15 +51,18 @@ local function layoutAt(s: DraftScreen.Screen, size: Vector2)
 end
 
 afterEach(function()
-	if screen then
-		DraftScreen.destroy(screen)
-		screen = nil
+	local opened = screens
+	screens = {} -- first, so a screen that can't be destroyed fails one test (its group's first), not all that follow
+	for _, s in opened do
+		DraftScreen.destroy(s)
 	end
 	Sfx.play = realPlay
 	Sfx.stop() -- a pick is heard for real, and another spec would find this mixer
 end)
 
 describe("DraftScreen", function()
+	local test = sideBySide()
+
 	it("counts only the last 3 seconds, on the sign, with and without Reduced Motion", function()
 		for _, reducedMotion in { true, false } do
 			local s, draft = open(1, reducedMotion)
@@ -93,7 +97,7 @@ describe("DraftScreen", function()
 		expect(taken).toEqual({ 3, 2 })
 	end)
 
-	it("clears the sign and the dimming on the last pick, and closes once the card has flown", function()
+	test("clears the sign and the dimming on the last pick, and closes once the card has flown", function()
 		local s, draft = open(1, false)
 		take(s, draft, 2)
 		expect(s.sign.Visible).toBe(false)
@@ -138,7 +142,7 @@ describe("DraftScreen", function()
 		expect(s.gui.Enabled).toBe(false)
 	end)
 
-	it("sends last place's first card to the hand and leaves the others where they are", function()
+	test("sends last place's first card to the hand and leaves the others where they are", function()
 		local s, draft = open(2, false)
 		task.wait(0.6) -- dealt
 		local second = s.slots[2]
@@ -224,7 +228,7 @@ describe("DraftScreen", function()
 		expect(DraftModel.signWidth(Vector2.new(500, 262), 170)).toBeCloseTo(119)
 	end)
 
-	it("leaves a new draft alone when the last one's card is still flying", function()
+	test("leaves a new draft alone when the last one's card is still flying", function()
 		local s, draft = open(1, false)
 		take(s, draft, 1)
 		local nextDraft =

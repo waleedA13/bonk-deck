@@ -11,11 +11,15 @@ local FireGate = {}
 FireGate.SyncQuietSeconds = 0.5
 -- How long fire waits for the server to answer a weapon pick before giving up on it (a refused pick gets no answer).
 FireGate.PickTimeoutSeconds = 1
+-- #416: how much later than the last answer took a pick's answer may still come
+FireGate.PickSlackSeconds = 0.15
 -- #177: a semi-automatic press made this long before the weapon is ready still fires when it is, so a quick tap
 -- between shots isn't lost; an older press is dropped so a shot never comes out long after the click.
 FireGate.PressBufferSeconds = 0.15
 
 export type Pace = { fireInterval: number, magSize: number, reloadSeconds: number }
+
+type Pick = { weaponId: string, sentAt: number }
 
 export type Gate = {
 	lastShotId: number,
@@ -26,6 +30,10 @@ export type Gate = {
 	-- fire is held until then while a weapon pick or a reload press (#351) waits for the server; -math.huge: none
 	holdUntil: number,
 	pressedAt: number, -- #177: the last fire press not yet spent on a shot; -math.huge: none
+	picks: { Pick }, -- #416: the weapons asked for and not answered yet, oldest first
+	picksUntil: number, -- #416: when to stop counting from them; not holdUntil, which a reload can end early
+	answerSeconds: number, -- #416: how long the server's last answer to a pick took
+	answeredId: string?, -- #416: the weapon of the last answer
 }
 
 function FireGate.new(): Gate
@@ -37,6 +45,10 @@ function FireGate.new(): Gate
 		lastShotAt = -math.huge,
 		holdUntil = -math.huge,
 		pressedAt = -math.huge,
+		picks = {},
+		picksUntil = -math.huge,
+		answerSeconds = FireGate.PickTimeoutSeconds, -- not known yet
+		answeredId = nil,
 	}
 end
 
@@ -81,15 +93,53 @@ function FireGate.take(gate: Gate, now: number, pace: Pace): number
 	return gate.lastShotId
 end
 
--- A weapon pick was sent at `now`: hold fire until the server's `Weapon` attribute answers, picks close or the
--- timeout passes, so the old weapon doesn't fire shots the server would refuse as too fast.
-function FireGate.pickSent(gate: Gate, now: number)
+-- #416: the weapon the next pick counts from: the one asked for last while its answer is on its way, else `held` (the
+-- server's). Counting from `held` lost a pick made before the answer to the one before it, and a double tap used up two
+-- of the server's picks per second.
+function FireGate.wanted(gate: Gate, now: number, held: string): string
+	local last = gate.picks[#gate.picks]
+	return if last and now < gate.picksUntil then last.weaponId else held
+end
+
+-- A pick of `weaponId` was sent at `now`: hold fire until the server's `Weapon` attribute answers or the timeout
+-- passes, so the old weapon doesn't fire shots the server would refuse as too fast.
+function FireGate.pickSent(gate: Gate, now: number, weaponId: string)
+	if now >= gate.picksUntil then
+		table.clear(gate.picks)
+	end
+	table.insert(gate.picks, { weaponId = weaponId, sentAt = now })
+	-- a refused pick gets no answer: count from it only as long as an answer takes
+	gate.picksUntil = now + math.min(FireGate.PickTimeoutSeconds, gate.answerSeconds + FireGate.PickSlackSeconds)
 	gate.holdUntil = now + FireGate.PickTimeoutSeconds
 end
 
--- The server's `Weapon` attribute changed: the pick is settled.
-function FireGate.pickAnswered(gate: Gate)
-	gate.holdUntil = -math.huge
+-- The server's `Weapon` attribute changed to `weaponId` (seen at `now`). That answers the first pick of it and settles
+-- the ones before (refused, or overtaken before they showed). A weapon nobody asked for is the server's own change and
+-- settles them all. Fire stays held only while a pick of another weapon is still on its way.
+function FireGate.pickAnswered(gate: Gate, now: number, weaponId: string)
+	local picks = gate.picks
+	local last = picks[#picks]
+	local answered: number? = nil
+	for index, pick in picks do
+		if pick.weaponId == weaponId then
+			answered = index
+			break
+		end
+	end
+	if answered then
+		gate.answerSeconds = now - picks[answered].sentAt
+	elseif weaponId == gate.answeredId then
+		return -- two answers in one frame: with deferred signals both runs read the last one
+	end
+	gate.answeredId = weaponId
+	for _ = 1, answered or #picks do
+		table.remove(picks, 1)
+	end
+	if #picks == 0 or weaponId == last.weaponId then
+		gate.holdUntil = -math.huge
+	else -- only passing by
+		gate.holdUntil = gate.picksUntil
+	end
 end
 
 -- #177: the fire button went down at `now`.

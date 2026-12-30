@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local vfx = StarterPlayer.StarterPlayerScripts.Client.vfx
 local CardFx = require(vfx.CardFx)
 local CardPieceFx = require(vfx.CardPieceFx)
@@ -18,6 +19,19 @@ local afterEach = JestGlobals.afterEach
 
 local BOT = -6
 local AT = Vector3.new(700, 300, 700) -- away from any map
+
+describe("CardFx.face", function()
+	it("draws a Curse as the green card you hold, not in its rarity's colour", function()
+		for _, cardId in { "ButterFingers", "SauceTrail", "MelonHead" } do
+			local holder = Instance.new("Frame")
+			local _, color = CardFx.face(cardId, holder)
+			expect(color).toBe(UiStyle.Colors.Curse)
+			local rim = holder:FindFirstChild("Rim", true)
+			expect(rim and (rim :: ImageLabel).ImageColor3).toBe(UiStyle.Colors.Curse)
+			holder:Destroy()
+		end
+	end)
+end)
 
 describe("CardFx.letGo", function()
 	local made: { Instance } = {}
@@ -59,6 +73,37 @@ describe("CardFx.letGo", function()
 		expect(whole).toBe(false)
 		expect(first.X).toBeLessThan(0)
 		expect((turned - first).Magnitude).toBeLessThan(0.01)
+	end)
+
+	it("flies to the player the server says it hit, whatever stands between now, unless they are out", function()
+		look(AT + Vector3.zAxis * 20)
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local model = Instance.new("Model")
+		model:SetAttribute("BotId", BOT)
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = model
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Position = AT
+		root.Parent = model
+		model.Parent = bots
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(20, 20, 1)
+		wall.Position = AT + Vector3.zAxis * 10
+		wall.Parent = bots
+		bots.Parent = Workspace
+		made = { bots } :: { Instance }
+		local from = CFrame.new(AT + Vector3.zAxis * 20)
+		for _, cardId in { "ButterFingers", "SauceTrail", "MelonHead" } do
+			local to, whole = CardFx.letGo(cardId, false, nil, from, os.clock(), BOT)
+			expect(`{cardId} {whole} {(to() - AT).Magnitude < 0.01}`).toBe(`{cardId} true true`)
+		end
+		humanoid.Health = 0
+		local _, whole = CardFx.letGo("SauceTrail", false, nil, from, os.clock(), BOT)
+		expect(whole).toBe(false)
 	end)
 
 	it("splashes as the card arrives, also when a slow frame let it go late", function()
