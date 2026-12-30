@@ -4,7 +4,8 @@
 -- "+n" past MAX_ICONS; the Leader gets a gold crown (Aura Farmer) on an ink tag with their name in the same gold, and
 -- win pips under it (#266, look A of 2026-12-25, in place of an arrow at the screen edge).
 -- Rules in CardIconsModel (spec). One BillboardGui per player, fixed px size and MaxDistance, redrawn only when
--- that player's build, the Leader or your spectating changes; the per-frame work is fading the round timer.
+-- that player's build, the Leader or your spectating changes; the per-frame work is fading the round timer and hiding
+-- all of it, Roblox's own name and health bar too, while a wall hides the head.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
 --   CardPlayed    -> the same, for a card played from the hand (#109)
 --   Curses        -> after the icons: a slime skull while a thrown Curse is on them, and it crossed out once no more land
@@ -43,8 +44,15 @@ local TAG_PADDING = 9 -- px, either side of the name
 local TAG_MIN = 60 -- px, so the corners of the crown's foot never stick out
 local HEAD_OFFSET = CardIconsModel.HEAD_OFFSET
 
--- crown and name built only while this player leads
-export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel?, marks: number? }
+export type Entry = {
+	gui: BillboardGui,
+	row: Frame,
+	crown: Frame?, -- this and the name are built only while this player leads
+	name: TextLabel?,
+	marks: number?,
+	shows: boolean?, -- there is something in it
+	hidden: boolean?, -- a wall is in front of their head
+}
 export type Resolver = (userId: number) -> Model?
 
 type State = {
@@ -337,6 +345,33 @@ function CardIcons.drawMarks(row: Frame, userId: number, humanoid: Humanoid?): n
 	return marks
 end
 
+-- Nothing over a hidden head: not the billboard, and not Roblox's own name and health bar.
+local function showOver(entry: Entry, humanoid: Humanoid?)
+	entry.gui.Enabled = entry.shows == true and not entry.hidden
+	CardIcons.markName(entry, humanoid, entry.crown ~= nil)
+	if humanoid and entry.hidden then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+end
+
+-- Each frame, seen from `from`: a wall in front of a fighter's head hides everything over it. Roblox does that for its
+-- own tag, but not behind an unseen part (Transparency over 0.99), and most of the Backyard's cover is such a box under
+-- its art. The billboards are so many px high at any distance, so from far away they stood out over the wall.
+function CardIcons.hideBehindWalls(entries: { [number]: Entry }, from: Vector3)
+	local sight = Fighters.sight()
+	for _, entry in entries do
+		local head = entry.gui.Adornee
+		local body = head and head.Parent
+		if head and head:IsA("BasePart") and body then
+			local hidden = Workspace:Raycast(from, head.Position - from, sight) ~= nil
+			if hidden ~= entry.hidden then
+				entry.hidden = hidden
+				showOver(entry, body:FindFirstChildOfClass("Humanoid"))
+			end
+		end
+	end
+end
+
 -- Everything over one fighter's head: their marks, their cards while you spectate (#421), the crown while they lead.
 function CardIcons.drawOver(
 	entry: Entry,
@@ -352,6 +387,8 @@ function CardIcons.drawOver(
 		return entry.marks :: number
 	end)
 	CardIcons.markLeader(entry, humanoid, leads, wins, width)
+	entry.shows = entry.gui.Enabled
+	showOver(entry, humanoid)
 end
 
 local function redraw(s: State, userId: number)
@@ -579,6 +616,7 @@ function CardIcons.start()
 		RunService.RenderStepped:Connect(function(dt)
 			local camera = Workspace.CurrentCamera
 			if camera then
+				CardIcons.hideBehindWalls(s.entries, camera.CFrame.Position)
 				updatePill(s, camera, dt)
 			end
 		end)
