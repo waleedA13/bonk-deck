@@ -209,6 +209,43 @@ describe("ViewmodelArms.build", function()
 		end
 	end)
 
+	it("keeps the open shoulder ends off the screen at every field of view (#443)", function()
+		-- The stock R15 grip, as our skins have it.
+		local rig = character()
+		for _, side in { "Right", "Left" } do
+			child(child(rig, side .. "Hand"), side .. "GripAttachment"):Destroy()
+		end
+		local scale = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE
+		local shown = {}
+		for id, pose in ViewmodelArms.POSES do
+			local arms = ViewmodelArms.build(rig, pose, Viewmodel.ARMS_SIZE)
+			assert(arms, "built")
+			local view = CFrame.new(Viewmodel.REST[id] * Viewmodel.VIEW_SCALE) * Viewmodel.REST_ROTATION
+			for _, side in { "Right", "Left" } do
+				local upper = child(arms, side .. "UpperArm") :: BasePart
+				local half = upper.Size / 2
+				for _, fov in { 60, 70, 90, 110 } do
+					local tan = math.tan(math.rad(fov) / 2)
+					local top = -math.huge -- the end's highest point on the screen: -1 is the bottom edge
+					for step = 0, 15 do
+						local a = step / 16 * 2 * math.pi
+						local rim = upper.CFrame * Vector3.new(math.cos(a) * half.X, half.Y, math.sin(a) * half.Z)
+						local at = view * (rim * scale)
+						local depth = -at.Z
+						if depth > 0.1 and math.abs(at.X) < depth * tan * 2.17 then -- the Galaxy A06's shape
+							top = math.max(top, at.Y / (depth * tan))
+						end
+					end
+					if top > -1 then
+						table.insert(shown, `{id} {side} at {fov}`)
+					end
+				end
+			end
+		end
+		table.sort(shown)
+		expect(shown).toEqual({})
+	end)
+
 	it("has a pose for every weapon", function()
 		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).Order do
 			expect(ViewmodelArms.POSES[id]).never.toBeNil()
