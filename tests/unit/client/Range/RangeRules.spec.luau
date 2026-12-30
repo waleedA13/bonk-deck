@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local RangeRules = require(StarterPlayer.StarterPlayerScripts.Client.Range.RangeRules)
 
 local describe = JestGlobals.describe
@@ -57,6 +58,29 @@ describe("RangeRules.nearest", function()
 	it("finds nothing off the line, past the range or with no targets", function()
 		expect((RangeRules.nearest(origin, forward, { spot(2, -10), spot(0, -(RangeRules.HIT_RANGE + 1)) }))).toBe(nil)
 		expect((RangeRules.nearest(origin, forward, {}))).toBe(nil)
+	end)
+end)
+
+describe("RangeRules.TARGETS", function()
+	local kinds = (RangeRules :: any).TARGETS
+	local hitPoint = (RangeRules :: any).hitPoint
+
+	it("draws a hit in front of a buddy's body, which would hide it, and right on a flat target", function()
+		local origin, forward = Vector3.zero, -Vector3.zAxis
+		expect(hitPoint(origin, forward, 20, "Dummy")).toEqual(Vector3.new(0, 0, -19))
+		expect(hitPoint(origin, forward, 20, "Board")).toEqual(Vector3.new(0, 0, -20))
+		expect(hitPoint(origin, forward, 20, "Mini")).toEqual(Vector3.new(0, 0, -20))
+	end)
+
+	it("lets auto-fire shoot anywhere on a board's bull, 3 studs across, and never where a shot would miss", function()
+		expect(kinds.Board.width >= 3).toBe(true)
+		local thinnest = math.huge
+		for _, weapon in WeaponConfig.Weapons do
+			thinnest = math.min(thinnest, weapon.projectileRadius)
+		end
+		for kind, target in kinds do
+			expect({ kind, target.width / 2 <= target.radius + thinnest } :: { any }).toEqual({ kind, true } :: { any })
+		end
 	end)
 end)
 

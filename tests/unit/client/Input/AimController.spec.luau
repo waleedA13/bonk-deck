@@ -10,19 +10,20 @@ local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.e
 local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local AimController = require(StarterPlayer.StarterPlayerScripts.Client.Input.AimController)
+local AimRules = require(StarterPlayer.StarterPlayerScripts.Client.Input.AimRules)
+
+-- What auto-fire is told about `model`: the point to check and how wide it is, or nil while it isn't a target.
+local function aimAt(model: Model): any
+	local positions, models, widths = (AimController :: any).targetsOf(nil)
+	local index = table.find(models, model)
+	return if index then { at = positions[index], width = if widths then widths[index] else nil } else nil
+end
 
 describe("AimController.targetsOf", function()
 	local folder: Folder
 	local body: Model
 	local root: Part
 	local humanoid: Humanoid
-
-	-- The point auto-fire checks on the bot, or nil while it isn't a target.
-	local function aimPoint(): Vector3?
-		local positions, models = AimController.targetsOf(nil :: any)
-		local index = table.find(models, body)
-		return if index then positions[index] else nil
-	end
 
 	beforeEach(function()
 		folder = Instance.new("Folder")
@@ -44,26 +45,26 @@ describe("AimController.targetsOf", function()
 		folder:Destroy()
 	end)
 
-	it("aims at a standing bot's chest", function()
-		expect(aimPoint()).toEqual(Vector3.new(10, 6, -20))
+	it("aims at a standing bot's chest, an R15 body wide", function()
+		expect(aimAt(body)).toEqual({ at = Vector3.new(10, 6, -20), width = AimRules.Config.BodyWidth })
 	end)
 
 	it("lets go of a bot that is knocked out", function()
-		expect(aimPoint()).never.toBeNil()
+		expect(aimAt(body)).never.toBeNil()
 		body:SetAttribute("Ragdolled", true)
-		expect(aimPoint()).toBeNil()
+		expect(aimAt(body)).toBeNil()
 	end)
 
 	it("lets go of a bot with no health left", function()
-		expect(aimPoint()).never.toBeNil()
+		expect(aimAt(body)).never.toBeNil()
 		humanoid.Health = 0
-		expect(aimPoint()).toBeNil()
+		expect(aimAt(body)).toBeNil()
 	end)
 
 	it("skips a bot whose root part hasn't loaded", function()
-		expect(aimPoint()).never.toBeNil()
+		expect(aimAt(body)).never.toBeNil()
 		root.Parent = nil
-		expect(aimPoint()).toBeNil()
+		expect(aimAt(body)).toBeNil()
 	end)
 end)
 
@@ -72,23 +73,17 @@ describe("AimController.targetsOf in the Practice Range (#24)", function()
 	local board = Instance.new("Model")
 	local spot = Vector3.new(0, 3.4, -20)
 
-	local function aimPoint(): Vector3?
-		local positions, models = AimController.targetsOf(nil :: any)
-		local index = table.find(models, board)
-		return if index then positions[index] else nil
-	end
-
 	afterEach(function()
 		AimController.practiceTargets = nil
 	end)
 
-	it("aims at a target that stands, where the range says its middle is, and lets go once it is down", function()
-		local standing = { [board] = spot }
-		AimController.practiceTargets = function()
+	it("aims at a target that stands, as wide as the range says it is, and lets go once it is down", function()
+		local standing: { any } = { { model = board, at = spot, width = 3.6 } }
+		(AimController :: any).practiceTargets = function()
 			return standing
 		end
-		expect(aimPoint()).toEqual(spot)
+		expect(aimAt(board)).toEqual({ at = spot, width = 3.6 })
 		standing = {}
-		expect(aimPoint()).toBeNil()
+		expect(aimAt(board)).toBeNil()
 	end)
 end)
