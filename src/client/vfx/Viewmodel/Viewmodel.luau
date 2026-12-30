@@ -26,6 +26,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Scope = require(script.Parent.Parent.Parent.Weapons.Scope)
 local StandInPistol = require(script.Parent.Parent.Parent.Weapons.StandInPistol)
 local ReloadPlay = require(script.Parent.ReloadPlay)
 local ReloadProps = require(script.Parent.ReloadProps)
@@ -713,15 +714,10 @@ local function step(dt: number)
 	local drawTune = ViewmodelMath.tuning(drawId)
 	drawnRest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 
-	-- Scope (Sniper): tuck away while the camera is zoomed to the scope.
-	local scopeFov = WeaponConfig.Weapons[id] and WeaponConfig.Weapons[id].scopeFieldOfView
-	local scoped = scopeFov ~= nil and math.abs(camera.FieldOfView - scopeFov) < 0.5
-	state.scope = approach(
-		state.scope,
-		if scoped then 1 else 0,
-		dt / (if scoped then ViewmodelMath.SCOPE_IN else ViewmodelMath.SCOPE_OUT)
-	)
-	if not scoped then
+	-- Scope (Sniper): the gun is away before the ring closes in, which has the second half of the way (ScopeRing).
+	local scoped = Scope.isUp()
+	state.scope = math.min(2 * Scope.amount(), 1)
+	if not Scope.isZoomed() then
 		state.fieldOfView = camera.FieldOfView
 	end
 
@@ -1015,6 +1011,7 @@ function Viewmodel.start()
 	-- Last of the camera binds, so the gun is placed from the final view and rolls with it (#165). Binds at the same
 	-- priority have no promised order (at Camera + 3 the hit shake, bound later, ran after this and the gun wobbled
 	-- against the screen), so every bind that moves the camera sits below this one. Render binds in src/client:
+	--   Camera - 1   BonkScope (Scope: the field of view and the mouse's turning speed)
 	--   Camera       Roblox's camera module
 	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BananaPeelSpin (SpinController: the
 	--                banana spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames

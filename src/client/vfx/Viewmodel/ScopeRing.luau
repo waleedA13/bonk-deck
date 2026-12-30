@@ -10,7 +10,7 @@
 -- The numbers are from the approved motion preview (rmp-vault, Assets/refs/bonk-deck/motion-preview: `AIM` in next.js and
 -- `drawHud` in main.js), whose lines are drawn for a screen 360 px high. Left out: there the ring also lights up for a
 -- moment as a reload ends, and at a shot under Reduced Motion.
--- For whoever wires it in: on PC the mouse cursor, and with a gamepad Roblox's own dot, sit in the middle of the cross.
+-- Weapons/Scope puts it in the game and hides the mouse cursor, which would sit in the middle of the cross.
 -- Spec: tests/unit/client/vfx/Viewmodel/ScopeRing.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

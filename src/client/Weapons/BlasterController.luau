@@ -16,8 +16,8 @@
 -- other players' shots arrive as Remotes.ShotFired with where the server ended them (#309), and so does what your own
 -- did after it turned off a wall (#206): only the server works that out.
 -- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
--- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
--- field of view while held: a client-only view the server never reads.
+-- client never fires a weapon the server doesn't think it holds. Holding Scope (Noodle Sniper only) looks through its
+-- scope (Scope.luau, #312): a client-only view the server never reads.
 -- Reload (#351) sends Remotes.Reload with shots missing and no reload running; the server starts it, and its
 -- `ReloadEndsAt` attribute is what everything here follows.
 
@@ -38,6 +38,7 @@ local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations
 local CombatInput = require(script.Parent.CombatInput)
 local DeviceReport = require(script.Parent.DeviceReport)
 local FireGate = require(script.Parent.FireGate)
+local Scope = require(script.Parent.Scope)
 local ShotAim = require(script.Parent.ShotAim)
 local ShotVisuals = require(script.Parent.ShotVisuals)
 
@@ -131,43 +132,27 @@ function BlasterController.start()
 		return currentPace
 	end
 
-	-- Scope zoom (Noodle Sniper): the camera's field of view while Scope is held and alive, back to normal
-	-- otherwise. Mouse turning slows by the same ratio while zoomed, so aim feels the same on screen.
-	local normalFov: number? = nil
-	local normalSensitivity = 1
-	local function setScoped(on: boolean)
-		local camera = workspace.CurrentCamera
-		if not camera then
-			return
-		end
-		local fov = heldStats().scopeFieldOfView
-		local character = player.Character
-		if on and fov and character and isAlive(character) then
-			if not normalFov then
-				normalFov = camera.FieldOfView
-				normalSensitivity = UserInputService.MouseDeltaSensitivity
-			end
-			camera.FieldOfView = fov
-			UserInputService.MouseDeltaSensitivity = normalSensitivity * fov / (normalFov or fov)
-		elseif normalFov then
-			camera.FieldOfView = normalFov
-			UserInputService.MouseDeltaSensitivity = normalSensitivity
-			normalFov = nil
-		end
-	end
+	-- The scope (Noodle Sniper), while Scope is held and the gun is on screen.
 	input.Scope.Pressed:Connect(function()
-		setScoped(true)
+		local zoomed = heldStats().scopeFieldOfView
+		if zoomed and Viewmodel.isShown() then
+			Scope.press(zoomed)
+		end
 	end)
-	input.Scope.Released:Connect(function()
-		setScoped(false)
+	input.Scope.Released:Connect(Scope.release)
+	player:GetAttributeChangedSignal("InRound"):Connect(Scope.stop) -- a round's start and end, as on the aim button (#313)
+	local scopeHeld: Scope.Held = { shown = false, reloadEndsAt = 0, reloadSeconds = 1 }
+	Scope.start(function()
+		scopeHeld.shown = Viewmodel.isShown()
+		scopeHeld.reloadEndsAt = gate.reloadEndsAt
+		scopeHeld.reloadSeconds = pace().reloadSeconds
+		return scopeHeld
 	end)
 	local function watchCharacter(character: Model)
-		setScoped(false)
+		Scope.stop()
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if humanoid and humanoid:IsA("Humanoid") then
-			humanoid.Died:Connect(function()
-				setScoped(false) -- knocked out: back to the normal view
-			end)
+			humanoid.Died:Connect(Scope.stop) -- knocked out: back to the normal view
 		end
 	end
 	player.CharacterAdded:Connect(watchCharacter)
@@ -212,7 +197,7 @@ function BlasterController.start()
 		shownWeapon = heldId()
 		FireGate.pickAnswered(gate, now, heldId())
 		gate.lastShotAt = -math.huge -- take the new weapon's magazine from the server straight away
-		setScoped(input.Scope:GetState() == true)
+		Scope.swapped()
 	end)
 
 	-- The HUD's ammo readout, rewritten only when the shown numbers change.
@@ -303,6 +288,7 @@ function BlasterController.start()
 		Remotes.Fire:FireServer(payload)
 		PlayerAnimations.shotFired(weaponId)
 		FxController.shotFired(payload, weaponId)
+		Scope.shot(now, p.fireInterval)
 		showAmmo(now)
 		local muzzle = Viewmodel.muzzle()
 		local endPosition: Vector3, hit: "Player" | "Wall" | "None", normal: Vector3? =

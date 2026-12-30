@@ -181,8 +181,6 @@ ViewmodelMath.LANDING_FULL_SPEED = 45 -- falling studs/s at which the landing di
 ViewmodelMath.SWAY_WINDOW = 0.05 -- seconds of camera turn the sway reacts to (same feel at any frame rate)
 ViewmodelMath.GLOW_MIN = 0.65
 ViewmodelMath.GLOW_MAX = 1.45
-ViewmodelMath.SCOPE_IN = 0.12 -- seconds to tuck the gun away when the scope goes up
-ViewmodelMath.SCOPE_OUT = 0.16
 ViewmodelMath.BLEND_SECONDS = 0.06
 ViewmodelMath.DODGE_SECONDS = 0.32 -- from the press; the dash itself takes 0.2 (DodgeRules DashSeconds)
 
@@ -534,8 +532,8 @@ local SCOPE_KEYS: { Key } = {
 local SCOPE_FADE: { Key } = { k(0), k(0.04 / 0.12, Q, 0.15), k(0.09 / 0.12, L, 0.85), k(1, Q, 1) }
 local fadeScratch = ViewmodelMath.newPose()
 
--- The scope tuck at `amount` 0..1 (0 out, 1 fully tucked). Viewmodel moves `amount` toward 1 over SCOPE_IN and back
--- over SCOPE_OUT, so letting go early reverses from where it is. Returns the gun's transparency.
+-- The scope tuck at `amount` 0..1 (0 out, 1 fully tucked), which follows ScopeTiming, so letting go early reverses from
+-- where it is. Returns the gun's transparency.
 function ViewmodelMath.scope(amount: number, out: Pose): number
 	ViewmodelMath.sample(SCOPE_KEYS, amount, out)
 	return ViewmodelMath.sample(SCOPE_FADE, amount, fadeScratch).x
