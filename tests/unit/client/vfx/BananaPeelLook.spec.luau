@@ -13,15 +13,22 @@ local expect = JestGlobals.expect
 local Look = BananaPeelLook
 
 describe("BananaPeelLook.land", function()
-	it("falls to the floor, never through it, and splays flat as it hits", function()
+	it("falls leaning to the floor, never through it, and is squashed as it hits", function()
 		expect(Look.land(0, false).up).toBeGreaterThan(1)
-		for t = 0, Look.LAND + 0.1, 1 / 120 do
-			expect(Look.land(t, false).up).toBeGreaterThanOrEqual(0)
-		end
+		expect(math.abs(Look.land(0, false).pitch)).toBeGreaterThan(10)
 		local hit = Look.land(Look.FALL, false)
 		expect(hit.up).toBe(0)
+		expect(hit.pitch).toBeCloseTo(0, 5)
 		expect(hit.tall).toBeLessThan(0.6)
-		expect(hit.wide).toBeGreaterThan(1.2)
+	end)
+
+	it("never looks wider than the area that trips you", function()
+		for t = 0, Look.LAND + 0.1, 1 / 120 do
+			local pose = Look.land(t, false)
+			expect(pose.up).toBeGreaterThanOrEqual(0)
+			expect(pose.wide).toBeLessThanOrEqual(1.06)
+		end
+		expect((Look.slip(0, false) :: any).wide).toBeLessThanOrEqual(1.06)
 	end)
 
 	it("lies there at its own size afterwards", function()
@@ -50,8 +57,16 @@ describe("BananaPeelLook.slip", function()
 			before = pose.along
 		end
 		expect(before).toBeGreaterThan(3)
-		expect((Look.slip(Look.SLIP * 0.6, false) :: any).pitch).toBeGreaterThan(180)
 		expect(Look.slip(Look.SLIP, false)).toBeNil()
+	end)
+
+	it("never stands upright again once it flies: that would look like a new trap", function()
+		for t = 0, Look.SLIP - 0.01, 1 / 120 do
+			local pose = Look.slip(t, false) :: any
+			if pose.along > 1.5 and pose.wide > 0.4 then
+				expect(math.cos(math.rad(pose.pitch))).toBeLessThan(0.7)
+			end
+		end
 	end)
 
 	it("only shrinks with Reduce Motion", function()
@@ -82,10 +97,22 @@ describe("BananaPeelLook.star", function()
 		expect((Look.star(1, 0.6, 0.4, false).at - a.at).Magnitude).toBeGreaterThan(0.2)
 	end)
 
-	it("comes and goes small, and stands still with Reduce Motion", function()
+	it("goes round in a tilted circle, so the ones behind show over the ones in front", function()
+		local low, high = math.huge, -math.huge
+		for t = 0.2, 0.8, 1 / 60 do
+			local up = Look.star(1, t, 1 - t, false).at.Y
+			low, high = math.min(low, up), math.max(high, up)
+		end
+		expect(high - low).toBeGreaterThan(0.5)
+	end)
+
+	it("pops in, goes small, and stands still with Reduce Motion", function()
 		expect(Look.star(1, 0, 1, false).size).toBeLessThan(0.2)
 		expect(Look.star(1, 1, 0, false).size).toBeLessThan(0.2)
-		expect(Look.star(1, 0.5, 0.5, false).size).toBe(1)
+		local settled = Look.star(1, 0.5, 0.5, false).size
+		expect(Look.star(1, 0.09, 0.91, false).size).toBeGreaterThan(settled)
+		expect(Look.star(1, 0.09, 0.91, true).size).toBeLessThanOrEqual(settled)
+		expect(Look.star(3, 0.5, 0.5, false).size).toBeLessThan(settled) -- three sizes
 		expect(Look.star(1, 0.2, 0.8, true).at).toEqual(Look.star(1, 0.7, 0.3, true).at)
 	end)
 end)

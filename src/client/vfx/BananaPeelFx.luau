@@ -25,7 +25,7 @@ local BananaPeelFx = {}
 -- Uploaded for this game, owned by the group (third_party/LICENSES.md). `middle`: of the mesh, from the point it stands on
 export type Art = { mesh: string, picture: string, middle: Vector3 }
 local PICTURE = ""
-BananaPeelFx.Peel = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(0.023, 0.94, -0.034) }) :: Art
+BananaPeelFx.Peel = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(-0.047, 0.895, -0.045) }) :: Art
 BananaPeelFx.Star = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(0, 0.053, 0) }) :: Art
 
 local FOLDER, BLOCKS = "BananaPeelFx", "BananaPeels" -- the second is the server's

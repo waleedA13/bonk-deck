@@ -2,8 +2,8 @@
 And the star that circles the head of whoever slips on it.
 
 python tools/art/cards/banana_peel.py  ->  export/BananaPeel.glb, DizzyStar.glb (one mesh each, ink outline included)
-and BananaPeel.png, the picture of both. 1 unit = 1 stud. The peel's feet are at y = 0 and its face looks along +z; its
-strips reach 1.3 studs out, as far as the server's trigger box (2.5 studs across). The star's middle is at 0.
+and BananaPeel.png, the picture of both: flat colours with hard edges, as on the card. 1 unit = 1 stud. The peel's feet are
+at y = 0 and its face looks along +z and up; it is as wide as the server's trigger box (2.5 studs). The star's middle is at 0.
 """
 
 import json
@@ -12,16 +12,18 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).parent / "export"
 SIZE = 512
-YELLOW, DEEP, LIGHT = (255, 208, 22), (238, 150, 8), (255, 236, 92)
-CREAM, CREAM_DIM = (255, 244, 196), (240, 208, 130)
-BROWN, BROWN_DARK, INK = (122, 66, 38), (78, 40, 28), (24, 20, 34)
+YELLOW, SHADOW, LIGHT, EDGE = (255, 220, 22), (239, 163, 0), (255, 243, 154), (255, 185, 22)
+CREAM, CREAM_DIM = (255, 240, 166), (240, 205, 110)
+BROWN, BROWN_DARK, INK = (135, 70, 47), (94, 46, 36), (26, 26, 46)
+GOLD, GOLD_LOW = (255, 220, 50), (255, 171, 25)
 # Cells of the picture, in px: left, top, right, bottom
-BODY, FLAP, STEM, BLACK = (0, 0, 512, 288), (0, 296, 384, 504), (392, 296, 504, 400), (408, 416, 488, 496)
-OUTLINE = 0.05
+BODY, FLAP, STEM, BLACK = (0, 0, 512, 288), (0, 296, 384, 504), (392, 296, 504, 400), (392, 408, 440, 504)
+STAR_TOP, STAR_LOW = (448, 408, 504, 452), (448, 460, 504, 504)
+OUTLINE = 0.075
 
 verts, norms, uvs, faces = [], [], [], []
 
@@ -85,9 +87,9 @@ def spline(keys, t):
     return 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f**2 + (3 * b - a - 3 * c + d) * f**3)
 
 
-# x, y, z of the middle, half width: a banana that leans over and gets thin at the neck
-TRUNK = [(0, 0.2, 0, 0.36), (0, 0.42, 0.01, 0.47), (0.02, 0.72, 0.02, 0.455), (0.09, 1.02, 0.01, 0.35), (0.2, 1.3, -0.02, 0.23), (0.31, 1.5, -0.04, 0.165)]
-NECK = [(0.295, 1.47, -0.037, 0.185), (0.33, 1.55, -0.045, 0.2), (0.385, 1.68, -0.055, 0.215), (0.42, 1.755, -0.06, 0.17)]
+# x, y, z of the middle, half width: a fat banana whose neck goes crooked, leaning back so its face looks up at you
+TRUNK = [(-0.03, 0.2, 0.07, 0.38), (-0.05, 0.42, 0.05, 0.47), (-0.05, 0.7, -0.02, 0.45), (0.0, 0.98, -0.12, 0.35), (0.14, 1.2, -0.2, 0.24), (0.33, 1.34, -0.25, 0.17)]
+NECK = [(0.3, 1.32, -0.243, 0.185), (0.4, 1.38, -0.262, 0.2), (0.55, 1.45, -0.28, 0.215), (0.64, 1.49, -0.29, 0.175)]
 
 
 def tube(keys, count, wide, ridge):
@@ -111,44 +113,35 @@ def tube(keys, count, wide, ridge):
 
 
 # How far out, how high, half width, thickness, for the four strips
-STRIP = [(0.2, 0.7, 0.2, 0.05), (0.4, 0.52, 0.33, 0.07), (0.62, 0.27, 0.38, 0.075), (0.86, 0.12, 0.35, 0.07), (1.07, 0.12, 0.26, 0.06), (1.2, 0.19, 0.18, 0.055), (1.26, 0.27, 0.1, 0.045)]
-STRIPS = [(47, 1.0, 0.0), (133, 0.95, 0.05), (222, 1.0, -0.02), (314, 0.96, 0.07)]  # degrees, length, curl
+STRIP = [(0.2, 0.68, 0.22, 0.05), (0.4, 0.5, 0.34, 0.07), (0.62, 0.25, 0.4, 0.075), (0.86, 0.1, 0.38, 0.07), (1.02, 0.08, 0.3, 0.06), (1.11, 0.09, 0.21, 0.055), (1.16, 0.11, 0.1, 0.045)]
+# Degrees, length, width, how high the tip curls: the card's three, and one behind
+STRIPS = [(322, 1.05, 1.1, 0.04), (55, 1.05, 1.0, 0.16), (160, 0.98, 0.9, 0.04), (248, 1.05, 0.95, 0.5)]
 # Round the strip: across (-1 to 1), up (-1 to 1). Starts under it; the cream lies between the two rims
 SHAPE = [(0, -1), (-0.85, -0.6), (-1, 0.3), (-0.84, 1), (0, 0.35), (0.84, 1), (1, 0.3), (0.85, -0.6)]
-INK_SHAPE = [(0, -1), (-0.85, -0.6), (-0.95, 1), (0, 1), (0.95, 1), (0.85, -0.6)]
-STATIONS = [0, 0.16, 0.32, 0.48, 0.62, 0.75, 0.87, 0.95, 1]
+INK_SHAPE = [(0, -1), (-0.85, -0.6), (-0.95, -0.1), (0, -0.4), (0.95, -0.1), (0.85, -0.6)]
+STATIONS = [0, 0.16, 0.32, 0.47, 0.6, 0.72, 0.83, 0.92, 1]
 
 
-def strip(angle, long, curl, shape):
+def strip(angle, long, broad, curl, shape, under=0.0):
     a = math.radians(angle)
     out, side = np.array((math.sin(a), 0, math.cos(a))), np.array((math.cos(a), 0, -math.sin(a)))
+
+    def middle(t):
+        r, y, _, _ = spline(STRIP, t)
+        return out * (r * long - 0.16 * curl * t**6) + np.array((0, y + curl * t**2.6, 0))
+
     loops = []
     for t in STATIONS:
-        r, y, w, h = spline(STRIP, t)
-        d = spline(STRIP, min(t + 0.03, 1)) - spline(STRIP, max(t - 0.03, 0))
-        along = out * d[0] + np.array((0, d[1], 0))
+        _, _, w, h = spline(STRIP, t)
+        along = middle(min(t + 0.03, 1)) - middle(max(t - 0.03, 0))
         along /= np.linalg.norm(along)
-        up = np.cross(along, side) * 1.0
-        if up[1] < 0:
+        up = np.cross(along, side)
+        if np.dot(up, np.array((0, 1, 0)) - out * 0.5) < 0:
             up = -up
-        middle = out * r * long + np.array((0, y + curl * t**3, 0))
-        loop = [middle + side * w * x + up * h * u for x, u in shape]
+        flat = 1 if t < 0.9 else 0  # the hollow runs out before the tip, or it ends in a notch
+        loop = [middle(t) + side * w * broad * x + up * (h * (u if u < 0 else 0.35 + (u - 0.35) * flat) - under) for x, u in shape]
         loops.append(loop + [loop[0]])
     return loops
-
-
-def ellipse(draw, x, y, w, h, color, turn=0.0):
-    pts = []
-    for i in range(48):
-        a = 2 * math.pi * i / 48
-        px, py = w * math.cos(a), h * math.sin(a)
-        pts.append((x + px * math.cos(turn) - py * math.sin(turn), y + px * math.sin(turn) + py * math.cos(turn)))
-    draw.polygon(pts, color)
-
-
-def blend(a, b, t):
-    t = np.clip(t, 0, 1)[..., None]
-    return np.array(a) * (1 - t) + np.array(b) * t
 
 
 def picture():
@@ -156,54 +149,41 @@ def picture():
     big = np.zeros((SIZE * s, SIZE * s, 3))
     big[:] = YELLOW
 
-    def cell(c):
+    def paint(c, layers):
+        """Layers of (where it is, colour), the later ones on top."""
         left, top, right, bottom = (q * s for q in c)
         v, u = np.mgrid[0 : bottom - top, 0 : right - left]
-        return (slice(top, bottom), slice(left, right)), u / (right - left), v / (bottom - top)
+        u, v = u / (right - left), v / (bottom - top)
+        for mask, color in layers(u, v):
+            big[top:bottom, left:right][mask] = color
 
-    where, u, v = cell(BODY)  # v 0 is the foot; the face is at u 0.5
-    skin = blend(DEEP, YELLOW, v / 0.42)
-    ridge = 0.5 + 0.5 * np.cos((u - 0.5) * 2 * math.pi * 5)
-    skin = blend_over(skin, DEEP, 0.34 * (1 - ridge) ** 3)
-    skin = blend_over(skin, LIGHT, 0.6 * ridge**4 * np.clip((v - 0.2) / 0.3, 0, 1))
-    skin = blend_over(skin, (150, 176, 40), 0.55 * np.clip((v - 0.86) / 0.14, 0, 1))  # a little green at the neck
-    big[where] = skin
-    where, u, v = cell(FLAP)  # u goes round the strip, v out to its tip
-    skin = blend(YELLOW, DEEP, np.abs(v - 0.45) * 0.9 + 0.1)
-    cream = blend(CREAM_DIM, CREAM, v / 0.3)
-    cream = blend_over(cream, CREAM_DIM, 0.75 * (0.5 + 0.5 * np.cos((u - 0.5) * 2 * math.pi * 14)) ** 6 * (1 - v))
-    cream = blend_over(cream, CREAM_DIM, np.clip((v - 0.86) / 0.1, 0, 1))
-    edge = 0.114
-    off = np.abs(u - 0.5)
-    skin = np.where((off < edge)[..., None], cream, skin)
-    skin = np.where(((off >= edge) & (off < edge + 0.014))[..., None], np.array(DEEP) * 0.86, skin)
-    skin = np.where((v > 0.95)[..., None], np.array(BROWN), skin)
-    big[where] = skin
-    where, u, v = cell(STEM)
-    big[where] = blend_over(blend(BROWN, BROWN_DARK, 1 - v), (160, 96, 56), 0.7 * np.clip(np.cos((u - 0.42) * 2 * math.pi), 0, 1) ** 3)
-    where, _, _ = cell(BLACK)
-    big[where] = INK
+    # v 0 is the foot, the face is at u 0.5. One hard shadow down its left cheek, as on the card, one broad light
+    paint(BODY, lambda u, v: [
+        ((u > 0.63 + 0.012 * np.sin(v * 9)) & (u < 0.86), SHADOW),
+        ((u > 0.335 - 0.02 * v) & (u < 0.372 - 0.02 * v) & (v > 0.36) & (v < 0.9), LIGHT),
+        (v > 0.965, SHADOW),
+    ])
+    # u goes round the strip, v out to its tip. The cream keeps a wide yellow rim
+    inner = lambda v: 0.098 * np.sqrt(np.clip((0.93 - v) / 0.2, 0, 1))
+    paint(FLAP, lambda u, v: [
+        (np.abs(u - 0.5) > 0.25, EDGE),
+        (np.abs(u - 0.5) < inner(v) + 0.012, SHADOW),
+        (np.abs(u - 0.5) < inner(v), CREAM),
+        ((np.abs(u - 0.5) < inner(v)) & (v < 0.2), CREAM_DIM),
+    ])
+    paint(STEM, lambda u, v: [(u >= 0, BROWN), ((u > 0.62) & (u < 0.9) | (v > 0.94), BROWN_DARK)])
+    for c, color in ((BLACK, INK), (STAR_TOP, GOLD), (STAR_LOW, GOLD_LOW)):
+        paint(c, lambda u, v, color=color: [(u >= 0, color)])
 
-    image = Image.fromarray(np.clip(big, 0, 255).astype(np.uint8))
+    image = Image.fromarray(big.astype(np.uint8))
     draw = ImageDraw.Draw(image)
     w, h = (BODY[2] - BODY[0]) * s, (BODY[3] - BODY[1]) * s
-    # The face of the card picture: two eyes and an open smile
+    # The face of the card: two solid eyes, a little angular and up the lean, and an open smile
+    eye = [(-0.55, 1), (0.45, 1), (1, 0.4), (1, -0.45), (0.5, -1), (-0.5, -1), (-1, -0.45), (-1, 0.4)]
     for side in (-1, 1):
-        ellipse(draw, w * (0.5 + side * 0.066), h * 0.52, w * 0.019, h * 0.066, INK, side * 0.12)
-        ellipse(draw, w * (0.5 + side * 0.066) - w * 0.006, h * 0.553, w * 0.0065, h * 0.019, (255, 255, 255))
-    mouth = [(0.5 - 0.05, 0.41), (0.5 + 0.05, 0.41), (0.5 + 0.034, 0.325), (0.5 + 0.012, 0.295), (0.5 - 0.012, 0.295), (0.5 - 0.034, 0.325)]
-    draw.polygon([(w * x, h * y) for x, y in mouth], INK)
-    ellipse(draw, w * 0.5, h * 0.325, w * 0.02, h * 0.024, (232, 84, 70))
-    # One wet highlight and a few ripe freckles
-    ellipse(draw, w * 0.418, h * 0.66, w * 0.0085, h * 0.075, (255, 252, 226), -0.1)
-    for x, y, r in ((0.27, 0.5, 5), (0.3, 0.62, 3.2), (0.72, 0.45, 4.4), (0.76, 0.58, 3), (0.12, 0.55, 5), (0.93, 0.42, 4)):
-        ellipse(draw, w * x, h * y, r * s, r * s * 0.7, (176, 104, 20))
+        draw.polygon([(w * (0.482 + side * 0.078 + x * 0.031), h * (0.6 + y * 0.095)) for x, y in eye], INK)
+    draw.polygon([(w * x, h * y) for x, y in ((0.425, 0.44), (0.575, 0.44), (0.545, 0.305), (0.455, 0.305))], INK)
     return image.resize((SIZE, SIZE), Image.LANCZOS)
-
-
-def blend_over(base, color, t):
-    t = np.clip(t, 0, 1)[..., None]
-    return base * (1 - t) + np.array(color) * t
 
 
 def peel():
@@ -211,9 +191,10 @@ def peel():
     add(*rings(tube(NECK, 4, 10, 0.05), STEM, closed_bottom=False))
     add(*rings(tube(TRUNK, 6, 10, 0.03), BODY, closed_top=False), inside_out=OUTLINE)
     add(*rings(tube(NECK, 3, 8, 0), STEM, closed_bottom=False), inside_out=OUTLINE)
-    for angle, long, curl in STRIPS:
-        add(*rings(strip(angle, long, curl, SHAPE), FLAP, rows=STATIONS))
-        add(*rings(strip(angle, long, curl, INK_SHAPE), FLAP), inside_out=OUTLINE)
+    for shape in STRIPS:
+        add(*rings(strip(*shape, SHAPE), FLAP, rows=STATIONS))
+        # The ink lies lower than its strip, or it would show through the cream
+        add(*rings(strip(*shape, INK_SHAPE, 0.035), FLAP), inside_out=0.06)
     p, n, t, f = take()
     p[:, 1] -= p[:, 1].min()
     return p, n, t, f
@@ -226,15 +207,14 @@ def star():
         turns = [math.pi * i / 5 for i in range(10)]
         return [((notch if i % 2 else tip) * math.sin(a), (notch if i % 2 else tip) * math.cos(a), 0) for i, a in enumerate(turns)]
 
-    gold = [uv(BODY, 0.9, v) for v in (0.6, 0.12, 0.34)]  # middle, tip, notch
-    for tip, notch, thick, ink in ((0.44, 0.23, 0.15, False), (0.55, 0.28, 0.1, True)):
+    for tip, notch, thick, ink in ((0.44, 0.23, 0.15, False), (0.55, 0.29, 0.1, True)):
         loop = corners(tip, notch)
         for z in (thick, -thick):
             for i in range(10):
                 tri = [(0, 0, z), loop[(i + 1) % 10], loop[i]]
-                colors = [gold[0], gold[1 + (i + 1) % 2], gold[1 + i % 2]]
+                color = BLACK if ink else STAR_LOW if (loop[i][1] + loop[(i + 1) % 10][1] < 0) else STAR_TOP
                 order = [(0, 1, 2)] if (z > 0) != ink else [(0, 2, 1)]
-                add(tri, [uv(BLACK, 0.5, 0.5)] * 3 if ink else colors, order)
+                add(tri, [uv(color, 0.5, 0.5)] * 3, order)
     return take()
 
 

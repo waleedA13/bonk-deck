@@ -14,20 +14,24 @@ export type Pose = { along: number, up: number, pitch: number, wide: number, tal
 
 local BananaPeelLook = {}
 
-BananaPeelLook.FALL = 0.14 -- seconds until it hits the floor
-BananaPeelLook.LAND = 0.4 -- and until it lies still
-BananaPeelLook.SLIP = 0.62
+BananaPeelLook.FALL = 0.13 -- seconds until it hits the floor
+BananaPeelLook.LAND = 0.36 -- and until it lies still
+BananaPeelLook.SLIP = 0.45
 BananaPeelLook.GONE = 0.15
 BananaPeelLook.STARS = 3
 
-local DROP = 2.2 -- studs: a dodger's hip
+local DROP, LEAN = 2.2, -18 -- studs: a dodger's hip; degrees
 local STEPPED = 0.05 -- seconds flat under the foot
-local SLIDE, HOP, TURNS = 6.5, 2.2, 560 -- studs, studs, degrees
-local WIDE: Curve = { { 0, 0.6 }, { 0.14, 1.32 }, { 0.21, 0.9 }, { 0.29, 1.06 }, { 0.4, 1 } }
-local TALL: Curve = { { 0, 1.1 }, { 0.13, 1.25 }, { 0.14, 0.42 }, { 0.21, 1.22 }, { 0.29, 0.92 }, { 0.4, 1 } }
+-- Studs, studs, degrees. Less than a full turn: a peel that stands upright in the air looks like a new trap
+local SLIDE, HOP, TURNS = 4.5, 1.7, 330
+-- Never much wider than it lies there: that is as wide as the area that trips you
+local WIDE: Curve = { { 0, 0.8 }, { 0.13, 1.06 }, { 0.2, 0.92 }, { 0.28, 1.02 }, { 0.36, 1 } }
+local TALL: Curve = { { 0, 1.1 }, { 0.12, 1.2 }, { 0.13, 0.4 }, { 0.2, 1.1 }, { 0.28, 0.92 }, { 0.36, 1 } }
 
-local ROUND, OVER, TURN = 1.35, 1.15, 420 -- studs out and over the head's middle, degrees a second
-local POP = 0.1 -- seconds for a star to come or go
+local ROUND, OVER, TURN, TILT = 1.05, 1.3, 450, 22 -- studs out and over the head's middle, degrees a second, degrees
+local BIG = { 0.8, 0.7, 0.6 } -- each star
+local POP: Curve = { { 0, 0.05 }, { 0.09, 1.15 }, { 0.15, 1 } }
+local SHRINK = 0.14 -- seconds
 
 local function pose(along: number, up: number, pitch: number, wide: number, tall: number): Pose
 	return { along = along, up = up, pitch = pitch, wide = wide, tall = tall }
@@ -38,7 +42,7 @@ function BananaPeelLook.land(t: number, calm: boolean): Pose
 		return pose(0, 0, 0, 1, 1)
 	end
 	local fallen = math.clamp(t / BananaPeelLook.FALL, 0, 1)
-	return pose(0, DROP * (1 - fallen * fallen), 0, at(WIDE, t), at(TALL, t))
+	return pose(0, DROP * (1 - fallen * fallen), LEAN * (1 - fallen), at(WIDE, t), at(TALL, t))
 end
 
 -- Nil once it has shrunk away.
@@ -57,7 +61,7 @@ function BananaPeelLook.slip(t: number, calm: boolean): Pose?
 	elseif t >= BananaPeelLook.SLIP then
 		return nil
 	elseif t < STEPPED then
-		return pose(0, 0, 0, 1.35, 0.35)
+		return pose(0, 0, 0, 1.05, 0.2)
 	end
 	local u = (t - STEPPED) / (BananaPeelLook.SLIP - STEPPED)
 	local size = math.clamp((1 - u) / 0.3, 0.05, 1)
@@ -66,11 +70,11 @@ end
 
 -- Star `i`, `t` seconds after the slip and `left` before the spin ends: where it is from the head's middle, and its size.
 function BananaPeelLook.star(i: number, t: number, left: number, calm: boolean): { at: Vector3, size: number }
-	local turned = 360 / BananaPeelLook.STARS * i + (if calm then 0 else TURN * t)
-	local out = Vector3.new(math.cos(math.rad(turned)), 0, math.sin(math.rad(turned))) * ROUND
+	local turned = math.rad(360 / BananaPeelLook.STARS * i + (if calm then 0 else TURN * t))
+	local round = Vector3.new(math.cos(turned), 0, math.sin(turned)) * ROUND
 	return {
-		at = out + Vector3.yAxis * (OVER + 0.15 * math.sin(math.rad(turned * 2))),
-		size = math.clamp(math.min(t, left) / POP, 0.05, 1),
+		at = CFrame.Angles(0, 0, math.rad(TILT)) * round + Vector3.yAxis * OVER,
+		size = BIG[i] * math.clamp(math.min(if calm then 1 else at(POP, t), left / SHRINK), 0.05, 1.15),
 	}
 end
 
