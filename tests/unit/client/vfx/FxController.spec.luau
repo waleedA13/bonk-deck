@@ -373,9 +373,9 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		expect(#behind).toBeGreaterThan(2)
 		local kept = #behind - 1
 		wait(10)
-		local played = #seen - #behind
-		expect(played + kept).toBe(6)
-		local before = played * CardFxModel.TURN -- by then the last one in line has hit
+		local turned = #seen - #behind
+		expect(turned + kept).toBe(6)
+		local before = turned * CardFxModel.TURN -- by then the last one in line has hit
 		for i = 2, #behind do
 			expect(behind[i]).toBeGreaterThan(before)
 			before = behind[i]
