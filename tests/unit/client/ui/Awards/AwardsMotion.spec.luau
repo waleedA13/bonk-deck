@@ -1,5 +1,5 @@
 --!strict
--- The awards screen's timeline (#25, "Winning Hand"): what stands where at each moment of its six seconds. Pure.
+-- The awards screen's timeline (#25, "Winning Hand"): what stands where at each moment of its ten seconds. Pure.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
