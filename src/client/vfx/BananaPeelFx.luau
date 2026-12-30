@@ -1,0 +1,344 @@
+--!strict
+-- Banana Drop's peel as everyone sees it (#28). The server drops a plain yellow block and decides who slips on it
+-- (server/Movement/BananaPeels); each client hides that block and draws the banana of the card's picture in its place,
+-- as wide as the area that trips you, with its face to this player's camera.
+--   * The block goes: a body near it that has just begun to spin (`SpinEndsAt`) stepped on it, so the peel shoots out
+--     from under them and stars circle their head. Not over your own: your view turns already. Otherwise its time was up.
+--   * No model yet, or it can't load: the block stays in sight. A trap is never invisible.
+--   * Parts are used again, touch nothing, and nothing runs while every peel lies still.
+-- Spec: tests/unit/client/vfx/BananaPeelFx.spec.luau. The model and its picture: tools/art/cards/banana_peel.py
+
+local AssetService = game:GetService("AssetService")
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
+local Fighters = require(script.Parent.Parent.Fighters)
+local BananaPeelLook = require(script.Parent.BananaPeelLook)
+local VfxWarm = require(script.Parent.VfxWarm)
+
+local BananaPeelFx = {}
+
+-- Uploaded for this game, owned by the group (third_party/LICENSES.md). `middle`: of the mesh, from the point it stands on
+export type Art = { mesh: string, picture: string, middle: Vector3 }
+local PICTURE = ""
+BananaPeelFx.Peel = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(0.023, 0.94, -0.034) }) :: Art
+BananaPeelFx.Star = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(0, 0.053, 0) }) :: Art
+
+local FOLDER, BLOCKS = "BananaPeelFx", "BananaPeels" -- the second is the server's
+local TURN = CFrame.Angles(0, math.pi, 0) -- the model's face looks along +Z
+local TRIES, RETRY = 5, 4 -- times to load the models, seconds between
+local REACH = 12 -- studs: your own body is ahead of the server's by your ping, and a dash is fast
+local FIND = 0.2 -- seconds the spin may come after the peel is gone
+
+type Peel = {
+	part: BasePart,
+	stand: CFrame, -- on the floor, its face along -Z
+	from: number,
+	leftAt: number?,
+	slipped: boolean?,
+}
+type Dizzy = { body: Model, from: number, endsAt: number, stars: { BasePart } }
+
+local connections: { RBXScriptConnection } = {}
+local models: { Peel: BasePart, Star: BasePart }? = nil
+local folder: Folder? = nil
+local spare: { [string]: { BasePart } } = {}
+local lying: { [BasePart]: Peel } = {} -- by the server's block
+local leaving: { Peel } = {}
+local dizzy: { Dizzy } = {}
+local spun: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- the last spin of each body with a peel
+local running: RBXScriptConnection? = nil
+local stopWarm: (() -> ())? = nil
+
+local function make(art: Art): BasePart
+	local part =
+		AssetService:CreateMeshPartAsync(Content.fromUri(art.mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	part.TextureID = art.picture
+	return part
+end
+
+local function take(name: "Peel" | "Star"): BasePart?
+	local free = spare[name]
+	local before = if free then table.remove(free) else nil
+	if before then
+		before.Transparency = 0
+		return before
+	elseif models == nil then
+		return nil
+	end
+	local part = (models :: any)[name]:Clone() :: BasePart
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = Color3.new(1, 1, 1)
+	part.Parent = folder
+	return part
+end
+
+local function putBack(part: BasePart)
+	part.Transparency = 1
+	spare[part.Name] = spare[part.Name] or {}
+	table.insert(spare[part.Name], part)
+end
+
+local function place(name: "Peel" | "Star", part: BasePart, frame: CFrame, wide: number, tall: number)
+	local size = Vector3.new(wide, tall, wide)
+	part.Size = (models :: any)[name].Size * size
+	part.CFrame = frame * CFrame.new((BananaPeelFx[name] :: Art).middle * size)
+end
+
+local function placePeel(peel: Peel, pose: BananaPeelLook.Pose)
+	-- It turns over round its own middle, not round the floor
+	local middle = Vector3.yAxis * BananaPeelFx.Peel.middle.Y * pose.tall
+	local frame = peel.stand
+		* CFrame.new(0, pose.up, -pose.along)
+		* CFrame.new(middle)
+		* CFrame.Angles(math.rad(-pose.pitch), 0, 0)
+		* CFrame.new(-middle)
+	place("Peel", peel.part, frame * TURN, pose.wide, pose.tall)
+end
+
+local function flat(direction: Vector3): Vector3
+	local level = direction * Vector3.new(1, 0, 1)
+	return if level.Magnitude > 0.01 then level.Unit else -Vector3.zAxis
+end
+
+-- Whoever just began to spin nearest to `point`, and until when.
+local function slipper(point: Vector3): (Model?, BasePart?, number)
+	local bodies: { Model } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(bodies, player.Character)
+		end
+	end
+	for _, body in Fighters.bots() do
+		table.insert(bodies, body)
+	end
+	local now = Workspace:GetServerTimeNow()
+	local found: Model?, foundRoot: BasePart?, ends, nearest = nil, nil, 0, REACH
+	for _, body in bodies do
+		local endsAt = body:GetAttribute("SpinEndsAt")
+		local root = body:FindFirstChild("HumanoidRootPart")
+		if SpinRules.isSpinning(endsAt, now) and spun[body] ~= endsAt and root and root:IsA("BasePart") then
+			local away = (root.Position - point).Magnitude
+			if away < nearest then
+				found, foundRoot, ends, nearest = body, root, endsAt :: number, away
+			end
+		end
+	end
+	return found, foundRoot, ends
+end
+
+local function stepLeaving(peel: Peel, now: number, calm: boolean): boolean
+	if peel.slipped == nil then
+		local body, root, endsAt = slipper(peel.stand.Position)
+		local leftAt = peel.leftAt :: number
+		if body and root then
+			spun[body] = endsAt
+			peel.slipped, peel.leftAt = true, now
+			peel.stand = CFrame.lookAlong(peel.stand.Position, flat(root.CFrame.LookVector))
+			if Players.LocalPlayer == nil or body ~= Players.LocalPlayer.Character then
+				local stars = {}
+				for _ = 1, BananaPeelLook.STARS do
+					table.insert(stars, take("Star") :: BasePart)
+				end
+				table.insert(dizzy, { body = body, from = now, endsAt = endsAt, stars = stars })
+			end
+		elseif now >= leftAt + FIND then
+			peel.slipped, peel.leftAt = false, leftAt + FIND
+		else
+			return true
+		end
+	end
+	local t = now - peel.leftAt :: number
+	local pose = if peel.slipped then BananaPeelLook.slip(t, calm) else BananaPeelLook.gone(t)
+	if pose then
+		placePeel(peel, pose)
+	end
+	return pose ~= nil
+end
+
+local function stepDizzy(one: Dizzy, now: number, calm: boolean): boolean
+	local head = one.body:FindFirstChild("Head")
+	local left = one.endsAt - Workspace:GetServerTimeNow()
+	if
+		left <= 0
+		or one.body:GetAttribute("SpinEndsAt") ~= one.endsAt
+		or not one.body:IsDescendantOf(Workspace)
+		or not (head and head:IsA("BasePart"))
+	then
+		return false
+	end
+	local camera = Workspace.CurrentCamera
+	local facing = if camera then camera.CFrame.Rotation else CFrame.identity
+	for i, part in one.stars do
+		local star = BananaPeelLook.star(i, now - one.from, left, calm)
+		place("Star", part, CFrame.new(head.Position + star.at) * facing, star.size, star.size)
+	end
+	return true
+end
+
+-- Draws everything that moves as it is at `now` (os.clock time). Returns whether anything still moves.
+function BananaPeelFx.step(now: number): boolean
+	local calm = GuiService.ReducedMotionEnabled
+	local moving = false
+	for _, peel in lying do
+		if peel.from > -math.huge then
+			local t = now - peel.from
+			placePeel(peel, BananaPeelLook.land(t, calm))
+			if t >= BananaPeelLook.LAND then
+				peel.from = -math.huge -- lies still from here on
+			else
+				moving = true
+			end
+		end
+	end
+	for i = #leaving, 1, -1 do
+		if stepLeaving(leaving[i], now, calm) then
+			moving = true
+		else
+			putBack(leaving[i].part)
+			table.remove(leaving, i)
+		end
+	end
+	for i = #dizzy, 1, -1 do
+		if stepDizzy(dizzy[i], now, calm) then
+			moving = true
+		else
+			for _, star in dizzy[i].stars do
+				putBack(star)
+			end
+			table.remove(dizzy, i)
+		end
+	end
+	return moving
+end
+
+local function run()
+	if running == nil then
+		running = RunService.Heartbeat:Connect(function()
+			if not BananaPeelFx.step(os.clock()) and running then
+				running:Disconnect()
+				running = nil
+			end
+		end)
+	end
+end
+
+-- Draws a peel in place of the server's block.
+local function adopt(block: Instance)
+	if not block:IsA("BasePart") or lying[block] then
+		return
+	end
+	local part = take("Peel")
+	if part == nil then
+		return
+	end
+	block.LocalTransparencyModifier = 1
+	local foot = block.Position - Vector3.yAxis * block.Size.Y / 2
+	local camera = Workspace.CurrentCamera
+	local toCamera = flat(if camera then camera.CFrame.Position - foot else -Vector3.zAxis)
+	local peel: Peel = { part = part, stand = CFrame.lookAlong(foot, toCamera), from = os.clock() }
+	lying[block] = peel
+	placePeel(peel, BananaPeelLook.land(0, GuiService.ReducedMotionEnabled))
+	run()
+end
+
+local function leave(block: Instance)
+	local peel = lying[block :: any]
+	if peel then
+		lying[block :: any] = nil
+		peel.leftAt = os.clock()
+		table.insert(leaving, peel)
+		run()
+	end
+end
+
+local function watch(blocks: Instance)
+	if blocks.Name == BLOCKS then
+		table.insert(connections, blocks.ChildAdded:Connect(adopt))
+		table.insert(connections, blocks.ChildRemoved:Connect(leave))
+		for _, block in blocks:GetChildren() do
+			adopt(block)
+		end
+	end
+end
+
+local function load(makeModel: (Art) -> BasePart)
+	local mine = connections
+	for _ = 1, TRIES do
+		local ok, peel, star = pcall(function()
+			return makeModel(BananaPeelFx.Peel), makeModel(BananaPeelFx.Star)
+		end)
+		if connections ~= mine then
+			return -- stopped meanwhile
+		elseif ok then
+			models = { Peel = peel, Star = star }
+			local playerGui = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			if playerGui then
+				-- A mesh drawn for the first time comes late
+				stopWarm = VfxWarm.start(playerGui, {}, {}, { peel, star } :: { Instance })
+			end
+			local blocks = Workspace:FindFirstChild(BLOCKS)
+			for _, block in (if blocks then blocks:GetChildren() else {}) :: { Instance } do
+				adopt(block)
+			end
+			return
+		end
+		task.wait(RETRY)
+		if connections ~= mine then
+			return
+		end
+	end
+end
+
+-- `makeModel`: only for the spec.
+function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?)
+	if folder then
+		return
+	end
+	local made = Instance.new("Folder")
+	made.Name = FOLDER
+	made.Parent = Workspace
+	folder = made
+	connections = { Workspace.ChildAdded:Connect(watch) }
+	local blocks = Workspace:FindFirstChild(BLOCKS)
+	if blocks then
+		watch(blocks)
+	end
+	task.spawn(load, makeModel or make)
+end
+
+function BananaPeelFx.stop()
+	for _, c in connections do
+		c:Disconnect()
+	end
+	connections = {}
+	if running then
+		running:Disconnect()
+		running = nil
+	end
+	if stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
+	for block in lying do
+		block.LocalTransparencyModifier = 0
+	end
+	table.clear(lying)
+	table.clear(leaving)
+	table.clear(dizzy)
+	table.clear(spare)
+	models = nil
+	if folder then
+		folder:Destroy()
+		folder = nil
+	end
+end
+
+return BananaPeelFx
