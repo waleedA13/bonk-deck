@@ -153,6 +153,20 @@ describe("CardPieceFx", function()
 		expect(shown().MoonBoot).never.toBeNil()
 	end)
 
+	it("keeps both landings of a card played twice when the later one is known first", function()
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 3) -- the second copy got no turn, so it lands behind the cards in line
+		CardPieceFx.wear(BOT, "MoonShoes", false, 1) -- the turn of the first one
+		CardPieceFx.wear(BOT, "BananaDrop", false, 2)
+		local now = os.clock()
+		CardPieceFx.step(now + 1.5)
+		expect(shown().MoonBoot).never.toBeNil()
+		CardPieceFx.step(now + 2.5)
+		expect(next(shown()) == nil).toBe(true)
+		CardPieceFx.step(now + 3.5)
+		expect(shown().MoonBoot).never.toBeNil()
+	end)
+
 	it("a Curse takes the look of your last card off while it runs", function()
 		local model = body(Vector3.zero)
 		local hand = Instance.new("Part")
