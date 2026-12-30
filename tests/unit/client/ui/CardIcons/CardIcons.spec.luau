@@ -341,17 +341,17 @@ describe("CardIcons.hideBehindWalls", function()
 		head.Name = "Head"
 		model.Parent = bots
 		bot.entry.gui.Adornee = head
-		bot.draw = function()
+		bot.draw = function(nowLeads: boolean)
 			local build = CardIconsModel.newBuild()
 			CardIconsModel.add(build, "Zoomies")
-			CardIcons.drawOver(bot.entry, -8, bot.humanoid, build, spectating == true, leads, nil)
+			CardIcons.drawOver(bot.entry, -8, bot.humanoid, build, spectating == true, nowLeads, nil)
 		end
 		bot.look = function()
 			task.wait() -- a wall that has just come or gone
 			CardIcons.hideBehindWalls({ [-8] = bot.entry }, FROM)
 			return { tag = bot.humanoid.DisplayDistanceType, marks = bot.entry.gui.Enabled }
 		end
-		bot.draw()
+		bot.draw(leads)
 		return bot
 	end
 
@@ -384,16 +384,20 @@ describe("CardIcons.hideBehindWalls", function()
 		expect(other.look()).toEqual({ tag = Kinds.Viewer, marks = true })
 	end)
 
-	it("keeps them hidden when they are drawn again behind the wall: a new Leader, a card", function()
+	it("keeps them hidden when they are drawn again behind the wall, also when the lead is lost there", function()
 		local leader, open = stand(true), fighter("Bot4", "Sir Clucks")
-		wall()
+		local cover = wall()
 		leader.look()
 		CardIcons.forgetName(leader.entry)
-		leader.draw()
+		leader.draw(true)
 		expect(leader.entry.gui.Enabled).toBe(false)
 		expect(leader.humanoid.DisplayDistanceType).toBe(Kinds.None)
 		CardIcons.markName(open.entry, open.humanoid, true)
 		expect(leader.entry.name.Size).toEqual(open.entry.name.Size) -- and measured as if it showed
+		leader.draw(false)
+		expect(leader.look()).toEqual({ tag = Kinds.None, marks = false })
+		cover:Destroy()
+		expect(leader.look()).toEqual({ tag = Kinds.Viewer, marks = false })
 	end)
 
 	it("looks past other fighters and past art without a body of its own", function()

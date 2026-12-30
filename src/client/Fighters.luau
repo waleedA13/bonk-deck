@@ -60,7 +60,7 @@ function Fighters.find(id: number): Model?
 	return if player then player.Character else Fighters.bots()[id]
 end
 
--- For a ray to a fighter's head: it stops at anything solid but the fighters themselves, as a shot does.
+-- For a ray to a fighter's head: it stops at anything solid but the fighters themselves.
 function Fighters.sight(): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

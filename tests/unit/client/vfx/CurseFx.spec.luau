@@ -48,6 +48,15 @@ describe("CurseFx.characterOf", function()
 end)
 
 describe("CurseFx.hangBeside (#266)", function()
+	local parts: { Part } = {}
+
+	afterEach(function()
+		for _, part in parts do
+			part:Destroy()
+		end
+		table.clear(parts)
+	end)
+
 	it("moves the curse card next to its target's icons, and back over the head without them", function()
 		local screens = Instance.new("Folder")
 		local icon = Instance.new("BillboardGui")
@@ -80,6 +89,7 @@ describe("CurseFx.hangBeside (#266)", function()
 		wall.Size = Vector3.new(6, 6, 1)
 		wall.CFrame = camera.CFrame * CFrame.new(0, 0, -10)
 		wall.Parent = Workspace
+		parts = { head, wall }
 		local icon = Instance.new("BillboardGui")
 		icon.Adornee = head
 		task.wait()
@@ -89,7 +99,6 @@ describe("CurseFx.hangBeside (#266)", function()
 		task.wait()
 		CurseFx.hangBeside(icon, nil, -5)
 		expect(icon.Enabled).toBe(true)
-		head:Destroy()
 	end)
 end)
 
