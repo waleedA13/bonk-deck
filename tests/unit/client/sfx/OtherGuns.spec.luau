@@ -100,6 +100,7 @@ describe("OtherGuns", function()
 	end)
 
 	it("is ready for every gun with a shot sound, one take of each layer in every voice", function()
+		expect(#emitters()).toBe(OtherGuns.VOICES)
 		for _, emitter in emitters() do
 			for _, name in HitFeel.FIRE_SOUND do
 				expect(emitter:FindFirstChild(name)).never.toBeNil()

@@ -35,6 +35,8 @@ local Curses = require(script.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
+local Spectate = require(script.Parent.Parent.Camera.Spectate)
+local OtherGuns = require(script.Parent.Parent.sfx.OtherGuns)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CurseArt = require(script.Parent.Parent.ui.CurseArt)
 local HudController = require(script.Parent.Parent.ui.HudController)
@@ -243,7 +245,18 @@ function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	end
 end
 
-function FxController.otherShot(_shot: Types.ShotFiredPayload) end
+-- Somebody else fired: you hear their gun from where they stand, or as your own while you look out of their eyes.
+function FxController.otherShot(shot: Types.ShotFiredPayload)
+	local me = Players.LocalPlayer
+	local sound = HitFeel.FIRE_SOUND[shot.weaponId]
+	if sound == nil or not CombatFx.validShot(shot) or (me and me:GetAttribute("InMatch") == false) then
+		return -- in the main menu the match behind it is only a picture
+	elseif shot.attacker == Spectate.watched() then
+		Sfx.play(sound)
+	else
+		OtherGuns.play(sound, shot.origin)
+	end
+end
 
 -- Plays the cards this player's new body owes, one after the other.
 local function playDue(playerId: number)
@@ -467,6 +480,7 @@ function FxController.start()
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
 			if shot.attacker ~= Players.LocalPlayer.UserId then -- your own shots come through shotFired
 				CardActiveFx.onShot(shot.attacker)
+				FxController.otherShot(shot)
 			elseif shot.bounces then
 				CardActiveFx.onBounces(#shot.bounces)
 			end
@@ -505,6 +519,7 @@ function FxController.start()
 	BackyardFx.start()
 	KitchenFx.start()
 	Sfx.preload()
+	OtherGuns.start()
 	MelonHead.start()
 	task.spawn(prepare)
 end
@@ -536,6 +551,7 @@ function FxController.stop()
 	CardActiveFx.stop()
 	CardFxModel.clear(cards)
 	Callouts.stop()
+	OtherGuns.stop()
 	Sfx.stop()
 end
 
