@@ -1604,19 +1604,20 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 	focus(screen, screen.skipButton)
 end
 
--- A press moves the show on to its next beat: the pack tears, each card, the summary. Not straight to the end: a thumb
--- keeps tapping on a phone, and one stray tap threw the whole opening away (playtest, 29 Dec 2026).
+-- A press moves the show on to its next beat, not straight to the end: a thumb keeps tapping on a phone, and one stray
+-- tap threw the whole opening away (playtest, 29 Dec 2026). A card's turn is a beat too, or the best one never turned.
 function PacksScreen.skip(screen: Screen)
 	local clock = screen.clock
 	if screen.phase ~= "Open" or clock == nil then
 		return
 	end
 	local elapsed, began = os.clock() - screen.startedAt, 0
-	for _, beat in { clock.tear, clock.flips[1], clock.flips[2], clock.flips[3], clock.summary } do
+	for _, beat in clock.beats do
 		if elapsed < beat then
 			if elapsed - began >= TAP_GUARD then
-				screen.startedAt = os.clock() - beat
-				screen.last.t = beat - 0.01 -- no sound of what was jumped over
+				local _, rows, t = moment(clock, beat)
+				screen.startedAt = os.clock() - beat - 0.001 -- past it, so rounding can't draw what came before
+				screen.last = { rows = rows, t = t - 0.01 } -- no sound of what was jumped over
 				screen.callbacks.skipped()
 			end
 			return

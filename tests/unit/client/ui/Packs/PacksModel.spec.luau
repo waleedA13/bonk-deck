@@ -258,10 +258,15 @@ describe("PacksModel.clock", function()
 		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 11).toBe(true)
 	end)
 
-	it("knows when the pack tears: on its white flash", function()
-		expect(near(clockOf("Mid", "Mid", "Mid").tear, 1.88)).toBe(true)
-		expect(near(clockOf("Mid", "Mid", "Based").tear, 2.43)).toBe(true)
-		expect(near(clockOf("Mid", "Mid", "Goated").tear, 3.13)).toBe(true)
+	it("lists the show's beats: the pack tears, each card comes and turns, the summary", function()
+		local beats = clockOf("Mid", "Mid", "Goated").beats
+		local expected = { 3.13, 4.41, 4.57, 5.28, 5.44, 6.15, 7.35, 8.95 }
+		expect(#beats).toBe(#expected)
+		for i, beat in expected do
+			expect(`{i}: {near(beats[i], beat)}`).toBe(`{i}: true`)
+		end
+		expect(near(clockOf("Mid", "Mid", "Mid").beats[1], 1.88)).toBe(true)
+		expect(near(clockOf("Mid", "Mid", "Based").beats[1], 2.43)).toBe(true)
 	end)
 
 	it("lets a pack be opened between matches only while the longest one still ends before the fight", function()
