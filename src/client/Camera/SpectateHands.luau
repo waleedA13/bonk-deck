@@ -36,7 +36,7 @@ local SpectateHands = {}
 
 local SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the gun model's own studs to studs as drawn
 -- studs/s up or down that is no slope. shortcut: the engine doesn't say whether another body is on the ground, so the top
--- of a jump counts as ground for a moment; needs the server to send it.
+-- of a jump counts as ground for a moment; if that shows, cast a ray down like CardActiveFx.grounded.
 local AIR_SPEED = 12
 
 type Hands = {
