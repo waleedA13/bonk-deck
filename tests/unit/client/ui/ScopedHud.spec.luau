@@ -175,22 +175,27 @@ describe("the health bar, played cards and round timer while you look through th
 		return hud
 	end
 
-	local function rightEnd(hud: Hud.Hud): number
-		local right = hud.vitals.Position.X.Offset + hud.vitals.Size.X.Offset
-		for _, card in hud.fanCards do
-			right = math.max(right, hud.fan.Position.X.Offset + card.Position.X.Offset + card.Size.X.Offset)
+	-- What sits left of the glass, in px: the health bar and the last card.
+	local function left(hud: Hud.Hud): { Rect }
+		local function boxed(at: UDim2, size: UDim2): Rect
+			local min = Vector2.new(at.X.Offset, at.Y.Offset) * hud.scale.Scale
+			return Rect.new(min, min + Vector2.new(size.X.Offset, size.Y.Offset) * hud.scale.Scale)
 		end
-		return right * hud.scale.Scale
+		local last = hud.fanCards[#hud.fanCards]
+		return { boxed(hud.vitals.Position, hud.vitals.Size), boxed(hud.fan.Position + last.Position, last.Size) }
 	end
 
-	it("end before the glass, and the timer is gone", function()
+	it("stay out of the glass, however many cards, and the timer is gone", function()
 		for _, hands in { true, false } do
 			local hud = build(hands)
 			for _, screen in SCREENS do
-				local left = middleOf(screen).X - drawnGlass(screen.size.Y)
-				Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, left)
+				local glass = drawnGlass(screen.size.Y)
+				Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, middleOf(screen).X - glass)
 				Hud.setTouch(hud, true)
-				expect(`{screen.name} {hands} {rightEnd(hud) <= left}`).toBe(`{screen.name} {hands} true`)
+				for i, box in left(hud) do
+					local clear = nearest(box, middleOf(screen)) > glass
+					expect(`{screen.name} {hands} {i} {clear}`).toBe(`{screen.name} {hands} {i} true`)
+				end
 				expect(hud.pill.Visible).toBe(false)
 			end
 			Hud.destroy(hud)
@@ -199,10 +204,18 @@ describe("the health bar, played cards and round timer while you look through th
 
 	it("keep room for the heart, the number and some of the bar", function()
 		for _, screen in SCREENS do
-			local left = middleOf(screen).X - drawnGlass(screen.size.Y)
-			local track = HudModel.trackSize(HudModel.vitalsWidth(safeOf(screen), true, left))
+			local glass = middleOf(screen).X - drawnGlass(screen.size.Y)
+			local track = HudModel.trackSize(HudModel.vitalsWidth(safeOf(screen), true, glass))
 			expect(track.X).toBeGreaterThan(1.5 * HudModel.HP_TAG)
 		end
+	end)
+
+	it("still show in a window taller than wide, where the glass covers the left edge", function()
+		local hud = build(true)
+		Hud.applyScale(hud, Vector2.new(507, 710), 326, -107) -- an iPad's split view
+		expect(HudModel.trackSize(hud.vitals.Size.X.Offset).X).toBeGreaterThanOrEqual(HudModel.HP_TAG)
+		expect(hud.fanCards[2].Position.X.Offset).toBeGreaterThan(0)
+		Hud.destroy(hud)
 	end)
 
 	it("are as before once the ring is gone", function()

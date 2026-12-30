@@ -211,14 +211,22 @@ function HudModel.healthColor(share: number): Color3
 	return above.color
 end
 
+-- The room between the left margin and a scope's glass, less a margin, in design px. In a window taller than wide the
+-- glass reaches the left edge: then just the heart and the number.
+function HudModel.beside(safeArea: Vector2, glass: number): number
+	local room = math.floor(glass / HudModel.scale(safeArea)) - 2 * HudModel.Sizes.Margin
+	return math.max(room, HudModel.HP_TAG + 2 * HudModel.HP_BORDER + HudModel.HP_SHADOW)
+end
+
 -- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
--- the hand on a computer (`hands`).
-function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?, _glass: number?): number
+-- the hand on a computer (`hands`). `glass`: where a scope's glass starts on touch, in px from the safe area's left.
+function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?, glass: number?): number
 	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
 	local most = if hands and safeArea.Y >= HudModel.PHONE_HEIGHT
 		then HudModel.HANDS_VITALS
 		else HudModel.Sizes.Vitals.X
-	return math.clamp(math.floor(room), 200, most)
+	local width = math.clamp(math.floor(room), 200, most)
+	return if glass then math.min(width, HudModel.beside(safeArea, glass)) else width
 end
 
 -- The row of played cards, in design px: a card's size and the step to the next one, so that all PLAYED_MAX end left

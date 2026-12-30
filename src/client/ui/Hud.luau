@@ -60,6 +60,7 @@ export type Hud = {
 	fan: Frame,
 	fanCards: { Frame },
 	safeArea: Vector2, -- the last one fitted to
+	glass: number?, -- where a scope's glass starts (applyScale)
 	pop: Frame,
 	popScale: UIScale,
 	popToken: number,
@@ -474,6 +475,9 @@ end
 local function layoutFan(hud: Hud)
 	if hud.options.hands then
 		local size, step = HudModel.playedRow(hud.safeArea)
+		if hud.glass and #hud.fanCards > 1 then
+			step = math.min(step, (HudModel.beside(hud.safeArea, hud.glass) - size.X) / (#hud.fanCards - 1))
+		end
 		hud.fan.Size = UDim2.fromOffset(math.ceil(size.X + step * (HudModel.PLAYED_MAX - 1)), size.Y)
 		for i, card in hud.fanCards do
 			card.Size = UDim2.fromOffset(size.X, size.Y)
@@ -491,7 +495,8 @@ local function layoutFan(hud: Hud)
 end
 
 -- `middle`: where the crosshair is, in px from the safe area's top. Left out: far below the round timer.
-function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?, _glass: number?)
+-- `glass`: where a scope's glass starts, in px from the left, while you look through one on touch (ScopedHud).
+function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?, glass: number?)
 	local s = HudModel.scale(safeArea)
 	placePill(hud, HudModel.pillLayout(middle or math.huge, s))
 	hud.scale.Scale = s
@@ -499,8 +504,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?, _glass: nu
 	local box = HudModel.popBox(safeArea)
 	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
 	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
-	fitBar(hud, HudModel.vitalsWidth(safeArea, hud.options.hands))
-	hud.safeArea = safeArea
+	fitBar(hud, HudModel.vitalsWidth(safeArea, hud.options.hands, glass))
+	hud.pill.Visible = glass == nil
+	hud.safeArea, hud.glass = safeArea, glass
 	layoutFan(hud)
 end
 
