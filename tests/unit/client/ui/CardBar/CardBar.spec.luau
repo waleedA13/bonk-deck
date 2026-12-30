@@ -173,7 +173,7 @@ describe("CardBar after you use a card", function()
 	end)
 end)
 
--- With no window a test's bar has a phone's short side, so these draw the phone's hand.
+-- A test's window can have any size, so these say their own: a Galaxy A06's safe area.
 describe("CardBar on a phone", function()
 	local function card(bar: CardBar.Bar, place: number): TextButton
 		return bar.stack:FindFirstChild(`Card{place}`) :: TextButton
@@ -181,6 +181,7 @@ describe("CardBar on a phone", function()
 	local function new(still: boolean): (Folder, CardBar.Bar, CardBarModel.Hand)
 		local holder = Instance.new("Folder")
 		local bar = CardBar.new(holder, function() end, still)
+		bar.gui = { AbsoluteSize = Vector2.new(705, 280), Enabled = false } :: any
 		return holder, bar, CardBarModel.new({ "ButterFingers", "MoonShoes", "Zoomies" })
 	end
 
@@ -196,7 +197,6 @@ describe("CardBar on a phone", function()
 		expect(card(bar, 1).ZIndex).toBeGreaterThan(card(bar, 3).ZIndex)
 		expect(bar.count.Visible).toBe(true)
 		expect(bar.count.Text).toBe("3")
-		CardBar.destroy(bar)
 		holder:Destroy()
 	end)
 
@@ -208,7 +208,6 @@ describe("CardBar on a phone", function()
 		expect(card(bar, 1).Visible).toBe(false)
 		expect(card(bar, 2).Visible and card(bar, 3).Visible).toBe(true)
 		expect(bar.count.Visible).toBe(false)
-		CardBar.destroy(bar)
 		holder:Destroy()
 	end)
 
@@ -225,8 +224,6 @@ describe("CardBar on a phone", function()
 		expect(card(movingBar, 3).Position).never.toEqual(goal) -- on its way
 		task.wait(0.3)
 		expect(card(movingBar, 3).Position).toEqual(goal)
-		CardBar.destroy(stillBar)
-		CardBar.destroy(movingBar)
 		still:Destroy()
 		moving:Destroy()
 	end)
@@ -237,7 +234,6 @@ describe("CardBar on a phone", function()
 		local value = card(bar, 2):FindFirstChild("Value", true) :: TextLabel
 		expect(value.Size.Y.Scale).toBe(0)
 		expect(value.Size.Y.Offset).toBeGreaterThanOrEqual(14) -- UiStyle.MinText
-		CardBar.destroy(bar)
 		holder:Destroy()
 	end)
 end)

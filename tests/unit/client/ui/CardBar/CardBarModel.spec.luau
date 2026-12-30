@@ -292,12 +292,12 @@ describe("CardBarModel.stripValue", function()
 end)
 
 describe("CardBarModel.stripValue on the smallest phones", function()
-	it("still shows two digits with a full hand", function()
+	it("shows the number on every tile of a full hand, whole on a Galaxy A06", function()
 		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
 			local count = CardBarModel.MAX_SHOWN + 1
 			local _, _, _, pile = CardBarModel.layout(count, count, screen)
-			expect(CardBarModel.stripValue("-50%", pile.strip)).toBe(if screen.X < 600 then "" else "-50")
-			expect(CardBarModel.stripValue("+50%", pile.strip)).toBe(if screen.X < 600 then "50" else "+50")
+			expect(CardBarModel.stripValue("-50%", pile.strip)).toBe(if screen.X < 600 then "-50" else "-50%")
+			expect(CardBarModel.stripValue("+50%", pile.strip)).toBe(if screen.X < 600 then "50" else "+50%")
 		end
 	end)
 end)
