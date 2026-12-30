@@ -16,19 +16,24 @@ local CardBarModel = {}
 
 CardBarModel.MAX_SHOWN = 10 -- #105's hand cap
 CardBarModel.LIFT_SCALE = 1.6 -- the selected card, against a stack card: wide enough to read its text on PC
-CardBarModel.PHONE_LIFT_SCALE = 1.45
--- px, a phone's raised card at least: every name and effect fits at the smallest text, also a third longer
+-- px, a phone's raised card: every name and effect fits at the smallest text, also a third longer
 CardBarModel.PHONE_CARD = Vector2.new(88, 102)
+CardBarModel.OPEN_SECONDS = 4 -- after your last tap a phone's hand folds into its deck again: time to read one effect
 CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile leans
 CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
 CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
-CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the screen's centre
+CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's open hand keeps free left of the screen's centre
 CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
+CardBarModel.TILE_GAP = 4 -- px between the cards of that hand
+-- A phone's deck: each card behind sticks out this many px and leans this many degrees more, all of them no further
+-- than DECK_WIDE. The number of cards stands COUNT_GAP px beside it.
+CardBarModel.DECK_EDGE, CardBarModel.DECK_LEAN, CardBarModel.DECK_WIDE = 3, 1.5, 18
+CardBarModel.COUNT_GAP = 9
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
 CardBarModel.RISE, CardBarModel.PHONE_RISE = 12, 6 -- px a Curse goes up when you ready it to throw
-CardBarModel.AIM_ROOM = 51 -- px a phone keeps free left of its middle then, for the mark there (CurseAim.places)
-CardBarModel.COUNT_UP = 34 -- px from the pile's top to the top of the number that says how many you hold
+CardBarModel.COUNT_UP = 34 -- px from a computer's pile to the top of the number that says how many you hold
+CardBarModel.COUNT_HEIGHT = 30 -- px, that number's box
 CardBarModel.DEAL_SECONDS = 0.22 -- one dealt card's way into the hand
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
 -- Share of the width where a computer's full hand ends, so it stays off the gun: on 16:9. On a narrower window PEEK
@@ -40,6 +45,7 @@ CardBarModel.PC_RIGHT = 0.54
 -- switches: how often you moved to another card. used: that count when you used each card (giveBack).
 -- armed: the selected card is a Curse you readied, and the next use throws it (CurseAim).
 -- usedAt: when you last used a card, s, or nil once you switched or it came back (CurseAim.press).
+-- openUntil: when a phone's hand folds again, s (wake).
 export type Hand = {
 	ids: { string },
 	selected: number,
@@ -48,12 +54,18 @@ export type Hand = {
 	used: { [string]: number },
 	armed: boolean,
 	usedAt: number?,
+	openUntil: number,
 }
-export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
+-- How the hand lies. A computer's is always Open: the selected card stands up in front of the pile. A phone's rests
+-- Folded, a small deck with that card on top; Open raises it and lays the others out to tap; Aim, while a Curse is
+-- ready to throw, folds the others beside it.
+export type Shape = "Open" | "Folded" | "Aim"
+-- position: top-left, from the screen's top-left. order: the higher one lies on top.
+export type Place = { position: Vector2, rotation: number, order: number }
+-- strip: px each card behind shows. count: where the number of cards goes, nil while you see them all.
+export type Pile = { strip: number, count: Vector2? }
 export type Box = { position: Vector2, size: Vector2 }
--- While it is readied it goes `rise` px up and, on a phone where it would cover a mark beside the crosshair, `aside` px
--- to the left.
-export type Lifted = { position: Vector2, size: Vector2, rise: number, aside: number }
+export type Lifted = { position: Vector2, size: Vector2, rise: number } -- rise: px it goes up while it is readied
 
 -- At most MAX_SHOWN cards: the bar draws no more, so the hand holds no more.
 local function capped(ids: { string }, character: string?): { string }
@@ -73,6 +85,7 @@ function CardBarModel.new(ids: { string }, character: string?): Hand
 		switches = 0,
 		used = {},
 		armed = false,
+		openUntil = 0,
 	}
 	clamp(hand)
 	return hand
@@ -159,7 +172,6 @@ end
 CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
 CardBarModel.NUMBER_CHAR = 7.6 -- the same for a bare number: Studio fitted "100" and "-50" in 23 px
 CardBarModel.VALUE_PAD = 2 -- px kept free on a strip beside its value
-CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
 
 -- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
 -- the bare number ("+15"), then without the plus ("100"; a minus always stays), then nothing: a cut number would
@@ -209,85 +221,135 @@ function CardBarModel.giveBack(hand: Hand, id: string): boolean
 	return false
 end
 
--- Stack card size (px), where each of `count` cards sits, and the selected card's bigger copy above its place.
--- A held pile, as in Friends vs Friends: the selected card stands big and upright at the pile's right end, always
--- in the same spot, and the other cards sit behind it as leaning strips in hand order. Spacing comes from the
--- draft's hand fan (DraftModel.fan). On a computer the pile starts right of the health bar; on a phone it hangs under
--- the HUD's played cards. `edge`: no health bar in that corner, so it starts at the left edge (a touch tablet, or
--- while you watch somebody, when the spectating bar is in the middle).
+local function isPhone(screen: Vector2): boolean
+	return screen.Y < DraftModel.HAND_MIN_HEIGHT
+end
+
+function CardBarModel.shape(hand: Hand, screen: Vector2, now: number): Shape
+	if not isPhone(screen) then
+		return "Open"
+	elseif hand.armed then
+		return "Aim"
+	end
+	return if now < hand.openUntil then "Open" else "Folded"
+end
+
+-- Every press on the hand opens a phone's for a while. True when it lay folded: then the press did just that, no more.
+function CardBarModel.wake(hand: Hand, screen: Vector2, now: number): boolean
+	local folded = CardBarModel.shape(hand, screen, now) == "Folded"
+	hand.openUntil = now + CardBarModel.OPEN_SECONDS
+	return folded
+end
+
+-- A phone's hand, under the HUD's played cards at the left edge. The raised card comes up where the deck lay, always in
+-- the same spot. The others lie right of it: open as tiles, in one row or two, under the round timer and off the
+-- crosshair and the reload box; else as a deck.
+local function phoneLayout(
+	count: number,
+	selected: number,
+	screen: Vector2,
+	shape: Shape
+): (Vector2, { Place }, Lifted, Pile)
+	local size = Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
+	local big, gap = CardBarModel.PHONE_CARD, CardBarModel.TILE_GAP
+	local top = HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP
+	local bottom, left = top + big.Y, big.X + gap
+	local behind = count - 1
+	local columns, rows = 1, 1
+	if shape == "Open" and behind > 0 then
+		local s = HudModel.scale(screen)
+		local box = WeaponBarModel.reloadLeft(screen.X, s) - CardBarModel.RELOAD_GAP
+		local room = math.min(screen.X / 2 - CardBarModel.CROSSHAIR_GAP, box) - CardBarModel.MARGIN - left
+		rows = if behind * (size.X + gap) - gap <= room then 1 else 2
+		columns = math.ceil(behind / rows)
+		local timer = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s
+		local tile = Vector2.new((room + gap) / columns - gap, (bottom - timer + gap) / rows - gap)
+		size = size:Min(tile):Max(Vector2.one) -- a window has no size at first
+	end
+	local folded = shape == "Folded"
+	local deck = if folded then Vector2.new(0, top) else Vector2.new(left, bottom - size.Y)
+	local edge = math.min(CardBarModel.DECK_EDGE, CardBarModel.DECK_WIDE / math.max(behind, 1))
+	local places: { Place } = {}
+	local slot = if folded then 1 else 0
+	for i = 1, count do
+		if i == selected then -- on top of the deck, else hidden under its big copy
+			places[i] = { position = Vector2.new(0, top), rotation = 0, order = count }
+			continue
+		elseif shape == "Open" then
+			local across, down = slot % columns, rows - 1 - slot // columns
+			local position = Vector2.new(left + across * (size.X + gap), bottom - size.Y - down * (size.Y + gap))
+			places[i] = { position = position, rotation = 0, order = slot }
+		else
+			local lean = math.min(CardBarModel.MAX_LEAN, slot * CardBarModel.DECK_LEAN)
+			places[i] = { position = deck + Vector2.new(slot * edge, 0), rotation = lean, order = count - slot }
+		end
+		slot += 1
+	end
+	local lifted: Lifted = { position = Vector2.new(0, top), size = big, rise = CardBarModel.PHONE_RISE }
+	local beside =
+		Vector2.new(size.X + behind * edge + CardBarModel.COUNT_GAP, (size.Y - CardBarModel.COUNT_HEIGHT) / 2)
+	return size, places, lifted, { strip = size.X, count = if shape == "Open" then nil else deck + beside }
+end
+
+-- Stack card size (px), where each of `count` cards sits, the selected card's bigger copy, and what the pile shows.
+-- A computer's is a held pile, as in Friends vs Friends: the selected card stands big and upright at the pile's right
+-- end, always in the same spot, and the other cards sit behind it as leaning strips in hand order. Spacing comes from
+-- the draft's hand fan (DraftModel.fan). It starts right of the health bar. `edge`: no health bar in that corner, so it
+-- starts at the left edge (a touch tablet, or while you watch somebody, when the spectating bar is in the middle).
+-- `shape`: how a phone's lies, open without it.
 function CardBarModel.layout(
 	count: number,
 	selected: number,
 	screen: Vector2,
-	edge: boolean?
-): (Vector2, { Place }, Lifted)
-	local size, places = DraftModel.fan(count, screen)
-	local phone = screen.Y < DraftModel.HAND_MIN_HEIGHT
+	edge: boolean?,
+	shape: Shape?
+): (Vector2, { Place }, Lifted, Pile)
+	if isPhone(screen) then
+		return phoneLayout(count, selected, screen, shape or "Open")
+	end
+	local size, fan = DraftModel.fan(count, screen)
 	if size.X < UiStyle.MinTouch then
 		size = Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
 	end
 	local behind = count - 1
-	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
-	local s = HudModel.scale(screen)
-	local pill = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s -- the round timer's lower edge
-	if phone then
-		big = big:Max(CardBarModel.PHONE_CARD)
-		-- on the smallest phone it is lower, to end above the weapon slots
-		local slots = screen.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_TAPS) * s
-		big = Vector2.new(big.X, math.max(size.Y, math.min(big.Y, math.floor(slots - CardBarModel.PHONE_GAP - pill))))
-	end
-	local bottom = if phone then HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP + big.Y else screen.Y
+	local big = size * CardBarModel.LIFT_SCALE
 	local left = 0
-	if not phone and not edge then
-		local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * s
+	if not edge then
+		local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * HudModel.scale(screen)
 		left = bar + CardBarModel.BAR_GAP - CardBarModel.MARGIN
 	end
 	local step = 0
 	if count > 1 then
-		step = places[2].position.X
-		if phone then
-			-- a full hand spreads up to the crosshair so each strip has room for its value, but not into the reload box
-			local box = WeaponBarModel.reloadLeft(screen.X, s) - CardBarModel.RELOAD_GAP
-			local right = math.min(screen.X / 2 - CardBarModel.CROSSHAIR_GAP, box) - CardBarModel.MARGIN
-			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
-		elseif not edge then
+		step = fan[2].position.X
+		if not edge then
 			local right = screen.X * CardBarModel.PC_RIGHT - CardBarModel.MARGIN
 			step = math.min(step, math.max(size.X * CardBarModel.PEEK, (right - left - big.X) / behind))
 		end
 	end
+	local places: { Place } = {}
+	local top = screen.Y - size.Y
 	local slot = 0
-	for i, place in places do
+	for i = 1, count do
 		if i == selected then -- hidden under its big copy
-			place.position = Vector2.new(left + behind * step, bottom - size.Y)
-			place.rotation = 0
+			places[i] = { position = Vector2.new(left + behind * step, top), rotation = 0, order = i }
 		else
-			place.position = Vector2.new(left + slot * step, bottom - size.Y)
-			place.rotation = -math.min(CardBarModel.MAX_LEAN, 3 + 1.5 * (behind - 1 - slot))
+			local lean = -math.min(CardBarModel.MAX_LEAN, 3 + 1.5 * (behind - 1 - slot))
+			places[i] = { position = Vector2.new(left + slot * step, top), rotation = lean, order = i }
 			slot += 1
 		end
 	end
 	local lifted: Lifted = {
-		position = Vector2.new(left + behind * step, math.max(0, bottom - big.Y)),
+		position = Vector2.new(left + behind * step, math.max(0, screen.Y - big.Y)),
 		size = big,
-		rise = if phone then CardBarModel.PHONE_RISE else CardBarModel.RISE,
-		aside = if phone
-			then math.max(
-				CardBarModel.MARGIN + left + behind * step + big.X - (screen.X / 2 - CardBarModel.AIM_ROOM),
-				0
-			)
-			else 0,
+		rise = CardBarModel.RISE,
 	}
-	if phone and CardBarModel.MARGIN + lifted.position.X + big.X > (screen.X - HudModel.Sizes.Pill.X * s) / 2 then
-		-- it reaches under the round timer and its faces row, so it starts below them
-		lifted.position = Vector2.new(lifted.position.X, pill)
-		lifted.rise = 0
-	end
-	return size, places, lifted
+	local strip = if count > 1 then math.min(size.X, step) else size.X
+	return size, places, lifted, { strip = strip, count = Vector2.new(left, top - CardBarModel.COUNT_UP) }
 end
 
 -- The raised card's effect line. A phone's says a weapon's numbers in fewer words: they are the longest lines there are.
 function CardBarModel.line(effect: string, screen: Vector2): string
-	if screen.Y >= DraftModel.HAND_MIN_HEIGHT then
+	if not isPhone(screen) then
 		return effect
 	end
 	return (string.gsub(string.gsub(effect, "^Weapon: ", ""), " damage past ", " past "))
@@ -295,7 +357,7 @@ end
 
 -- Where the raised card's parts sit, `size` being Lifted's.
 function CardBarModel.face(name: string, effect: string, size: Vector2, screen: Vector2): DraftModel.Face
-	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
+	if isPhone(screen) then
 		return DraftModel.handFace(name, effect, size)
 	end
 	return DraftModel.face(name, size)
@@ -308,18 +370,21 @@ CardBarModel.REASON_GAP = 6 -- px between it and the raised card, a readied one 
 -- Where that line goes: above the raised card. On a phone that is over the played cards, for the moment it shows, and
 -- left of the HUD's round timer, which hangs at the same height.
 function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Box
-	local _, places, lifted = CardBarModel.layout(count, selected, screen, edge)
+	local _, _, lifted, pile = CardBarModel.layout(count, selected, screen, edge)
 	local right = screen.X
-	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
+	if isPhone(screen) then
 		right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
 	end
 	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
 	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
 	local over = lifted.position.Y - lifted.rise - CardBarModel.REASON_GAP
+	if pile.count then
+		over = math.min(over, pile.count.Y)
+	end
 	return {
 		position = Vector2.new(
 			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
-			math.max(0, math.min(over, places[1].position.Y - CardBarModel.COUNT_UP) - size.Y) -- clear of the count too
+			math.max(0, over - size.Y)
 		),
 		size = size,
 	}

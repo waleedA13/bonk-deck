@@ -415,7 +415,8 @@ describe("CardBarModel.reasonPlace", function()
 					expect(`{name} {math.abs(box.position.X + box.size.X / 2 - middle) < 1}`).toBe(`{name} true`)
 				end
 				-- how many cards you hold stays readable meanwhile, and the health bar above
-				for _, shape in { "Open", "Aim" } :: { CardBarModel.Shape } do
+				for _, shapeName in { "Open", "Aim" } do
+					local shape: CardBarModel.Shape = shapeName :: any
 					local _, _, _, pile = CardBarModel.layout(count, 1, screen, false, shape)
 					local clear = pile.count == nil
 						or corner.Y <= pile.count.Y
@@ -563,7 +564,7 @@ describe("CardBarModel, the hand on a phone", function()
 			table.insert(PHONES, screen)
 		end
 	end
-	local SHAPES: { CardBarModel.Shape } = { "Folded", "Open", "Aim" }
+	local SHAPES = { "Folded", "Open", "Aim" }
 	local FULL = CardBarModel.MAX_SHOWN + 1
 	type Drawn = { left: number, top: number, right: number, bottom: number, front: boolean, tile: boolean }
 
@@ -596,7 +597,8 @@ describe("CardBarModel, the hand on a phone", function()
 
 	local function each(check: (name: string, screen: Vector2, shape: CardBarModel.Shape, cards: { Drawn }) -> ())
 		for _, screen in PHONES do
-			for _, shape in SHAPES do
+			for _, shapeName in SHAPES do
+				local shape: CardBarModel.Shape = shapeName :: any
 				for count = 1, FULL do
 					for _, selected in { 1, count } do
 						check(
