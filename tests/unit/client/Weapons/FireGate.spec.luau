@@ -217,7 +217,6 @@ describe("FireGate: weapons picked faster than the server answers (#416)", funct
 		FireGate.pickSent(gate, 10.4, "C")
 		FireGate.pickSent(gate, 10.45, "B")
 		FireGate.pickAnswered(gate, 10.5, "C") -- 0.1 s
-		FireGate.pickAnswered(gate, 10.55, "B") -- 0.1 s
 		FireGate.pickSent(gate, 20, "A")
 		local over = 20 + 0.1 + FireGate.PickSlackSeconds
 		expect(FireGate.wanted(gate, over - 0.01, "B")).toBe("A")
