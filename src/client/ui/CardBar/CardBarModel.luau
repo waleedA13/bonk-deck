@@ -17,6 +17,8 @@ local CardBarModel = {}
 CardBarModel.MAX_SHOWN = 10 -- #105's hand cap
 CardBarModel.LIFT_SCALE = 1.6 -- the selected card, against a stack card: wide enough to read its text on PC
 CardBarModel.PHONE_LIFT_SCALE = 1.45
+-- px, a phone's raised card at least: every name and effect fits at the smallest text, also a third longer
+CardBarModel.PHONE_CARD = Vector2.new(88, 102)
 CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile leans
 CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
 CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
@@ -156,7 +158,7 @@ end
 
 CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
 CardBarModel.NUMBER_CHAR = 7.6 -- the same for a bare number: Studio fitted "100" and "-50" in 23 px
-CardBarModel.VALUE_PAD = 3 -- px kept free on a strip beside its value
+CardBarModel.VALUE_PAD = 2 -- px kept free on a strip beside its value
 CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
 
 -- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
@@ -226,10 +228,18 @@ function CardBarModel.layout(
 	end
 	local behind = count - 1
 	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
+	local s = HudModel.scale(screen)
+	local pill = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s -- the round timer's lower edge
+	if phone then
+		big = big:Max(CardBarModel.PHONE_CARD)
+		-- on the smallest phone it is lower, to end above the weapon slots
+		local slots = screen.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_TAPS) * s
+		big = Vector2.new(big.X, math.max(size.Y, math.min(big.Y, math.floor(slots - CardBarModel.PHONE_GAP - pill))))
+	end
 	local bottom = if phone then HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP + big.Y else screen.Y
 	local left = 0
 	if not phone and not edge then
-		local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * HudModel.scale(screen)
+		local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * s
 		left = bar + CardBarModel.BAR_GAP - CardBarModel.MARGIN
 	end
 	local step = 0
@@ -237,7 +247,7 @@ function CardBarModel.layout(
 		step = places[2].position.X
 		if phone then
 			-- a full hand spreads up to the crosshair so each strip has room for its value, but not into the reload box
-			local box = WeaponBarModel.reloadLeft(screen.X, HudModel.scale(screen)) - CardBarModel.RELOAD_GAP
+			local box = WeaponBarModel.reloadLeft(screen.X, s) - CardBarModel.RELOAD_GAP
 			local right = math.min(screen.X / 2 - CardBarModel.CROSSHAIR_GAP, box) - CardBarModel.MARGIN
 			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
 		elseif not edge then
@@ -267,13 +277,28 @@ function CardBarModel.layout(
 			)
 			else 0,
 	}
-	local s = HudModel.scale(screen)
 	if phone and CardBarModel.MARGIN + lifted.position.X + big.X > (screen.X - HudModel.Sizes.Pill.X * s) / 2 then
 		-- it reaches under the round timer and its faces row, so it starts below them
-		lifted.position = Vector2.new(lifted.position.X, (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s)
+		lifted.position = Vector2.new(lifted.position.X, pill)
 		lifted.rise = 0
 	end
 	return size, places, lifted
+end
+
+-- The raised card's effect line. A phone's says a weapon's numbers in fewer words: they are the longest lines there are.
+function CardBarModel.line(effect: string, screen: Vector2): string
+	if screen.Y >= DraftModel.HAND_MIN_HEIGHT then
+		return effect
+	end
+	return (string.gsub(string.gsub(effect, "^Weapon: ", ""), " damage past ", " past "))
+end
+
+-- Where the raised card's parts sit, `size` being Lifted's.
+function CardBarModel.face(name: string, effect: string, size: Vector2, screen: Vector2): DraftModel.Face
+	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
+		return DraftModel.handFace(name, effect, size)
+	end
+	return DraftModel.face(name, size)
 end
 
 -- px, the line that says why a card can't be played: two lines of the smallest text, for a longer language

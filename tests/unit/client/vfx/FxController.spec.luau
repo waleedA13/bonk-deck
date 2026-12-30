@@ -285,6 +285,7 @@ end)
 describe("FxController.onCardPlayed, a card from somebody's hand (#109)", function()
 	local bots: Folder
 	local seen: { string } = {}
+	local behind: { number } = {} -- s until the look of each kept card lands
 	local real: { [any]: { [string]: any } } = {}
 
 	local function stub(module: any, name: string, with: any)
@@ -296,12 +297,14 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 	beforeEach(function()
 		jest.useFakeTimers()
 		table.clear(seen)
+		table.clear(behind)
 		stub(CardActiveFx, "refresh", function() end) -- reads the local player
 		stub(CardFx, "play", function(cardId: string, id: number, target: number?)
 			table.insert(seen, if target then `play {cardId} {id} at {target}` else `play {cardId} {id}`)
 		end)
-		stub(CardFx, "keep", function(cardId: string, id: number)
+		stub(CardFx, "keep", function(cardId: string, id: number, lands: number?)
 			table.insert(seen, `keep {cardId} {id}`)
+			table.insert(behind, lands or 0)
 		end)
 		bots = Instance.new("Folder")
 		bots.Name = "Bots"
@@ -359,6 +362,24 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		((bots:GetChildren()[1] :: Instance):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
 		wait(CardFxModel.TURN + 0.2)
 		expect(seen[3]).toBe(`keep BubbleWrapArmor {BOT}`)
+	end)
+
+	it("lands a card that gets no turn behind the ones in line, or an older card's look would stay on", function()
+		plays("ThiccSkin", BOT - 1) -- nobody in line, so it is on at once
+		expect(behind).toEqual({ 0 })
+		for _, cardId in { "ThiccSkin", "MoonShoes", "Zoomies", "VampireFangs", "TripleJump", "BananaDrop" } do
+			plays(cardId)
+		end
+		expect(#behind).toBeGreaterThan(2)
+		local kept = #behind - 1
+		wait(10)
+		local turned = #seen - #behind
+		expect(turned + kept).toBe(6)
+		local before = turned * CardFxModel.TURN -- by then the last one in line has hit
+		for i = 2, #behind do
+			expect(behind[i]).toBeGreaterThan(before)
+			before = behind[i]
+		end
 	end)
 
 	it("drops what still waits its turn when the round ends", function()

@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -290,6 +291,17 @@ describe("CardBarModel.stripValue", function()
 	end)
 end)
 
+describe("CardBarModel.stripValue on the smallest phones", function()
+	it("still shows two digits with ten cards", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			local count = CardBarModel.MAX_SHOWN
+			local _, places, lifted = CardBarModel.layout(count, count, screen)
+			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
+			expect(CardBarModel.stripValue("+50%", strip)).toBe("50")
+		end
+	end)
+end)
+
 describe("CardBarModel.giveBack", function()
 	it("goes back to a refused card", function()
 		local hand = CardBarModel.new({ "A", "B", "C" })
@@ -570,14 +582,104 @@ describe("CardBarModel.layout", function()
 		end
 	)
 
-	it("ends above the thumbstick at rest on a phone", function()
+	it("ends above the thumbstick at rest on a phone, or stands beside it", function()
 		for _, screen in { PHONE, Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(748, 332) } do
-			local size, places, lifted = CardBarModel.layout(5, 1, screen)
-			local ring = screen.Y - 92 -- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge
-			for _, place in places do
-				expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+			-- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge and ends 103 px from the left
+			local ring = screen.Y - 92
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local size, places, lifted = CardBarModel.layout(count, 1, screen)
+				for _, place in places do
+					expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+				end
+				local above = lifted.position.Y + lifted.size.Y <= ring
+				local beside = CardBarModel.MARGIN + lifted.position.X > 103
+				expect(`{screen.X} {count} {above or beside}`).toBe(`{screen.X} {count} true`)
 			end
-			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
+		end
+	end)
+end)
+
+-- Whether every word of `text` is drawn whole in `box` at the smallest text size.
+local function fits(text: string, box: Vector2): boolean
+	local font, small = Enum.Font.FredokaOne, DraftModel.SMALL_TEXT
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, small, font, Vector2.new(1e4, 1e4)).X > box.X then
+			return false
+		end
+	end
+	return TextService:GetTextSize(text, small, font, Vector2.new(box.X, 1e4)).Y <= box.Y
+end
+
+-- Lucas plays in Portuguese: words run about a third longer.
+local function translated(text: string): string
+	return (string.gsub(text, "%a+", function(word)
+		return word .. string.rep("e", math.round(#word / 3))
+	end))
+end
+
+describe("the raised card's text (#109)", function()
+	-- What is cut off the raised card, by card id: its name, or its effect with hands on.
+	local function cutOff(count: number, screen: Vector2, change: (string) -> string): { string }
+		local cut = {}
+		local _, _, lifted = CardBarModel.layout(count, 1, screen)
+		for _, card in Cards.all() do
+			local info = DraftModel.cardInfo(card.id, {})
+			local effect = string.gsub(DraftModel.cardText(info), "the Leader", "the target")
+			effect = CardBarModel.line(effect, screen)
+			local face = CardBarModel.face(info.name, effect, lifted.size, screen)
+			if not fits(change(info.name), face.name * lifted.size) then
+				table.insert(cut, `{card.id} name`)
+			end
+			if not fits(change(effect), face.effect * lifted.size) then
+				table.insert(cut, `{card.id} effect`)
+			end
+		end
+		return cut
+	end
+
+	for _, screen in SCREENS do
+		it(`shows every card's whole name and effect at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, function(text)
+					return text
+				end)).toEqual({})
+			end
+		end)
+
+		it(`still does when translated, at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, translated)).toEqual({})
+			end
+		end)
+	end
+
+	it("never gets lower than a stacked card, also before the window has a size", function()
+		for _, screen in { Vector2.zero, Vector2.new(400, 200) } do
+			local size, _, lifted = CardBarModel.layout(6, 1, screen)
+			expect(lifted.size.Y).toBeGreaterThanOrEqual(size.Y)
+		end
+	end)
+
+	it("shortens only a weapon's line, keeps its numbers, and only on a phone", function()
+		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs"
+		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo, 40% past 90 studs")
+		expect(CardBarModel.line("10 s: the target leaves a sauce trail", SCREENS[1])).toBe(
+			"10 s: the target leaves a sauce trail"
+		)
+		expect(CardBarModel.line(line, PC)).toBe(line)
+	end)
+
+	it("still shows a picture on a phone, half the card at most", function()
+		for _, screen in SCREENS do
+			local _, _, lifted = CardBarModel.layout(6, 1, screen)
+			for _, card in Cards.all() do
+				local info = DraftModel.cardInfo(card.id, {})
+				local effect = CardBarModel.line(DraftModel.cardText(info), screen)
+				local art = CardBarModel.face(info.name, effect, lifted.size, screen).artHeight * lifted.size.Y
+				local name = `{screen.X} {card.id} {art}`
+				expect(`{name} {art >= (if screen.X < 600 then 6 else 15)}`).toBe(`{name} true`)
+				expect(art).toBeLessThanOrEqual(lifted.size.Y / 2)
+			end
 		end
 	end)
 end)

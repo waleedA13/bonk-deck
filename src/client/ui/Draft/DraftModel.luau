@@ -265,7 +265,10 @@ export type Face = {
 	effectTop: number,
 	effect: Vector2, -- the effect's box, inside the drawn rim
 	effectMost: number, -- px, the effect's biggest text
+	badge: number, -- the tier badge in the corner, a share of the card's width
 }
+
+local BADGE = 0.36
 
 local LONG_NAME = 16 -- characters a name may have on one line of the PC card
 local NAME_WIDTH = 1.06 * 0.86
@@ -376,6 +379,7 @@ function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
 			effect = Vector2.new(if fit then fit.width else EFFECT_WIDTH, effectRoom(split, aspect)),
 			-- a short effect isn't drawn much bigger than a long one beside it
 			effectMost = if fit then fit.most else math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
+			badge = BADGE,
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band
@@ -394,6 +398,43 @@ function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
 		-- room for up to five lines at 14 px, so long and translated lines still fit
 		effect = Vector2.new(0.79, 0.3),
 		effectMost = 24,
+		badge = BADGE,
+	}
+end
+
+local HAND_NAME = 0.97 -- a hand card's name, a share of its width
+local HAND_BANNER = 0.17 -- least, so a short name is drawn bigger
+local HAND_PICTURE = 0.42 -- most, so a short effect is drawn bigger
+local LONGER = 1 / 3 -- how much longer another language's words are
+
+-- A phone's raised hand card (CardBar, #109) stands alone, so its own text sets the split: the name and the effect get
+-- the room they need at the smallest text size, also in another language, and the picture takes the rest.
+function DraftModel.handFace(name: string, effect: string, size: Vector2): Face
+	local function needed(text: string, width: number): number
+		local long = string.gsub(text, "%a+", function(word)
+			return word .. string.rep("e", math.round(#word * LONGER))
+		end)
+		local box = Vector2.new(width * size.X, 1e4)
+		return (TextService:GetTextSize(long, DraftModel.SMALL_TEXT, Enum.Font.FredokaOne, box).Y + 1) / size.Y
+	end
+	local rim = 0.09 * size.X / size.Y
+	local banner = math.max(HAND_BANNER, needed(name, HAND_NAME))
+	local under = math.max(needed(effect, EFFECT_WIDTH), 1 - rim - banner - HAND_PICTURE)
+	local split = 1 - rim - under - banner
+	return {
+		tall = true,
+		lift = 1,
+		artTop = 0.02,
+		artWidth = 0.9,
+		artHeight = math.max(split, 0), -- tucks as far under the banner as it starts under the rim
+		bannerWidth = 1.06, -- sticks out as on the PC card
+		bannerMiddle = split + banner / 2,
+		bannerHeight = banner,
+		name = Vector2.new(HAND_NAME, banner),
+		effectTop = split + banner,
+		effect = Vector2.new(EFFECT_WIDTH, under),
+		effectMost = UiStyle.MinText,
+		badge = 0.25, -- off the name also under a low picture
 	}
 end
 

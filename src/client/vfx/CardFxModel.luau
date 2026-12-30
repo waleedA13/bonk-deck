@@ -122,6 +122,13 @@ function CardFxModel.turn(freeAt: number?, now: number): number?
 	return if at - now <= CardFxModel.LATE then at else nil
 end
 
+-- Seconds until the look of a card that isn't played lands: once the cards in line have hit, or the last of those would
+-- count as the newer one and stay on. Less than a card played right after them needs to land. 0 with nobody in line.
+CardFxModel.BEHIND = 0.25
+function CardFxModel.behind(freeAt: number?, now: number): number
+	return if freeAt and freeAt > now then freeAt - now + CardFxModel.BEHIND else 0
+end
+
 -- A held card's sound (#181) and the moment of its holder's it belongs to. "hit": they hit someone, "hurt": they are hit,
 -- "play": what the card does as it is played (CardFx, over the CardPlay every card shares).
 CardFxModel.SOUNDS = table.freeze({
