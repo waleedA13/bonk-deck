@@ -8,6 +8,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local BotService = require(ServerScriptService.Server.Bots.BotService)
+local BotSkins = require(ServerScriptService.Server.Bots.BotSkins)
+local CharacterCards = require(ReplicatedStorage.Shared.Cards.CharacterCards)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DraftService = require(ServerScriptService.Server.Draft.DraftService)
@@ -24,6 +26,23 @@ local afterAll = JestGlobals.afterAll
 local ME, PAL = -9301, -9302
 local FIRST, LATER = Config.Hands.FirstDeal, Config.Hands.LaterDeal
 local FULL = Config.Match.MaxPlayers
+
+-- Our seven skins, as SkinService leaves them at start: with the head height it measured (#307).
+local skins = Instance.new("Folder")
+skins.Name = "Skins"
+for _, name in { "SirYapsalot", "Forge", "Iris", "Rook", "Gilt", "CapyBaraBa", "LilRizzler" } do
+	local skin = Instance.new("Model")
+	skin.Name = name
+	skin:SetAttribute("HeadOffset", 1.6)
+	skin:SetAttribute("SkinForSpec", name) -- a body carries its bot's name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Parent = skin
+	skin.PrimaryPart = root
+	Instance.new("Humanoid").Parent = skin
+	skin.Parent = skins
+end
+skins.Parent = ReplicatedStorage
 
 local enabled = true
 local players: { [number]: any } = {}
@@ -169,6 +188,7 @@ afterAll(function()
 	if folder then
 		folder:Destroy()
 	end
+	skins:Destroy()
 end)
 
 describe("BotService with hands on", function()
@@ -213,7 +233,20 @@ describe("BotService with hands on", function()
 		expect(#cardsOf(thrower)).toBe(0)
 	end)
 
-	it("moves a leaver's hand and character card to the bot that takes the slot", function()
+	it("dresses every bot in a skin that nobody else in the match wears (#430)", function()
+		local worn: { [string]: boolean } = { CapyBaraBa = true, Forge = true } -- the two players'
+		local bots = 0
+		for _, bot in BotService.list() do
+			local skin = (bot.model :: Model):GetAttribute("SkinForSpec") :: string?
+			assert(skin, `{bot.name} wears no skin`)
+			expect(worn[skin]).toBeNil()
+			worn[skin] = true
+			bots += 1
+		end
+		expect(bots).toBe(FULL - 2)
+	end)
+
+	it("moves a leaver's hand, character card and skin to the bot that takes the slot", function()
 		nextPhase()
 		expect(RoundService.phase()).toBe("Draft")
 		local before, held = inMatch(), cardsOf(ME)
@@ -224,7 +257,16 @@ describe("BotService with hands on", function()
 		expect(#new).toBe(1)
 		expect(cardsOf(new[1])).toEqual(held)
 		expect(characterOf(new[1])).toBe("HotSpring")
+		expect(BotSkins.of(new[1])).toBe("CapyBaraBa")
 		expect(HandService.handOf(ME)).toBeNil()
+	end)
+
+	it("deals every bot the character card of the skin it wears (#430)", function()
+		for id in BotService.list() do
+			local card = CharacterCards.forSkin(BotSkins.of(id))
+			assert(card, "every one of our skins has a card")
+			expect(characterOf(id)).toBe(card)
+		end
 	end)
 
 	it("gives a player back from the menu the same 3, and drops the hand of the bot that made room", function()
