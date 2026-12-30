@@ -172,3 +172,72 @@ describe("CardBar after you use a card", function()
 		holder:Destroy()
 	end)
 end)
+
+-- With no window a test's bar has a phone's short side, so these draw the phone's hand.
+describe("CardBar on a phone", function()
+	local function card(bar: CardBar.Bar, place: number): TextButton
+		return bar.stack:FindFirstChild(`Card{place}`) :: TextButton
+	end
+	local function new(still: boolean): (Folder, CardBar.Bar, CardBarModel.Hand)
+		local holder = Instance.new("Folder")
+		local bar = CardBar.new(holder, function() end, still)
+		return holder, bar, CardBarModel.new({ "ButterFingers", "MoonShoes", "Zoomies" })
+	end
+
+	it("rests as a deck: your card small on top, how many beside it, nothing raised", function()
+		local holder, bar, hand = new(true)
+		CardBarModel.select(hand, 2)
+		CardBar.render(bar, hand, true, "Folded")
+		expect(bar.lifted.Visible).toBe(false)
+		for place = 1, 3 do
+			expect(card(bar, place).Visible).toBe(true)
+		end
+		expect(card(bar, 2).ZIndex).toBeGreaterThan(card(bar, 1).ZIndex)
+		expect(card(bar, 1).ZIndex).toBeGreaterThan(card(bar, 3).ZIndex)
+		expect(bar.count.Visible).toBe(true)
+		expect(bar.count.Text).toBe("3")
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+
+	it("raises that card and lays the others out, with no number: you see them all", function()
+		local holder, bar, hand = new(true)
+		CardBar.render(bar, hand, true, "Folded")
+		CardBar.render(bar, hand, true, "Open")
+		expect(bar.lifted.Visible).toBe(true)
+		expect(card(bar, 1).Visible).toBe(false)
+		expect(card(bar, 2).Visible and card(bar, 3).Visible).toBe(true)
+		expect(bar.count.Visible).toBe(false)
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+
+	it("moves them there, or puts them there with Reduced Motion", function()
+		local still, stillBar, stillHand = new(true)
+		CardBar.render(stillBar, stillHand, true, "Folded")
+		CardBar.render(stillBar, stillHand, true, "Aim")
+		local goal = card(stillBar, 3).Position
+		local moving, movingBar, movingHand = new(false)
+		CardBar.render(movingBar, movingHand, true, "Folded")
+		local from = card(movingBar, 3).Position
+		expect(from).never.toEqual(goal)
+		CardBar.render(movingBar, movingHand, true, "Aim")
+		expect(card(movingBar, 3).Position).never.toEqual(goal) -- on its way
+		task.wait(0.3)
+		expect(card(movingBar, 3).Position).toEqual(goal)
+		CardBar.destroy(stillBar)
+		CardBar.destroy(movingBar)
+		still:Destroy()
+		moving:Destroy()
+	end)
+
+	it("keeps a value readable on a low tile", function()
+		local holder, bar, hand = new(true)
+		CardBar.render(bar, hand, true, "Open")
+		local value = card(bar, 2):FindFirstChild("Value", true) :: TextLabel
+		expect(value.Size.Y.Scale).toBe(0)
+		expect(value.Size.Y.Offset).toBeGreaterThanOrEqual(14) -- UiStyle.MinText
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+end)
