@@ -67,7 +67,8 @@ end
 -- Arms as our skins have them (Rook's numbers): no grips, and the arm lies slanted in its parts.
 local function skinned(): Model
 	local model = Instance.new("Model")
-	for side, x in { Left = 1, Right = -1 } do
+	for _, side in { "Right", "Left" } do
+		local x = if side == "Left" then 1 else -1
 		local hand = limb(model, side .. "Hand", Vector3.new(0.599, 0.594, 0.544))
 		attach(hand, side .. "WristRigAttachment", Vector3.new(0.012 * x, 0.252, 0.083))
 		local lower = limb(model, side .. "LowerArm", Vector3.new(0.609, 0.712, 0.538))
