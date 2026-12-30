@@ -25,7 +25,8 @@ local function walk(distance: number, changes: { [string]: any }?): BotJump.Walk
 		jumpHeight = 7.2,
 		gravity = 196.2,
 	}
-	for key, value in changes or {} do
+	local changed: { [string]: any } = changes or {}
+	for key, value in changed do
 		w[key] = value
 	end
 	return w
