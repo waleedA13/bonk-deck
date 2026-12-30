@@ -73,6 +73,12 @@ function CardIconsModel.icons(build: Build, marks: number?): ({ Icon }, number)
 	return icons, hidden
 end
 
+-- The cards to draw over a player's head: none while you play, because rows of them covered a fight (#421). What a card
+-- does on a body or gun still shows, and so do a Curse's marks.
+function CardIconsModel.overHead(build: Build?, spectating: boolean): Build?
+	return if spectating then build else nil
+end
+
 function CardIconsModel.countText(count: number): string?
 	return if count > 1 then `x{count}` else nil
 end
