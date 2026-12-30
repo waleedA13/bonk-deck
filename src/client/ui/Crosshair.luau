@@ -25,6 +25,7 @@ local MARK = 2 * (GAP + LENGTH)
 -- An empty picture instead of MouseIconEnabled: the menus save that switch when they open and put it back when they
 -- close, so one opened with the crosshair up would lose the cursor for good.
 Crosshair.NO_CURSOR = "rbxasset://textures/Blank.png"
+Crosshair.SCOPE = "BonkScope" -- ScopeRing's ScreenGui
 
 export type Mouse = { MouseIcon: string }
 
@@ -115,7 +116,7 @@ function Crosshair.start()
 			Crosshair.covered(playerGui, "MapVote"),
 			UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter and not GuiService.MenuIsOpen
 		)
-		Crosshair.draw(gui, UserInputService :: any, input, shows, Crosshair.covered(playerGui, "BonkScope"))
+		Crosshair.draw(gui, UserInputService :: any, input, shows, Crosshair.covered(playerGui, Crosshair.SCOPE))
 	end)
 end
 

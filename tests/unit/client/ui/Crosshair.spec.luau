@@ -9,6 +9,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local Crosshair = require(Client.ui.Crosshair)
 local HitFeedback = require(Client.vfx.HitFeedback)
+local ScopeRing = require(Client.vfx.Viewmodel.ScopeRing)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -100,7 +101,9 @@ describe("Crosshair.draw", function()
 
 	it("gives the cursor back in a menu opened while scoped, whatever the scope puts back", function()
 		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, true, true)
-		mouse.MouseIcon = Crosshair.NO_CURSOR -- the scope saved ours when it came up, and restores that
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, false, true) -- the menu is up, the ring still closing
+		expect(mouse.MouseIcon).toBe("")
+		mouse.MouseIcon = Crosshair.NO_CURSOR -- the ring is gone: the scope saved ours when it came up, and restores that
 		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, false, false)
 		expect(mouse.MouseIcon).toBe("")
 	end)
@@ -120,6 +123,12 @@ describe("Crosshair.covered", function()
 		expect(Crosshair.covered(playerGui, "MapVote")).toBe(true)
 		playerGui:Destroy()
 	end)
+end)
+
+it("knows the sniper scope's screen by its name", function()
+	local ring = ScopeRing.build()
+	expect(ring.gui.Name).toBe(Crosshair.SCOPE)
+	ring.gui:Destroy()
 end)
 
 describe("Crosshair.build", function()
