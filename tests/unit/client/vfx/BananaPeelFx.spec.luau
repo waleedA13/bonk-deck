@@ -1,0 +1,208 @@
+--!strict
+-- The peel everyone sees on the floor in place of the server's yellow block (#28).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local BananaPeelFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BananaPeelFx)
+local BananaPeelLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BananaPeelLook)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local FLOOR = Vector3.new(10, 5, -20)
+local made: { Instance } = {}
+
+local function keep<T>(thing: T & Instance): T
+	table.insert(made, thing)
+	return thing
+end
+
+-- What the server drops (server/Movement/BananaPeels): a flat block lying on the floor point.
+local function block(at: Vector3): Part
+	local folder = Workspace:FindFirstChild("BananaPeels")
+	if folder == nil then
+		local new = keep(Instance.new("Folder"))
+		new.Name = "BananaPeels"
+		new.Parent = Workspace
+		folder = new
+	end
+	local part = Instance.new("Part")
+	part.Name = "BananaPeel"
+	part.Anchored = true
+	part.Size = Vector3.new(1.6, 0.3, 1.6)
+	part.CFrame = CFrame.new(at + Vector3.yAxis * 0.15)
+	part.Parent = folder
+	return part
+end
+
+local function mesh(_art: BananaPeelFx.Art): BasePart
+	local part = Instance.new("Part")
+	part.Size = Vector3.new(2, 1.88, 2)
+	return part
+end
+
+local function drawn(name: string): { BasePart }
+	local found: { BasePart } = {}
+	local folder = Workspace:FindFirstChild("BananaPeelFx")
+	for _, part in (if folder then folder:GetChildren() else {}) :: { Instance } do
+		if part.Name == name and part:IsA("BasePart") and part.Transparency < 1 then
+			table.insert(found, part)
+		end
+	end
+	return found
+end
+
+local function bot(at: Vector3, id: number): Model
+	local bots = Workspace:FindFirstChild("Bots")
+	if bots == nil then
+		local new = keep(Instance.new("Folder"))
+		new.Name = "Bots"
+		new.Parent = Workspace
+		bots = new
+	end
+	local model = Instance.new("Model")
+	model:SetAttribute("BotId", id)
+	local parts: { [string]: number } = { HumanoidRootPart = 3, Head = 4.5 }
+	for name, up in parts do
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Anchored = true
+		part.CFrame = CFrame.new(at + Vector3.yAxis * up)
+		part.Parent = model
+	end
+	model.Parent = bots
+	return model
+end
+
+afterEach(function()
+	BananaPeelFx.stop()
+	for _, thing in made do
+		thing:Destroy()
+	end
+	table.clear(made)
+end)
+
+describe("BananaPeelFx", function()
+	it("draws a peel on the floor where the server's block is, and hides the block", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		task.wait()
+		BananaPeelFx.step(os.clock() + BananaPeelLook.LAND)
+		expect(server.LocalTransparencyModifier).toBe(1)
+		expect(server.Transparency).toBe(0) -- only hidden here: the server's part is not touched
+		local peels = drawn("Peel")
+		expect(#peels).toBe(1)
+		expect(peels[1].Position.Y - peels[1].Size.Y / 2).toBeCloseTo(FLOOR.Y, 1)
+		expect((peels[1].Position - FLOOR).Magnitude).toBeLessThan(1.5)
+	end)
+
+	it("never touches the game", function()
+		BananaPeelFx.start(mesh)
+		block(FLOOR)
+		task.wait()
+		local peel = drawn("Peel")[1]
+		expect(peel.Anchored).toBe(true)
+		expect(peel.CanCollide or peel.CanQuery or peel.CanTouch).toBe(false)
+	end)
+
+	it("leaves the block in sight while there is no model: a trap is never invisible", function()
+		BananaPeelFx.start(function(_art): BasePart
+			error("no model")
+		end)
+		local server = block(FLOOR)
+		task.wait()
+		expect(server.LocalTransparencyModifier).toBe(0)
+		expect(#drawn("Peel")).toBe(0)
+	end)
+
+	it("takes over the blocks that were there before its model came", function()
+		local server = block(FLOOR)
+		BananaPeelFx.start(mesh)
+		task.wait()
+		expect(server.LocalTransparencyModifier).toBe(1)
+		expect(#drawn("Peel")).toBe(1)
+	end)
+
+	it("lets a peel whose time is up shrink away, and uses its part again", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		task.wait()
+		server:Destroy()
+		task.wait()
+		BananaPeelFx.step(os.clock() + 2)
+		expect(#drawn("Peel")).toBe(0)
+		block(FLOOR)
+		task.wait()
+		expect(#drawn("Peel")).toBe(1)
+		expect(#(Workspace:FindFirstChild("BananaPeelFx") :: Instance):GetChildren()).toBe(1)
+	end)
+
+	it("shoots the peel out from under whoever steps on it, and puts stars round their head", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR + Vector3.new(1, 0, 0), -3)
+		bot(FLOOR + Vector3.new(6, 0, 0), -4)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait()
+		local now = os.clock()
+		BananaPeelFx.step(now)
+		BananaPeelFx.step(now + 0.3)
+		local peel = drawn("Peel")[1]
+		expect((peel.Position - FLOOR).Magnitude).toBeGreaterThan(2)
+		local stars = drawn("Star")
+		expect(#stars).toBe(BananaPeelLook.STARS)
+		for _, star in stars do
+			expect((star.Position - (victim :: any).Head.Position).Magnitude).toBeLessThan(3)
+		end
+		BananaPeelFx.step(now + 3)
+		expect(#drawn("Peel")).toBe(0)
+	end)
+
+	it("takes the stars away when the spin ends", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait()
+		BananaPeelFx.step(os.clock())
+		expect(#drawn("Star")).toBe(BananaPeelLook.STARS)
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() - 0.1)
+		BananaPeelFx.step(os.clock())
+		expect(#drawn("Star")).toBe(0)
+	end)
+
+	it("only shrinks a peel that runs out beside somebody still spinning from another one", function()
+		BananaPeelFx.start(mesh)
+		local first, second = block(FLOOR), block(FLOOR + Vector3.new(3, 0, 0))
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		first:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 5)
+		task.wait()
+		BananaPeelFx.step(os.clock())
+		BananaPeelFx.step(os.clock() + 1) -- the first one is gone
+		second:Destroy()
+		task.wait()
+		local now = os.clock()
+		BananaPeelFx.step(now)
+		BananaPeelFx.step(now + 0.4) -- one that is slipped on is still in the air then
+		expect(#drawn("Peel")).toBe(0)
+	end)
+
+	it("leaves nothing behind", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		task.wait()
+		BananaPeelFx.stop()
+		expect(Workspace:FindFirstChild("BananaPeelFx")).toBeNil()
+		expect(server.LocalTransparencyModifier).toBe(0)
+	end)
+end)
