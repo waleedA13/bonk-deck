@@ -436,11 +436,17 @@ function CurseFx.selfParent(playerGui: Instance?): Instance
 	return anchor
 end
 
--- Puts the card next to the icons and name over its target, which hang from the same spot (#266).
+-- Puts the card next to the icons and name over its target, which hang from the same spot (#266), and hides it like
+-- them while a wall hides the head (CardIcons.hideBehindWalls).
 function CurseFx.hangBeside(icon: BillboardGui, screens: Instance?, target: number?)
 	local icons = if screens and target then screens:FindFirstChild(CardIconsModel.guiName(target)) else nil
 	local width = if icons and icons:IsA("BillboardGui") and icons.Enabled then icons.Size.X.Offset else 0
 	icon.SizeOffset = Vector2.new(CurseModel.beside(width, HEAD_CARD), 0)
+	local head, camera = icon.Adornee, Workspace.CurrentCamera
+	if camera and head and head:IsA("BasePart") then
+		local from = camera.CFrame.Position
+		icon.Enabled = Workspace:Raycast(from, head.Position - from, Fighters.sight()) == nil
+	end
 end
 
 local function showButter(v: Victim, character: Model?, usesLeft: number)
@@ -458,7 +464,7 @@ local function showButter(v: Victim, character: Model?, usesLeft: number)
 			made.Size = UDim2.fromOffset(HEAD_CARD, 58)
 			made.StudsOffsetWorldSpace = CardIconsModel.HEAD_OFFSET
 			made.MaxDistance = CardIconsModel.MAX_DISTANCE
-			made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
+			made.AlwaysOnTop = false -- no wallhack: see hangBeside too
 			made.ResetOnSpawn = false
 			card(made, HEAD_CARD)
 			made.Adornee = head
