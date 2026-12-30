@@ -7,7 +7,7 @@
 --          watching; touch and mouse use the two arrow buttons. Prompts are icons and key glyphs, no sentences.
 --   View:  a Scriptable camera at the watched head, turning with their body (the engine sends no look pitch for
 --          another player, so the view is level); their own body is hidden locally like your own in first person,
---          and SpectateHands draws their arms and gun (#28).
+--          and SpectateHands draws their arms and gun (#265).
 --   Streaming: every switch and every few seconds asks the server to stream around the watched player
 --          (Player:RequestStreamAroundAsync, client side, no remote).
 --          shortcut: that needs a loaded body for its position, so a player far outside the streaming radius holds

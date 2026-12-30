@@ -1,5 +1,5 @@
 --!strict
--- The hands of the fighter you watch (#28): their arms and gun in front of your camera although their body is hidden, the
+-- The hands of the fighter you watch (#265): their arms and gun in front of your camera although their body is hidden, the
 -- gun they hold, a kick for each of their shots, the off hand at work in a reload, and nothing left once they are out.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")

@@ -1,5 +1,5 @@
 --!strict
--- The arms and gun of the fighter you watch (#28), in first person and moving like your own. Spectate hides their body, or
+-- The arms and gun of the fighter you watch (#265), in first person and moving like your own. Spectate hides their body, or
 -- you would look out of the inside of their head, and that took their hands and their gun too.
 --   * Viewmodel draws the local player and nobody else. This is a second, smaller one from the same parts: ViewmodelArms
 --     copies their arms, ViewmodelMath, ViewmodelRun, ViewmodelReload and ReloadPlay move them. Only the state is here.
