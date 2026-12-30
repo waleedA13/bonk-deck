@@ -12,6 +12,8 @@
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout; on you, each
 --                  Curse's card pops up on your HUD too, once your new body is up
 --   AimedCurse  -> the same for a Curse from somebody's hand (#109), on whoever it hit; heard through Curses
+--   ShotFired   -> OtherGuns: everyone else's gun, heard from where they stand; your own turning off a wall (Bouncy
+--                  Bullets). Your own shot comes in through shotFired
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)

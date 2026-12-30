@@ -17,11 +17,11 @@ local OtherGuns = {}
 OtherGuns.VOICES = 4
 OtherGuns.VOLUME = 0.45 -- of your own gun, from right beside you
 OtherGuns.CURVE = table.freeze({ [15] = 1, [50] = 0.5, [110] = 0.2, [200] = 0.08 }) -- studs: share of VOLUME
-local SECONDS = 0.45 -- how long a shot keeps its voice: the longest gun sound's last layer has started by then
+local FILE = 0.5 -- s: the longest file of a part that plays whole (the Foam Popper's)
 local GROUP = "OtherGuns" -- keeps these emitters and their listener to each other
 
 export type Heard = { freeAt: number, distance: number }
-type Voice = Heard & { spot: Attachment, players: { [string]: { AudioPlayer } } }
+type Voice = Heard & { spot: Attachment, players: { [string]: { AudioPlayer } }, shots: number }
 
 local voices: { Voice } = {}
 local listener: AudioListener? = nil
@@ -38,8 +38,14 @@ local function takeOf(part: SoundManifest.Sound, i: number): number
 	return (i - 1) % #part.ids + 1
 end
 
-function OtherGuns.seconds(_name: string): number
-	return SECONDS
+-- How long the gun sound `name` is heard, so how long its shot needs a voice.
+function OtherGuns.seconds(name: string): number
+	local longest = 0
+	for _, part in SoundManifest.parts(SoundManifest.Sounds[name]) do
+		local slowest = if part.pitch then part.pitch[1] else 1
+		longest = math.max(longest, (part.delay or 0) + (part.maxLength or FILE) / slowest)
+	end
+	return longest
 end
 
 -- The voice for a shot `distance` studs away: the one free the longest, else the farthest shot's if that is farther.
@@ -86,7 +92,7 @@ function OtherGuns.start()
 		end
 		emitter.Parent = spot
 		spot.Parent = Workspace.Terrain
-		voices[i] = { freeAt = 0, distance = 0, spot = spot, players = players }
+		voices[i] = { freeAt = 0, distance = 0, spot = spot, players = players, shots = 0 }
 	end
 end
 
@@ -103,7 +109,16 @@ function OtherGuns.play(name: string, position: Vector3)
 		return
 	end
 	local voice = voices[i]
-	voice.freeAt, voice.distance = now + SECONDS, distance
+	if voice.freeAt > now then -- taken from a farther shot: none of that may be heard from here
+		for _, players in voice.players do
+			for _, player in players do
+				player:Stop()
+			end
+		end
+	end
+	voice.shots += 1
+	local shot = voice.shots
+	voice.freeAt, voice.distance = now + OtherGuns.seconds(name), distance
 	voice.spot.WorldPosition = position
 	for p, part in SoundManifest.parts(SoundManifest.Sounds[name]) do
 		local player = voice.players[name][p]
@@ -112,7 +127,11 @@ function OtherGuns.play(name: string, position: Vector3)
 			Sfx.startTake(player, part, region, volume * OtherGuns.VOLUME)
 		end
 		if part.delay then
-			task.delay(part.delay, start)
+			task.delay(part.delay, function()
+				if voice.shots == shot then
+					start()
+				end
+			end)
 		else
 			start() -- now: a delay of 0 would still wait a frame
 		end
