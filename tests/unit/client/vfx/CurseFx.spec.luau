@@ -347,6 +347,22 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		end
 	end)
 
+	it("a card played after a thrown Curse takes its look off, the Leader's own pick never the draft's", function()
+		thrown(BOT, "ButterFingers", { by = 7 })
+		CardPieceFx.wear(BOT, "ButterFingers", false, 0) -- it hits
+		CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
+		expect(CardPieceFx.newest(BOT)).toBe("ThiccSkin")
+		thrown(BOT, nil)
+		CardPieceFx.clearWorn()
+		-- In the draft both land as the round starts, the pick last
+		curse("ButterFingers")
+		CardPieceFx.wear(BOT, "ButterFingers", false, 0)
+		CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
+		expect(CardPieceFx.newest(BOT)).toBe("ButterFingers")
+		curse(nil, 0)
+		expect(CardPieceFx.newest(BOT)).toBe("ThiccSkin")
+	end)
+
 	it("Melon Head takes the look of any other Curse off at once, as the head grows then, and makes way too", function()
 		for _, other in { "ButterFingers", "SauceTrail" } do
 			thrown(BOT, other, { by = 7 })
@@ -381,6 +397,8 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(wet()).toBe(2)
 		thrown(BOT, "ButterFingers", { by = 8, replaced = "SauceTrail" })
 		task.wait(0.4)
+		expect(wet()).toBe(1)
+		task.wait(1.2) -- its own slow fade would have begun by now
 		expect(wet()).toBe(1)
 	end)
 
