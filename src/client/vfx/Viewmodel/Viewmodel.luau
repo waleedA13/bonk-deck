@@ -66,6 +66,7 @@ type OffArm = {
 	hand: BasePart,
 	lower: BasePart,
 	upper: BasePart,
+	sleeve: BasePart,
 	hold: { CFrame },
 	grip: CFrame,
 	half: number,
@@ -292,11 +293,13 @@ local function dress(h: Held, source: Model?)
 	local pivot = h.model:GetPivot()
 	local hand, lower, upper =
 		arms:FindFirstChild("LeftHand"), arms:FindFirstChild("LeftLowerArm"), arms:FindFirstChild("LeftUpperArm")
+	local sleeve = arms:FindFirstChild("LeftSleeve") :: BasePart
 	if hand and lower and upper and hand:IsA("BasePart") and lower:IsA("BasePart") and upper:IsA("BasePart") then
 		h.off = {
 			hand = hand,
 			lower = lower,
 			upper = upper,
+			sleeve = sleeve,
 			hold = {
 				pivot:ToObjectSpace(hand.CFrame),
 				pivot:ToObjectSpace(lower.CFrame),
@@ -361,6 +364,7 @@ local function restoreOff(h: Held)
 		local pivot = h.model:GetPivot()
 		off.hand.CFrame, off.lower.CFrame, off.upper.CFrame =
 			pivot * off.hold[1], pivot * off.hold[2], pivot * off.hold[3]
+		off.sleeve.CFrame = ViewmodelArms.sleeveAt(off.upper, off.sleeve, "Left")
 		off.moved = false
 	end
 end
@@ -605,6 +609,7 @@ local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
 		elbow:Lerp(ViewmodelCard.ELBOW, weight)
 	)
 	off.hand.CFrame, off.lower.CFrame, off.upper.CFrame = handAt, lowerAt, upperAt
+	off.sleeve.CFrame = ViewmodelArms.sleeveAt(off.upper, off.sleeve, "Left")
 	off.moved = true
 end
 

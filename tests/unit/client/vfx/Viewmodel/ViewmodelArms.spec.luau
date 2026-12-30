@@ -65,7 +65,7 @@ local function child(parent: Instance, name: string): Instance
 end
 
 -- Arms as our skins have them (Rook's numbers): no grips, and the arm lies slanted in its parts.
-local function skin(): Model
+local function skinned(): Model
 	local model = Instance.new("Model")
 	for side, x in { Left = 1, Right = -1 } do
 		local hand = limb(model, side .. "Hand", Vector3.new(0.599, 0.594, 0.544))
@@ -245,7 +245,7 @@ describe("ViewmodelArms.build", function()
 	end)
 
 	it("runs the arms off the screen at every field of view, at rest and while swapping (#443)", function()
-		local rig = skin()
+		local rig = skinned()
 		local scale = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE
 		local shown = {}
 		for id, pose in ViewmodelArms.POSES do
@@ -277,7 +277,7 @@ describe("ViewmodelArms.build", function()
 	end)
 
 	it("starts each sleeve in the elbow, along the arm and inside the skin's own sleeve (#443)", function()
-		local arms = ViewmodelArms.build(skin(), POSE, Viewmodel.ARMS_SIZE)
+		local arms = ViewmodelArms.build(skinned(), POSE, Viewmodel.ARMS_SIZE)
 		assert(arms, "built")
 		for _, side in { "Right", "Left" } do
 			local upper = child(arms, side .. "UpperArm") :: BasePart
@@ -298,7 +298,7 @@ describe("ViewmodelArms.build", function()
 			assert(arms, "built")
 			return (child(arms, "LeftSleeve") :: BasePart).Color
 		end
-		local rig = skin()
+		local rig = skinned()
 		expect(colour(rig)).toEqual(Color3.fromRGB(200, 120, 60))
 		for _, side in { "Right", "Left" } do
 			Instance.new("SurfaceAppearance").Parent = child(rig, side .. "UpperArm") -- a skin: its Color says nothing
@@ -316,7 +316,7 @@ describe("ViewmodelArms.build", function()
 	end)
 
 	it("keeps the sleeve on the arm wherever the off hand goes (#443)", function()
-		local arms = ViewmodelArms.build(skin(), POSE, Viewmodel.ARMS_SIZE)
+		local arms = ViewmodelArms.build(skinned(), POSE, Viewmodel.ARMS_SIZE)
 		assert(arms, "built")
 		arms:ScaleTo(arms:GetScale() * 0.17) -- as Viewmodel.dress does
 		local upper, sleeve = child(arms, "LeftUpperArm") :: BasePart, child(arms, "LeftSleeve") :: BasePart
