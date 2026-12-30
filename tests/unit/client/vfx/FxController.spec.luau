@@ -236,6 +236,10 @@ local shown: { string } = {}
 stubbed[CombatFx].playShot = function()
 	table.insert(shown, "puff")
 end
+stubbed[CombatFx].playHit = function(_payload: any, _me: number, _camera: Vector3?, heavy: boolean?)
+	table.insert(shown, if heavy then "big hit" else "hit")
+	return true
+end
 stubbed[PistolFx].muzzle = function()
 	table.insert(shown, "pistol pop")
 end
@@ -279,6 +283,32 @@ describe("FxController.shotFired", function()
 	it("stays silent for a gun with no shot sound", function()
 		FxController.shotFired(SHOT, "Banana")
 		expect(played).toEqual({})
+	end)
+end)
+
+-- A Practice Range target (#24) is only on your screen: no HitLanded comes for it, so the range calls this.
+describe("FxController.practiceHit", function()
+	beforeEach(function()
+		table.clear(played)
+		table.clear(shown)
+		swap()
+		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
+			(FxController :: any).practiceHit({
+				attacker = 7,
+				victim = 0,
+				weaponId = weaponId,
+				position = Vector3.yAxis,
+			})
+		end
+	end)
+	afterEach(swap)
+
+	it("is heard once, with the sound that gun's hits make in a match", function()
+		expect(played).toEqual({ "PopperHit", "ChickenHit", "NoodleHit" })
+	end)
+
+	it("draws the Noodle Sniper's bigger hit", function()
+		expect(shown).toEqual({ "hit", "hit", "big hit" })
 	end)
 end)
 

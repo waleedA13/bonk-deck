@@ -66,3 +66,29 @@ describe("AimController.targetsOf", function()
 		expect(aimPoint()).toBeNil()
 	end)
 end)
+
+-- The range's targets are no players and no bots: without this, auto-fire never shot at one on a phone.
+describe("AimController.targetsOf in the Practice Range (#24)", function()
+	local board = Instance.new("Model")
+	local spot = Vector3.new(0, 3.4, -20)
+
+	local function aimPoint(): Vector3?
+		local positions, models = AimController.targetsOf(nil :: any)
+		local index = table.find(models, board)
+		return if index then positions[index] else nil
+	end
+
+	afterEach(function()
+		(AimController :: any).practiceTargets = nil
+	end)
+
+	it("aims at a target that stands, where the range says its middle is, and lets go once it is down", function()
+		local standing = { [board] = spot }
+		(AimController :: any).practiceTargets = function()
+			return standing
+		end
+		expect(aimPoint()).toEqual(spot)
+		standing = {}
+		expect(aimPoint()).toBeNil()
+	end)
+end)
