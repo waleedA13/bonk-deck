@@ -6,7 +6,8 @@
 --   Input: one InputContext "Spectate" (E and gamepad R1 next, Q and gamepad L1 previous), on only while
 --          watching; touch and mouse use the two arrow buttons. Prompts are icons and key glyphs, no sentences.
 --   View:  a Scriptable camera at the watched head, turning with their body (the engine sends no look pitch for
---          another player, so the view is level); their own body is hidden locally like your own in first person.
+--          another player, so the view is level); their own body is hidden locally like your own in first person,
+--          and SpectateHands draws their arms and gun (#28).
 --   Streaming: every switch and every few seconds asks the server to stream around the watched player
 --          (Player:RequestStreamAroundAsync, client side, no remote).
 --          shortcut: that needs a loaded body for its position, so a player far outside the streaming radius holds
@@ -19,11 +20,13 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
+local SpectateHands = require(script.Parent.SpectateHands)
 local SpectateRules = require(script.Parent.SpectateRules)
 
 local Spectate = {}
@@ -32,6 +35,7 @@ Spectate.TURN_RATE = 12 -- higher follows the watched player's turns faster
 Spectate.REACT_SECONDS = 0.5
 Spectate.STREAM_EVERY = 3 -- seconds between stream requests while watching
 local RENDER_STEP = "BonkSpectate"
+local HANDS_STEP = "BonkSpectateHands"
 local HEAD_HEIGHT = 1.5 -- studs above the root when the head isn't loaded
 
 local localPlayer = Players.LocalPlayer
@@ -201,6 +205,14 @@ local function renderStep(dt: number)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 end
 
+local function handsStep(dt: number)
+	local camera = Workspace.CurrentCamera
+	if camera then
+		local body = if target then Spectate.source.character(target) else nil
+		SpectateHands.draw(camera, dt, os.clock(), body, playerOf(target) or body)
+	end
+end
+
 -- The key on the keyboard, the engine's button picture on a gamepad, nothing on touch (the arrows are the buttons).
 local function showHints()
 	local input = UserInputService.PreferredInput
@@ -238,9 +250,13 @@ local function setActive(on: boolean)
 		UserInputService.MouseIconEnabled = true
 		showHints()
 		RunService:BindToRenderStep(RENDER_STEP, Enum.RenderPriority.Camera.Value + 1, renderStep)
+		-- With the viewmodel, after the hit shake (its list of binds is in Viewmodel.start)
+		RunService:BindToRenderStep(HANDS_STEP, Enum.RenderPriority.Camera.Value + 4, handsStep)
 		return
 	end
 	RunService:UnbindFromRenderStep(RENDER_STEP)
+	RunService:UnbindFromRenderStep(HANDS_STEP)
+	SpectateHands.clear()
 	UserInputService.MouseIconEnabled = mouseIcon
 	unhide()
 	hiddenFor = nil
@@ -484,6 +500,15 @@ function Spectate.start()
 		Remotes.RoundState.OnClientEvent:Connect(function(payload: any)
 			if typeof(payload) == "table" then
 				Spectate.setPhase(payload.phase)
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
+			local camera = Workspace.CurrentCamera
+			if camera and shot.attacker ~= localPlayer.UserId then
+				SpectateHands.shot(camera, shot, Spectate.source.character(shot.attacker), os.clock())
 			end
 		end)
 	)
