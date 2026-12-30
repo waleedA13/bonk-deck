@@ -10,13 +10,13 @@
 -- Spec: tests/unit/client/vfx/HeadshotFx.spec.luau
 
 local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
 local CombatFx = require(script.Parent.CombatFx)
 
 local HeadshotFx = {}
@@ -177,24 +177,13 @@ end
 -- Whether the head shouldn't be decorated: the camera is inside it (you are spectating that player, so the effect
 -- would sit in your face), or anything solid but a fighter stands in between.
 local function hidden(camera: Camera, at: Vector3, character: Model): boolean
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params:AddToFilter(character)
-	local bots = Workspace:FindFirstChild("Bots")
-	if bots then
-		params:AddToFilter(bots)
-	end
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			params:AddToFilter(player.Character)
-		end
-	end
 	local from = camera.CFrame.Position
 	if (at - from).Magnitude < HeadshotFx.INSIDE then
 		return true
 	end
-	return Workspace:Raycast(from, at - from, params) ~= nil
+	local sight = Fighters.sight()
+	sight:AddToFilter(character)
+	return Workspace:Raycast(from, at - from, sight) ~= nil
 end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
