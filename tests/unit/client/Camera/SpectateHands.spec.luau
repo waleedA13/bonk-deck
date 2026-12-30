@@ -8,6 +8,8 @@ local Workspace = game:GetService("Workspace")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local SpectateHands = require(Client.Camera.SpectateHands)
+local CombatFx = require(Client.vfx.CombatFx)
+local PistolFx = require(Client.vfx.PistolFx)
 local ViewmodelArms = require(Client.vfx.Viewmodel.ViewmodelArms)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
@@ -107,6 +109,8 @@ end)
 
 afterEach(function()
 	SpectateHands.clear()
+	PistolFx.reset() -- the muzzle pops: other specs look for these folders too
+	CombatFx.reset()
 	for _, item in made do
 		item:Destroy()
 	end
@@ -184,12 +188,12 @@ describe("SpectateHands.draw", function()
 		expect(shown()).never.toBeNil()
 	end)
 
-	it("takes the off hand to work in a reload, also one you join half way, and puts it back", function()
+	it("takes the off hand to work in a reload, also one you join on its way, and puts it back", function()
 		local body, signals = fighter(), player("StarterPistol")
 		SpectateHands.draw(camera, FRAME, 1, body, signals)
 		local rest = offHand()
 		signals:SetAttribute("ReloadTime", 100) -- long: the spec's own time must not count
-		signals:SetAttribute("ReloadEndsAt", Workspace:GetServerTimeNow() + 50)
+		signals:SetAttribute("ReloadEndsAt", Workspace:GetServerTimeNow() + 72) -- the hand is at the gun's side
 		SpectateHands.draw(camera, FRAME, 1.02, body, signals)
 		expect((offHand() - rest).Magnitude > 0.05).toBe(true)
 		signals:SetAttribute("ReloadEndsAt", 0)
