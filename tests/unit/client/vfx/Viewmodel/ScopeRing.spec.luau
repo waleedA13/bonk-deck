@@ -90,11 +90,11 @@ describe("ScopeRing.look", function()
 		expect(look(scope).lid).toBeCloseTo(0.25, 5)
 	end)
 
-	it("darkens the outside by 35% once the ring has been closed a while, and never without the ring", function()
+	it("darkens the outside by 45% once the ring has been closed a while, and never without the ring", function()
 		expect(look(aimed(0.2)).dark).toBe(0)
-		expect(look(aimed(1)).dark).toBeCloseTo(0.35, 5)
+		expect(look(aimed(1)).dark).toBeCloseTo(0.45, 5)
 		local opening = at(0.5)
-		opening.dark = 0.35
+		opening.dark = 0.45
 		expect(look(opening).dark).toBe(0)
 	end)
 
@@ -225,7 +225,7 @@ describe("ScopeRing.draw", function()
 		draw(aimed(0.15))
 		expect(view.shade.BackgroundTransparency).toBe(1)
 		draw(aimed(1))
-		expect(view.shade.BackgroundTransparency).toBeCloseTo(0.65, 5)
+		expect(view.shade.BackgroundTransparency).toBeCloseTo(0.55, 5)
 	end)
 
 	it("puts the lid's edge where the look says, with ink under it and nothing below", function()
