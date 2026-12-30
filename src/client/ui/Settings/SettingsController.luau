@@ -6,8 +6,8 @@
 -- In a match the window also has BACK TO MENU, the way out on a gamepad (setLeave).
 -- Each value is a local Player attribute (SettingsModel.attribute) that the owning code reads: the HUD and draft
 -- screen read Meme Mode, Input reads sensitivity and auto-fire, #23 reads the volumes. Field of view
--- and the mouse's sensitivity (UserInputService.MouseDeltaSensitivity) are applied here; touch and gamepad
--- sensitivity and scope sensitivity in AimController.
+-- and the mouse's sensitivity (UserInputService.MouseDeltaSensitivity) are applied here, and by Weapons/Scope while
+-- scoped (with the scope sensitivity); touch and gamepad sensitivity in AimController.
 -- shortcut: values last for the session; once #21's profile has the fields and a save remote, load them on join
 -- and send changes (HANDOFF Known issues, hatimthegoat-ui).
 
@@ -154,8 +154,8 @@ function SettingsController.start()
 		end
 		panel.show(values, opening ~= nil and opening())
 		backdrop.Visible = true
-		-- Turning combat off releases a held Scope too (checked in Studio), and the scope puts back the field of view
-		-- and sensitivity it saved, before any slider here can change them.
+		-- Turning combat off releases a held Scope too (checked in Studio). While it closes, the scope works the field of
+		-- view and sensitivity out from these settings every frame, so a slider moved here counts at once.
 		iconWas = UserInputService.MouseIconEnabled
 		combat.Enabled = false
 		closeAction.Enabled = true
