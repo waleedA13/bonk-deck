@@ -672,35 +672,6 @@ local function nodeHere(bot: Bot, g: BotNav.Graph, position: Vector3): BotNav.No
 	return bot.here
 end
 
--- #430: a jump now and then in a fight, on the way to `node`. Where there is no room for one, it asks again next think.
-local function maybeJump(bot: Bot, humanoid: Humanoid, root: BasePart, node: BotNav.Node, wants: boolean, t: number)
-	if t < bot.jumpAt then
-		return
-	end
-	if wants then
-		local centre, radius = RoundService.storm(t)
-		local jump = BotJump.plan({
-			position = root.Position,
-			node = node.position,
-			walkSpeed = humanoid.WalkSpeed,
-			jumpHeight = humanoid.JumpHeight,
-			gravity = workspace.Gravity,
-			centre = centre,
-			radius = radius,
-		})
-		if
-			not jump
-			or humanoid.FloorMaterial == Enum.Material.Air
-			or not BotJump.hasRoom(jump, humanoid.Parent :: Instance)
-		then
-			return
-		end
-		humanoid.Jump = true
-		bot.airUntil = t + jump.seconds
-	end
-	bot.jumpAt = t + rng:NextNumber(JUMP.EveryMin, JUMP.EveryMax)
-end
-
 local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target?, t: number)
 	if t < bot.airUntil then
 		return -- it lands on the line to its node; up there it would see over cover and pick another way
@@ -809,7 +780,29 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 		return
 	end
 	humanoid:MoveTo(node.position)
-	maybeJump(bot, humanoid, root, node, BotJump.wants(target, t < bot.coverUntil), t)
+
+	-- #430: a jump now and then in a fight, on the way to that node
+	if t < bot.jumpAt then
+		return
+	end
+	if BotJump.wants(target, t < bot.coverUntil) then
+		local jump = BotJump.plan({
+			position = position,
+			node = node.position,
+			walkSpeed = humanoid.WalkSpeed,
+			jumpHeight = humanoid.JumpHeight,
+			gravity = workspace.Gravity,
+			centre = centre,
+			radius = radius,
+		})
+		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+		if not (jump and grounded and BotJump.hasRoom(jump, root.Parent :: Instance)) then
+			return -- no room here: it asks again next think
+		end
+		humanoid.Jump = true
+		bot.airUntil = t + jump.seconds
+	end
+	bot.jumpAt = t + rng:NextNumber(JUMP.EveryMin, JUMP.EveryMax)
 end
 
 -- The Banana spin (#66) the bot is in, from its model's `SpinEndsAt`, or nil.
