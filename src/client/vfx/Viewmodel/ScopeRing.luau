@@ -9,8 +9,8 @@
 -- All of it is frames, strokes and gradients: no image to load, and no new instances per frame.
 -- The numbers are from the approved motion preview (rmp-vault, Assets/refs/bonk-deck/motion-preview: `AIM` in next.js and
 -- `drawHud` in main.js), whose lines are drawn for a screen 360 px high. The thick tube and the lines from side to side
--- came later (hatimthegoat-ui, 2026-12-29). Left out: there the ring also lights up for a moment as a reload ends, and
--- at a shot under Reduced Motion.
+-- came later (hatimthegoat-ui, 2026-12-29); on touch the tube is thinner. Left out: there the ring also lights up for a
+-- moment as a reload ends, and at a shot under Reduced Motion.
 -- Weapons/Scope puts it in the game and hides the mouse cursor, which would sit in the middle of the cross.
 -- Spec: tests/unit/client/vfx/Viewmodel/ScopeRing.spec.luau
 
@@ -29,6 +29,7 @@ local SHINE = BLUE:Lerp(UiStyle.Colors.Text, 0.45)
 
 -- Shares of the screen's height.
 local RADIUS = 0.45
+local RADIUS_TOUCH = 0.47 -- a phone's screen is small: a thinner tube, so more glass (shakoifish-dotcom, 2026-12-29)
 local HOP = 0.015 -- up on a blink
 -- Shares of the radius.
 local OPEN = 0.35 -- how much bigger the ring is when it appears
@@ -58,6 +59,10 @@ export type Look = {
 	line: number, -- how much of the mint line shows
 }
 
+-- One circle of the ring: its inner edge from the eye's, outwards, and its width, both in px at LINES.
+export type Band =
+	{ round: Frame, stroke: UIStroke, from: number, width: number, touchFrom: number, touchWidth: number }
+
 export type View = {
 	gui: ScreenGui,
 	shade: Frame,
@@ -67,18 +72,19 @@ export type View = {
 	lid: UIGradient,
 	lidInk: UIGradient,
 	line: UIGradient,
-	lines: { [UIStroke]: number }, -- each stroke's width at LINES px
-	insets: { [Frame]: number }, -- each circle's radius against the eye's, in the same px
-	faces: { Frame }, -- fade with the ring, like `lines`
+	bands: { Band }, -- the ring's circles
+	edges: { UIStroke }, -- round the cross's ticks, 1 px at LINES
+	faces: { Frame }, -- fade with the ring, like the strokes
 	share: number, -- the line's share drawn last
 }
 
-function ScopeRing.look(scope: ScopeTiming.Scope, reducedMotion: boolean): Look
+function ScopeRing.look(scope: ScopeTiming.Scope, reducedMotion: boolean, touch: boolean?): Look
 	local shut = math.clamp(scope.amount * 2 - 1, 0, 1) -- the gun has the first half to itself
 	local settling = scope.closedFor / SETTLE_SECONDS
 	local settle = if settling < 1 and not reducedMotion then math.sin(math.pi * settling) else 0
 	return {
-		radius = RADIUS * (1 + OPEN * (1 - shut * shut) - SETTLE * settle + KICK * scope.blink),
+		radius = (if touch then RADIUS_TOUCH else RADIUS)
+			* (1 + OPEN * (1 - shut * shut) - SETTLE * settle + KICK * scope.blink),
 		up = HOP * scope.blink,
 		opacity = math.min(shut * 4, 1),
 		dark = scope.dark * shut,
@@ -173,31 +179,48 @@ function ScopeRing.build(): View
 	local lidInkFace, lidInk = lid("LidInk", INK, 1)
 	local lidFace, lidEdge = lid("Lid", BLUE, 2)
 
-	local lines: { [UIStroke]: number }, insets: { [Frame]: number } = {}, {}
-	local function band(name: string, color: Color3, zIndex: number, from: number, width: number): UIStroke
+	-- `from` and `width` on PC and gamepad, then on touch.
+	local bands: { Band } = {}
+	local function band(
+		name: string,
+		color: Color3,
+		zIndex: number,
+		from: number,
+		width: number,
+		touchFrom: number,
+		touchWidth: number
+	): UIStroke
 		local round = circle(name, eye, color, zIndex)
 		round.BackgroundTransparency = 1
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = color
 		stroke.Parent = round
-		insets[round], lines[stroke] = from, width
+		table.insert(bands, {
+			round = round,
+			stroke = stroke,
+			from = from,
+			width = width,
+			touchFrom = touchFrom,
+			touchWidth = touchWidth,
+		})
 		return stroke
 	end
-	band("Rim", INK, 3, -2, 46)
-	band("Ring", BLUE, 4, 0.5, 40.5)
-	band("Under", UNDER, 5, 28, 13)
-	band("Shine", SHINE, 6, 13, 5)
-	band("Track", INK, 7, 0, 5) -- from under the ink, or a hairline of the blue shows beside the line
+	band("Rim", INK, 3, -2, 46, -2, 30)
+	band("Ring", BLUE, 4, 0.5, 40.5, 0.5, 25.5)
+	band("Under", UNDER, 5, 28, 13, 18, 8)
+	band("Shine", SHINE, 6, 13, 5, 9, 3)
+	band("Track", INK, 7, 0, 5, 0, 5) -- from under the ink, or a hairline of the blue shows beside the line
 	local line = Instance.new("UIGradient")
 	line.Type = Enum.GradientType.Conical
 	line.Rotation = -90 -- from the top, clockwise
-	line.Parent = band("Line", MINT, 8, 1, 4)
+	line.Parent = band("Line", MINT, 8, 1, 4, 1, 4)
 
 	local cross = frame("Cross", gui, INK, 4) -- in the middle of the screen, where the shots go: it never hops
 	cross.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	cross.Size = UDim2.fromScale(18 / LINES, 18 / LINES)
 	cross.BackgroundTransparency = 1
 	local faces = { lidInkFace, lidFace, across, down }
+	local edges: { UIStroke } = {}
 	for _, side in { Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(-1, 0), Vector2.new(0, -1) } do
 		local tick = frame("Tick", cross, UiStyle.Colors.Text, 1)
 		local middle = side * 6.5 / 18
@@ -206,7 +229,7 @@ function ScopeRing.build(): View
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = INK
 		stroke.Parent = tick
-		lines[stroke] = 1
+		table.insert(edges, stroke)
 		table.insert(faces, tick)
 	end
 
@@ -219,14 +242,14 @@ function ScopeRing.build(): View
 		lid = lidEdge,
 		lidInk = lidInk,
 		line = line,
-		lines = lines,
-		insets = insets,
+		bands = bands,
+		edges = edges,
 		faces = faces,
 		share = -1,
 	}
 end
 
--- `height` is the screen's, in px: gui.AbsoluteSize.Y.
+-- `height` is the screen's, in px: gui.AbsoluteSize.Y. `input` is the player's PreferredInput now.
 function ScopeRing.draw(
 	view: View,
 	scope: ScopeTiming.Scope,
@@ -234,7 +257,8 @@ function ScopeRing.draw(
 	reducedMotion: boolean,
 	input: Enum.PreferredInput
 )
-	local look = ScopeRing.look(scope, reducedMotion)
+	local touch = input == Enum.PreferredInput.Touch
+	local look = ScopeRing.look(scope, reducedMotion, touch)
 	view.gui.Enabled = look.opacity > 0
 	if look.opacity <= 0 then
 		return
@@ -250,13 +274,15 @@ function ScopeRing.draw(
 	view.hairs.Size = UDim2.fromScale(reach, reach)
 
 	local clear = 1 - look.opacity
-	for stroke, width in view.lines do
-		stroke.Thickness = width * px
-		stroke.Transparency = clear
+	for _, band in view.bands do
+		local size = 2 * (if touch then band.touchFrom else band.from) * px
+		band.round.Size = UDim2.new(1, size, 1, size)
+		band.stroke.Thickness = (if touch then band.touchWidth else band.width) * px
+		band.stroke.Transparency = clear
 	end
-	for round, inset in view.insets do
-		local size = 2 * inset * px
-		round.Size = UDim2.new(1, size, 1, size)
+	for _, stroke in view.edges do
+		stroke.Thickness = px
+		stroke.Transparency = clear
 	end
 	for _, face in view.faces do
 		face.BackgroundTransparency = clear
