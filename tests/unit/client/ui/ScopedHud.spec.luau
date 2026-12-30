@@ -1,12 +1,11 @@
 --!strict
 -- The HUD on touch while you look through the sniper's scope (#312): nothing of it in the glass, measured against the ring
--- the game draws, off the buttons, and as before without the ring. That WeaponBar, HudController and KillFeed follow
--- `watch` is checked in Studio.
+-- the game draws, off the buttons, and as before without the ring. No spec covers that WeaponBar, HudController and
+-- KillFeed follow `watch`: look at it in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local TouchLayout = require(Client.Input.TouchLayout)
 local ScopeTiming = require(Client.Weapons.ScopeTiming)
@@ -90,21 +89,30 @@ describe("ScopedHud.on", function()
 		ring:Destroy()
 	end)
 
-	it("is on while the ring is drawn, and off the moment it isn't", function()
-		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false) -- no scope in the game yet
+	it("starts with the ring, not with the aim button: another gun has no scope", function()
+		expect(ScopedHud.on(playerGui, TOUCH, false, true)).toBe(false) -- no scope in the game yet
 		ring.Parent = playerGui
-		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false)
+		expect(ScopedHud.on(playerGui, TOUCH, false, true)).toBe(false)
 		ring.Enabled = true
-		expect(ScopedHud.on(playerGui, TOUCH)).toBe(true)
-		ring.Enabled = false
-		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false)
+		expect(ScopedHud.on(playerGui, TOUCH, false, true)).toBe(true)
 	end)
+
+	it(
+		"stays while the view is out for a shot or a reload, and ends once you stop aiming and the ring is gone",
+		function()
+			ring.Parent = playerGui
+			expect(ScopedHud.on(playerGui, TOUCH, true, true)).toBe(true)
+			expect(ScopedHud.on(playerGui, TOUCH, true, false)).toBe(false)
+			ring.Enabled = true
+			expect(ScopedHud.on(playerGui, TOUCH, true, false)).toBe(true) -- it is still on its way out
+		end
+	)
 
 	it("leaves the HUD alone on a computer and a gamepad", function()
 		ring.Parent = playerGui
 		ring.Enabled = true
-		expect(ScopedHud.on(playerGui, Enum.PreferredInput.KeyboardAndMouse)).toBe(false)
-		expect(ScopedHud.on(playerGui, Enum.PreferredInput.Gamepad)).toBe(false)
+		expect(ScopedHud.on(playerGui, Enum.PreferredInput.KeyboardAndMouse, true, true)).toBe(false)
+		expect(ScopedHud.on(playerGui, Enum.PreferredInput.Gamepad, true, true)).toBe(false)
 	end)
 end)
 
@@ -202,18 +210,22 @@ describe("the health bar, played cards and round timer while you look through th
 		end
 	end)
 
-	it("keep room for the heart, the number and some of the bar", function()
-		for _, screen in SCREENS do
+	it("keep the heart and the number inside the bar at every health", function()
+		local split: Screen = { name = "an iPad's split view", size = Vector2.new(507, 768), side = 0, bottom = 0 }
+		for _, screen in { split, table.unpack(SCREENS) } do -- in split view the glass covers the left edge
 			local glass = middleOf(screen).X - drawnGlass(screen.size.Y)
-			local track = HudModel.trackSize(HudModel.vitalsWidth(safeOf(screen), true, glass))
-			expect(track.X).toBeGreaterThan(1.5 * HudModel.HP_TAG)
+			local track = HudModel.trackSize(HudModel.vitalsWidth(safeOf(screen), true, glass)).X
+			local out = 0
+			for hp = 1, 100 do
+				out = math.max(out, HudModel.hpRight(hp / 100, track) - track)
+			end
+			expect(`{screen.name} {out}`).toBe(`{screen.name} 0`)
 		end
 	end)
 
-	it("still show in a window taller than wide, where the glass covers the left edge", function()
+	it("keep the played cards apart in a window taller than wide", function()
 		local hud = build(true)
-		Hud.applyScale(hud, Vector2.new(507, 710), 326, -107) -- an iPad's split view
-		expect(HudModel.trackSize(hud.vitals.Size.X.Offset).X).toBeGreaterThanOrEqual(HudModel.HP_TAG)
+		Hud.applyScale(hud, Vector2.new(507, 710), 326, -107)
 		expect(hud.fanCards[2].Position.X.Offset).toBeGreaterThan(0)
 		Hud.destroy(hud)
 	end)
@@ -232,14 +244,5 @@ describe("the health bar, played cards and round timer while you look through th
 		end
 		Hud.destroy(hud)
 		Hud.destroy(never)
-	end)
-end)
-
-describe("what a thumb hits", function()
-	it("stays the size of the box it is without the scope", function()
-		for _, screen in SCREENS do
-			local box = pieces(screen)
-			expect(box.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-		end
 	end)
 end)

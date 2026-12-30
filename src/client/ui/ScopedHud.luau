@@ -18,7 +18,7 @@ local ScopedHud = {}
 
 local RING = "BonkScope" -- ScopeRing's gui, enabled only while the ring is drawn; read by name, as TouchControls reads the draft's
 
-function ScopedHud.on(playerGui: Instance, input: Enum.PreferredInput): boolean
+function ScopedHud.on(playerGui: Instance, input: Enum.PreferredInput, _was: boolean, _aiming: boolean): boolean
 	local ring = playerGui:FindFirstChild(RING)
 	return input == Enum.PreferredInput.Touch and ring ~= nil and ring:IsA("ScreenGui") and ring.Enabled
 end
@@ -28,7 +28,7 @@ function ScopedHud.watch(changed: (on: boolean) -> ()): RBXScriptConnection
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local was = false
 	return RunService.Heartbeat:Connect(function()
-		local on = ScopedHud.on(playerGui, UserInputService.PreferredInput)
+		local on = ScopedHud.on(playerGui, UserInputService.PreferredInput, was, false)
 		if on ~= was then
 			was = on
 			changed(on)
