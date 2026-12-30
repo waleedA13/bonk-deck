@@ -99,6 +99,7 @@ describe("Music", function()
 	it("starts with the match's music where there is no menu, as in the Practice Range", function()
 		workspace:SetAttribute("MapId", nil)
 		Music.start()
+		expect(loop("Music").IsPlaying).toBe(true) -- playing, or about to once the track is loaded
 		waitForFade()
 		expect(loop("Music").Volume).toBeCloseTo(AudioConfig.Tracks.Music.volume, 3)
 		expect(loop("CafeteriaAmbience").Volume).toBe(0)
