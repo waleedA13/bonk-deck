@@ -436,6 +436,9 @@ function MapVoteScreen.setPack(screen: Screen, state: MapVoteModel.Pack?, count:
 	end
 	pack.words.TextColor3 = if open then Colors.Text else Colors.DisabledText
 	button.BackgroundColor3 = if open then PUNCH else Colors.Panel
+	if not open and GuiService.SelectedObject == button then
+		GuiService.SelectedObject = nil -- not a card: the A meant for the pack would vote for it
+	end
 	button.Interactable, pack.art.Interactable = open, open
 	local edge = button:FindFirstChildOfClass("UIStroke")
 	if edge then
@@ -449,9 +452,6 @@ function MapVoteScreen.setPack(screen: Screen, state: MapVoteModel.Pack?, count:
 	button.NextSelectionLeft = card
 	card.NextSelectionRight = (if open then button else nil) :: any -- nil is fine, its type says otherwise
 	button.Selectable = open
-	if not open and GuiService.SelectedObject == button then
-		GuiService.SelectedObject = nil -- not a card: the A meant for the pack would vote for it
-	end
 	if open and not screen.reducedMotion then
 		pack.sway:Play()
 	else
