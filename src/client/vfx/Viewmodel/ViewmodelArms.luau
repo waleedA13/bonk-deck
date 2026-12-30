@@ -30,7 +30,9 @@ ViewmodelArms.PARTS = table.freeze({
 -- of 110, also while the gun swaps or reloads or a card is thrown. The upper arm itself can't be drawn longer: the
 -- skins' own sleeves have a slanted, uneven edge at the elbow, and stretched it tears (#443).
 ViewmodelArms.SLEEVE_LENGTH = 8
-ViewmodelArms.SLEEVE_WIDTH = 0.7 -- times the upper arm's depth: just inside the skin's own sleeve
+-- Where it starts, on that same way: late enough to stay out of a light cuff, early enough to fill the bend of the elbow.
+ViewmodelArms.SLEEVE_FROM = 0.15
+ViewmodelArms.SLEEVE_WIDTH = 0.85 -- times the upper arm's depth: just inside the skin's own sleeve
 
 -- The colour of each skin's sleeve at the shoulder, read off its texture. A skin that isn't here gets Rook's.
 local sleeves: { [string]: Color3 } = {
@@ -142,7 +144,12 @@ end
 function ViewmodelArms.sleeveAt(upper: BasePart, sleeve: BasePart, side: string): CFrame
 	local elbow, way = along(upper, side)
 	local depth: Vector3 = Vector3.zAxis
-	return upper.CFrame * CFrame.fromMatrix(elbow + way.Unit * sleeve.Size.X / 2, way.Unit, depth:Cross(way).Unit)
+	return upper.CFrame
+		* CFrame.fromMatrix(
+			elbow + way * ViewmodelArms.SLEEVE_FROM + way.Unit * sleeve.Size.X / 2,
+			way.Unit,
+			depth:Cross(way).Unit
+		)
 end
 
 local function sleeveFor(character: Model, upper: BasePart, side: string): Part
@@ -155,7 +162,7 @@ local function sleeveFor(character: Model, upper: BasePart, side: string): Part
 		upper.Size.Z * ViewmodelArms.SLEEVE_WIDTH,
 		upper.Size.Z * ViewmodelArms.SLEEVE_WIDTH
 	)
-	sleeve.Material = Enum.Material.SmoothPlastic
+	sleeve.Material = Enum.Material.Plaster -- matt, as the skins are: plastic shines like a pipe
 	-- A skin's colours are in its texture; its part's own Color says nothing.
 	sleeve.Color = if upper:FindFirstChildOfClass("SurfaceAppearance")
 		then ViewmodelArms.SLEEVES[character.Name] or ViewmodelArms.SLEEVES.Rook

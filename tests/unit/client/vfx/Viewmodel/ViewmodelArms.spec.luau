@@ -277,7 +277,7 @@ describe("ViewmodelArms.build", function()
 		expect(shown).toEqual({})
 	end)
 
-	it("starts each sleeve in the elbow, along the arm and inside the skin's own sleeve (#443)", function()
+	it("starts each sleeve just past the elbow, along the arm and inside the skin's own sleeve (#443)", function()
 		local arms = ViewmodelArms.build(skinned(), POSE, Viewmodel.ARMS_SIZE)
 		assert(arms, "built")
 		for _, side in { "Right", "Left" } do
@@ -285,7 +285,8 @@ describe("ViewmodelArms.build", function()
 			local sleeve = child(arms, side .. "Sleeve") :: BasePart
 			local elbow = (child(upper, side .. "ElbowRigAttachment") :: Attachment).WorldPosition
 			local shoulder = (child(upper, side .. "ShoulderRigAttachment") :: Attachment).WorldPosition
-			expect((sleeve.CFrame * Vector3.new(-sleeve.Size.X / 2, 0, 0) - elbow).Magnitude).toBeLessThan(1e-3)
+			local start = sleeve.CFrame * Vector3.new(-sleeve.Size.X / 2, 0, 0)
+			expect((start - elbow:Lerp(shoulder, ViewmodelArms.SLEEVE_FROM)).Magnitude).toBeLessThan(1e-3)
 			expect(sleeve.CFrame.RightVector:Dot((shoulder - elbow).Unit)).toBeGreaterThan(1 - 1e-4)
 			expect(sleeve.Size.Y).toBeLessThan(upper.Size.Z)
 			expect(sleeve.Anchored).toBe(true)
