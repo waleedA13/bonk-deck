@@ -17,7 +17,7 @@
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round, and throw their Curses at
--- whoever they fight, a short wait apart (#106).
+-- whoever they fight, a short wait apart (#106). BotConfig.CharacterCards is the switch for their character cards (#430).
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
 local Players = game:GetService("Players")
@@ -216,7 +216,7 @@ function HandRounds.playAll(id: number, theme: BotDraft.Theme, now: number)
 	for _, cardId in hand.cards do
 		table.insert(held, Cards.get(cardId) :: CardTypes.Card) -- dealt from the catalog
 	end
-	if hand.character then
+	if hand.character and deps.botCharacterCards then
 		table.insert(held, Cards.get(hand.character) :: CardTypes.Card)
 	end
 	local armed = deps.armed(id)
