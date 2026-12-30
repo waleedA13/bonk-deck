@@ -137,10 +137,8 @@ describe("SpectateHands.draw", function()
 	end)
 
 	it("is that gun's own model, not the stand-in", function()
-		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
-		if not weapons then
-			weapons = Instance.new("Folder")
-			assert(weapons)
+		local weapons = ReplicatedStorage:FindFirstChild("Weapons") or Instance.new("Folder")
+		if not weapons.Parent then
 			weapons.Name = "Weapons"
 			weapons.Parent = ReplicatedStorage
 			table.insert(made, weapons)
