@@ -223,7 +223,7 @@ end
 
 -- Tap to zoom in, tap again to zoom out. Returns the tap, and the way out for whatever else ends a zoom. The way out
 -- says nothing unless a tap zoomed in: a lift would also cut a right mouse button that holds the zoom on PC.
-function TouchControls.toggle(set: (on: boolean) -> ()): (() -> (), () -> ())
+function TouchControls.toggle(set: (on: boolean) -> (), _seen: (() -> boolean)?): (() -> (), () -> ())
 	local on = false
 	local function tap()
 		on = not on
