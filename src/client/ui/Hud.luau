@@ -491,7 +491,7 @@ local function layoutFan(hud: Hud)
 end
 
 -- `middle`: where the crosshair is, in px from the safe area's top. Left out: far below the round timer.
-function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?)
+function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?, _glass: number?)
 	local s = HudModel.scale(safeArea)
 	placePill(hud, HudModel.pillLayout(middle or math.huge, s))
 	hud.scale.Scale = s

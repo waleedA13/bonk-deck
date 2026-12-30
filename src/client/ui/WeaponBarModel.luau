@@ -102,9 +102,16 @@ function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 	return WeaponBarModel.TOUCH_LEFT * safeWidth + WeaponBarModel.RELOAD_LEFT * scale
 end
 
+-- The reload box's bottom left corner while you look through a scope on touch, in px from the safe area's top left.
+function WeaponBarModel.scopedReload(safeArea: Vector2): Vector2
+	local scale = HudModel.scale(safeArea)
+	local up = HudModel.Sizes.Margin + WeaponBarModel.RELOAD_UP
+	return Vector2.new(WeaponBarModel.reloadLeft(safeArea.X, scale), safeArea.Y - up * scale)
+end
+
 -- The bottom right corner of your Butter Fingers icon: in the reload box on touch, left of it, else in the ammo count,
 -- left of its two digits.
-function WeaponBarModel.curseSpot(touch: boolean): UDim2
+function WeaponBarModel.curseSpot(touch: boolean, _scoped: boolean?): UDim2
 	return if touch then UDim2.new(0, -WeaponBarModel.CURSE_GAP, 1, 0) else UDim2.new(1, -60, 1, 0)
 end
 

@@ -213,7 +213,7 @@ end
 
 -- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
 -- the hand on a computer (`hands`).
-function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?): number
+function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?, _glass: number?): number
 	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
 	local most = if hands and safeArea.Y >= HudModel.PHONE_HEIGHT
 		then HudModel.HANDS_VITALS

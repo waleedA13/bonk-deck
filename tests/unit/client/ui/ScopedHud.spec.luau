@@ -1,0 +1,232 @@
+--!strict
+-- The HUD on touch while you look through the sniper's scope (#312): nothing of it in the glass, measured against the ring
+-- the game draws, off the buttons, and as before without the ring. That WeaponBar, HudController and KillFeed follow
+-- `watch` is checked in Studio.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local TouchLayout = require(Client.Input.TouchLayout)
+local ScopeTiming = require(Client.Weapons.ScopeTiming)
+local Hud = require(Client.ui.Hud)
+local HudModel = require(Client.ui.HudModel)
+local ScopedHud = require(Client.ui.ScopedHud)
+local WeaponBarModel = require(Client.ui.WeaponBarModel)
+local CurseFx = require(Client.vfx.CurseFx)
+local ScopeRing = require(Client.vfx.Viewmodel.ScopeRing)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local TOUCH = Enum.PreferredInput.Touch
+local TOP = 58 -- px, Roblox's top bar
+
+type Screen = { name: string, size: Vector2, side: number, bottom: number }
+local SCREENS: { Screen } = {
+	{ name = "Galaxy A06", size = Vector2.new(800, 360), side = 47.5, bottom = 22 },
+	{ name = "iPhone 14", size = Vector2.new(844, 390), side = 48, bottom = 0 },
+	{ name = "iPhone 17 Pro", size = Vector2.new(874, 402), side = 60, bottom = 0 },
+	{ name = "iPhone SE", size = Vector2.new(667, 375), side = 0, bottom = 0 },
+	{ name = "the smallest", size = Vector2.new(568, 320), side = 0, bottom = 0 },
+	{ name = "iPad", size = Vector2.new(1024, 768), side = 0, bottom = 0 },
+	{ name = "iPad Pro", size = Vector2.new(1366, 1024), side = 0, bottom = 0 },
+}
+
+local function safeOf(screen: Screen): Vector2
+	return screen.size - Vector2.new(2 * screen.side, TOP + screen.bottom)
+end
+
+-- The screen's middle, where the ring is, from the safe area's top left.
+local function middleOf(screen: Screen): Vector2
+	return screen.size / 2 - Vector2.new(screen.side, TOP)
+end
+
+-- The closed glass as the game draws it on touch.
+local function drawnGlass(height: number): number
+	local view = ScopeRing.build()
+	local scope = ScopeTiming.new()
+	scope.amount, scope.closedFor = 1, 1
+	local draw: any = ScopeRing.draw
+	draw(view, scope, height, false, TOUCH)
+	local radius = view.eye.Size.X.Scale / 2 * height
+	view.gui:Destroy()
+	return radius
+end
+
+local function nearest(box: Rect, to: Vector2): number
+	return (to - to:Max(box.Min):Min(box.Max)).Magnitude
+end
+
+-- The ammo box while you aim, and your own Butter Fingers icon with its bar, which hang from the spot's corner.
+local function pieces(screen: Screen): (Rect, Rect)
+	local safe = safeOf(screen)
+	local scale = HudModel.scale(safe)
+	local corner = WeaponBarModel.scopedReload(safe)
+	local size = WeaponBarModel.RELOAD * scale
+	local box = Rect.new(corner.X, corner.Y - size.Y, corner.X + size.X, corner.Y)
+	local spot = WeaponBarModel.curseSpot(true, true)
+	local at = box.Min
+		+ Vector2.new(spot.X.Scale * size.X + spot.X.Offset * scale, spot.Y.Scale * size.Y + spot.Y.Offset * scale)
+	local holder = CurseFx.selfIcon(Instance.new("Frame"))
+	return box, Rect.new(at - Vector2.new(holder.Size.X.Offset, holder.Size.Y.Offset) * scale, at)
+end
+
+describe("ScopedHud.on", function()
+	local playerGui: Folder
+	local ring: ScreenGui
+
+	beforeEach(function()
+		playerGui = Instance.new("Folder")
+		ring = ScopeRing.build().gui
+	end)
+
+	afterEach(function()
+		playerGui:Destroy()
+		ring:Destroy()
+	end)
+
+	it("is on while the ring is drawn, and off the moment it isn't", function()
+		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false) -- no scope in the game yet
+		ring.Parent = playerGui
+		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false)
+		ring.Enabled = true
+		expect(ScopedHud.on(playerGui, TOUCH)).toBe(true)
+		ring.Enabled = false
+		expect(ScopedHud.on(playerGui, TOUCH)).toBe(false)
+	end)
+
+	it("leaves the HUD alone on a computer and a gamepad", function()
+		ring.Parent = playerGui
+		ring.Enabled = true
+		expect(ScopedHud.on(playerGui, Enum.PreferredInput.KeyboardAndMouse)).toBe(false)
+		expect(ScopedHud.on(playerGui, Enum.PreferredInput.Gamepad)).toBe(false)
+	end)
+end)
+
+describe("ScopedHud.glass", function()
+	it("is the closed glass the game draws on touch", function()
+		for _, height in { 320, 360, 1024 } do
+			expect(ScopedHud.glass(height)).toBeCloseTo(drawnGlass(height), 3)
+		end
+	end)
+end)
+
+describe("the ammo box while you look through the scope", function()
+	it("lies outside the glass, with your Butter Fingers icon", function()
+		for _, screen in SCREENS do
+			local glass = drawnGlass(screen.size.Y)
+			local box, icon = pieces(screen)
+			expect(`{screen.name} {nearest(box, middleOf(screen)) > glass}`).toBe(`{screen.name} true`)
+			expect(`{screen.name} {nearest(icon, middleOf(screen)) > glass}`).toBe(`{screen.name} true`)
+		end
+	end)
+
+	it("covers no button, and nothing leaves the safe area", function()
+		for _, screen in SCREENS do
+			local safe = safeOf(screen)
+			local box, icon = pieces(screen)
+			for name, button in TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }) do
+				for _, piece in { box, icon } do
+					local gap = nearest(piece, button.center) - button.size / 2
+					expect(`{screen.name} {name} {gap >= 0}`).toBe(`{screen.name} {name} true`)
+				end
+			end
+			expect(math.min(box.Min.X, box.Min.Y, icon.Min.X, icon.Min.Y)).toBeGreaterThanOrEqual(0)
+			expect(box.Max.X).toBeLessThanOrEqual(safe.X)
+		end
+	end)
+
+	it("sits over the buttons, where the right thumb doesn't lie", function()
+		for _, screen in SCREENS do
+			local box = pieces(screen)
+			local buttons = TouchLayout.compute(safeOf(screen), { left = 0, top = 0, right = 0, bottom = 0 })
+			local highest = TouchLayout.highest(buttons)
+			expect(box.Max.Y).toBeLessThanOrEqual(highest.center.Y - highest.size / 2)
+		end
+	end)
+
+	it("keeps its icon where it was without the scope", function()
+		expect(WeaponBarModel.curseSpot(true, false)).toEqual(WeaponBarModel.curseSpot(true))
+		expect(WeaponBarModel.curseSpot(false, false)).toEqual(WeaponBarModel.curseSpot(false))
+	end)
+end)
+
+describe("the health bar, played cards and round timer while you look through the scope", function()
+	local holder: Folder
+
+	beforeEach(function()
+		holder = Instance.new("Folder")
+	end)
+
+	afterEach(function()
+		holder:Destroy()
+	end)
+
+	local function build(hands: boolean): Hud.Hud
+		local hud = Hud.new(holder, { memeMode = true, reducedMotion = true, hands = hands })
+		for i = 1, HudModel.PLAYED_MAX do
+			Hud.addCard(hud, { name = `C{i}`, tier = "Common" })
+		end
+		return hud
+	end
+
+	local function rightEnd(hud: Hud.Hud): number
+		local right = hud.vitals.Position.X.Offset + hud.vitals.Size.X.Offset
+		for _, card in hud.fanCards do
+			right = math.max(right, hud.fan.Position.X.Offset + card.Position.X.Offset + card.Size.X.Offset)
+		end
+		return right * hud.scale.Scale
+	end
+
+	it("end before the glass, and the timer is gone", function()
+		for _, hands in { true, false } do
+			local hud = build(hands)
+			for _, screen in SCREENS do
+				local left = middleOf(screen).X - drawnGlass(screen.size.Y)
+				Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, left)
+				Hud.setTouch(hud, true)
+				expect(`{screen.name} {hands} {rightEnd(hud) <= left}`).toBe(`{screen.name} {hands} true`)
+				expect(hud.pill.Visible).toBe(false)
+			end
+			Hud.destroy(hud)
+		end
+	end)
+
+	it("keep room for the heart, the number and some of the bar", function()
+		for _, screen in SCREENS do
+			local left = middleOf(screen).X - drawnGlass(screen.size.Y)
+			local track = HudModel.trackSize(HudModel.vitalsWidth(safeOf(screen), true, left))
+			expect(track.X).toBeGreaterThan(1.5 * HudModel.HP_TAG)
+		end
+	end)
+
+	it("are as before once the ring is gone", function()
+		local hud, never = build(true), build(true)
+		for _, screen in SCREENS do
+			Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, 100)
+			Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y)
+			Hud.applyScale(never, safeOf(screen), middleOf(screen).Y)
+			expect(hud.pill.Visible).toBe(true)
+			expect(hud.vitals.Size).toEqual(never.vitals.Size)
+			for i, card in hud.fanCards do
+				expect(card.Position).toEqual(never.fanCards[i].Position)
+			end
+		end
+		Hud.destroy(hud)
+		Hud.destroy(never)
+	end)
+end)
+
+describe("what a thumb hits", function()
+	it("stays the size of the box it is without the scope", function()
+		for _, screen in SCREENS do
+			local box = pieces(screen)
+			expect(box.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+		end
+	end)
+end)
