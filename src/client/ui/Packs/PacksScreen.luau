@@ -144,6 +144,7 @@ export type Callbacks = {
 	toVote: () -> (), -- the vote's clock was pressed
 	-- Sounds for the part of a phase between two local times (PacksSounds); never the only signal.
 	cue: ((rows: string, from: number, to: number, levelUp: boolean) -> ())?,
+	click: (() -> ())?, -- X or DONE took a press
 }
 
 type Plate = { button: ImageButton, word: TextLabel, cell: number }
@@ -393,6 +394,13 @@ local tint = PacksModel.tint
 local function fresh(screen: Screen): boolean
 	local clock = screen.clock
 	return clock ~= nil and os.clock() - screen.startedAt < clock.summary + TAP_GUARD
+end
+
+local function click(screen: Screen)
+	local play = screen.callbacks.click
+	if play then
+		play()
+	end
 end
 
 local function memeMode(): boolean
@@ -1409,6 +1417,7 @@ end
 -- X. A double tap that skips to the summary must not close it too.
 function PacksScreen.close(screen: Screen)
 	if not (screen.phase == "Open" and fresh(screen)) then
+		click(screen)
 		PacksScreen.hide(screen)
 	end
 end
@@ -1630,6 +1639,7 @@ end
 function PacksScreen.finish(screen: Screen)
 	local clock = screen.clock
 	if screen.phase == "Open" and clock and not fresh(screen) then
+		click(screen)
 		if screen.match then
 			PacksScreen.hide(screen)
 			return

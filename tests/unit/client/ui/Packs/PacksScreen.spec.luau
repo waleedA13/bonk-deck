@@ -587,6 +587,31 @@ describe("PacksScreen.step", function()
 		expect(skipped.gui.Enabled).toBe(false)
 	end)
 
+	it("clicks once for a press X or DONE takes, and not for one they ignore", function()
+		local clicks = 0
+		local function click()
+			clicks += 1
+		end
+		local summary = at(1, "Summary")
+		summary.callbacks.click = click
+		PacksScreen.finish(summary)
+		PacksScreen.finish(summary) -- the cards are already leaving
+		expect(clicks).toBe(1)
+
+		local fresh = at(0.1, "Summary")
+		fresh.callbacks.click, fresh.gui.Enabled = click, true
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(1) -- a skip's double press
+		fresh.startedAt -= 0.5
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(2)
+
+		local match = at(1, "Summary")
+		match.callbacks.click, match.match = click, true
+		PacksScreen.finish(match) -- DONE between two matches closes the screen
+		expect(clicks).toBe(3)
+	end)
+
 	it("moves on by one beat a tap: the pack tears, a card comes, a card turns, the summary", function()
 		local screen, cuts = at(0, "Vend"), 0
 		screen.callbacks.skipped = function()
