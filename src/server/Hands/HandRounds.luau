@@ -46,6 +46,7 @@ export type Deps = {
 	deckOf: (id: number) -> { string }, -- a legal deck, Curses included
 	characterOf: (id: number) -> string?, -- the character card of the skin they wear now, "" for none; nil: not known yet
 	armed: (id: number) -> boolean, -- a card weapon is in slot 2
+	botCharacterCards: boolean, -- bots play the character card they hold
 }
 
 local HandRounds = {}
@@ -80,6 +81,7 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 		armed = function(id)
 			return WeaponStats.cardWeapon(id) ~= nil
 		end,
+		botCharacterCards = BotConfig.CharacterCards,
 	}
 end
 

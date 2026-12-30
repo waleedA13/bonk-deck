@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
+local BotConfig = require(ServerScriptService.Server.Bots.BotConfig)
 local BotSkins = require(ServerScriptService.Server.Bots.BotSkins)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -37,6 +38,7 @@ local sent: { [number]: Types.HandStatePayload } = {} -- the last hand each id w
 local plays: { string } = {}
 local cleared = 0
 local refusal: any = nil -- what the range and sight check says to every throw
+local rounds: HandRounds.Deps -- the fakes HandRounds runs on
 
 -- 25 upgrades, none twice in a row: enough for every deal of a match.
 local function upgrades(): { string }
@@ -144,7 +146,7 @@ beforeEach(function()
 		countPlay = function() end,
 		log = function() end,
 	})
-	HandRounds.use({
+	rounds = {
 		enabled = function()
 			return on
 		end,
@@ -158,7 +160,9 @@ beforeEach(function()
 		armed = function(id)
 			return armed[id] == true
 		end,
-	})
+		botCharacterCards = true,
+	}
+	HandRounds.use(rounds)
 end)
 
 afterEach(function()
@@ -563,6 +567,14 @@ describe("HandRounds bots", function()
 		expect(character(BOT)).toBeNil()
 	end)
 
+	it("never play a character card with their switch off (#430), not even one a leaver left them", function()
+		rounds.botCharacterCards = false
+		bot({ "Zoomies", "ThiccSkin" }, "HotSpring")
+		HandRounds.playAll(BOT, "Tank", NOW)
+		expect(#plays).toBe(2)
+		expect(character(BOT)).toBe("HotSpring")
+	end)
+
 	it("play one weapon card, their theme's, and keep the other for a later round", function()
 		bot({ "ChickenBlaster", "NoodleSniper" })
 		HandRounds.playAll(BOT, "Hitter", NOW)
@@ -727,6 +739,10 @@ describe("HandRounds.defaults", function()
 
 	it("is off with the config's switch", function()
 		expect(defaults(nil).enabled()).toBe(false)
+	end)
+
+	it("takes the switch for the bots' character cards from BotConfig (#430)", function()
+		expect(defaults(nil).botCharacterCards).toBe(BotConfig.CharacterCards)
 	end)
 
 	it("reads the character card from the skin the server says the player wears", function()
