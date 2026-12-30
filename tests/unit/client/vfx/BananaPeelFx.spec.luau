@@ -155,6 +155,7 @@ describe("BananaPeelFx", function()
 	it("drops a peel off whoever let it go, and one that lay there before just lies there", function()
 		bot(FLOOR + Vector3.new(5, 0, 0), -5)
 		bot(FLOOR + Vector3.new(40, 0, 0), -6)
+		bot(FLOOR + Vector3.new(0, 0, 17), -8)
 		BananaPeelFx.start(mesh)
 		local function height(owner: number): number
 			local server = block(FLOOR, owner)
@@ -168,6 +169,7 @@ describe("BananaPeelFx", function()
 			return up
 		end
 		expect(height(-5)).toBeGreaterThan(1)
+		expect(height(-8)).toBeGreaterThan(1) -- your own dash is over before your peel comes back from the server
 		expect(height(-6)).toBeCloseTo(0, 1) -- its owner is long gone from there
 		expect(height(-7)).toBeCloseTo(0, 1) -- and this one's isn't in the game any more
 	end)
