@@ -337,6 +337,23 @@ function CardIcons.drawMarks(row: Frame, userId: number, humanoid: Humanoid?): n
 	return marks
 end
 
+-- Everything over one fighter's head: their marks, their cards while you spectate (#421), the crown while they lead.
+function CardIcons.drawOver(
+	entry: Entry,
+	userId: number,
+	humanoid: Humanoid?,
+	build: CardIconsModel.Build?,
+	spectating: boolean,
+	leads: boolean,
+	wins: number?
+)
+	local width = drawRow(entry.row, CardIconsModel.overHead(build, spectating), function()
+		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
+		return entry.marks :: number
+	end)
+	CardIcons.markLeader(entry, humanoid, leads, wins, width)
+end
+
 local function redraw(s: State, userId: number)
 	if s.watchedRow and s.watched == userId then
 		drawRow(s.watchedRow, s.builds[userId])
@@ -348,11 +365,7 @@ local function redraw(s: State, userId: number)
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
 	local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-	local width = drawRow(entry.row, CardIconsModel.overHead(s.builds[userId], spectating), function()
-		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
-		return entry.marks :: number
-	end)
-	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
+	CardIcons.drawOver(entry, userId, humanoid, s.builds[userId], spectating, s.leader == userId, s.wins[userId])
 end
 
 -- The thrown Curse on one player changed: their marks do as its card hits, and as it runs out, which nobody sends.
@@ -482,7 +495,26 @@ local function findPill(s: State): GuiObject?
 	return pill
 end
 
--- Fade the round timer while any player's icon row is behind it (it always draws over billboards).
+-- The parts of `holder` you see, and where. A frame without a background only holds others, so they count instead.
+function CardIcons.shown(holder: Instance): { CardIconsModel.Rect }
+	local rects: { CardIconsModel.Rect } = {}
+	for _, child in holder:GetChildren() do
+		if not child:IsA("GuiObject") or not child.Visible then
+			continue
+		end
+		if child:IsA("Frame") and child.BackgroundTransparency >= 1 then
+			for _, rect in CardIcons.shown(child) do
+				table.insert(rects, rect)
+			end
+		else
+			table.insert(rects, { position = child.AbsolutePosition, size = child.AbsoluteSize })
+		end
+	end
+	return rects
+end
+
+-- Fade the round timer while anything over a head is behind it (it always draws over billboards). The outer boxes are
+-- only the cheap first test: both have empty corners, beside the crown and beside the faces (#421).
 local function updatePill(s: State, camera: Camera, dt: number)
 	local pill = findPill(s)
 	if pill == nil then
@@ -498,7 +530,10 @@ local function updatePill(s: State, camera: Camera, dt: number)
 			if onScreen and distance <= CardIconsModel.MAX_DISTANCE then
 				local size = entry.gui.AbsoluteSize
 				local topLeft = Vector2.new(point.X, point.Y) - size * (Vector2.new(0.5, 0.5) + entry.gui.SizeOffset)
-				if CardIconsModel.overlaps(rect, topLeft, size) then
+				if
+					CardIconsModel.overlaps(rect, topLeft, size)
+					and CardIconsModel.behind(CardIcons.shown(pill), CardIcons.shown(entry.gui), topLeft)
+				then
 					target = math.max(target, CardIconsModel.fade(entry.marks or 0))
 				end
 			end

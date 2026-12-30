@@ -245,6 +245,86 @@ describe("CardIcons.markLeader", function()
 	end)
 end)
 
+describe("CardIcons.drawOver (#421)", function()
+	local BOT = -8
+	local M = CardIconsModel
+
+	afterEach(function()
+		Curses.reset()
+		for _, gui in guis do
+			gui:Destroy()
+		end
+		table.clear(guis)
+	end)
+
+	-- BOT with two cards, as you see them: what is in their row, and their billboard.
+	local function seen(spectating: boolean, leads: boolean?): ({ string }, BillboardGui)
+		local bot = fighter("Bot3", "Sir Clucks")
+		local build = M.newBuild()
+		M.add(build, "Zoomies")
+		M.add(build, "ExtraCrispy")
+		CardIcons.drawOver(bot.entry, BOT, bot.humanoid, build, spectating, leads == true, nil)
+		local names = {}
+		for _, child in bot.entry.row:GetChildren() do
+			table.insert(names, child.Name)
+		end
+		table.sort(names)
+		return names, bot.entry.gui
+	end
+
+	it("shows no cards while you play, and all of them while you spectate", function()
+		local names, gui = seen(false)
+		expect(names).toEqual({})
+		expect(gui.Enabled).toBe(false)
+		names, gui = seen(true)
+		expect(names).toEqual({ "Icon1", "Icon2" })
+		expect(gui.Enabled).toBe(true)
+	end)
+
+	it("keeps a Curse's mark while you play", function()
+		Curses.receive({
+			target = BOT,
+			cardId = "SauceTrail",
+			endsAt = Workspace:GetServerTimeNow() + 10,
+			immune = false,
+		})
+		local names, gui = seen(false)
+		expect(names).toEqual({ "cursed" })
+		expect(gui.Enabled).toBe(true)
+		expect(gui.Size).toEqual(UDim2.fromOffset(M.MARK + 8, M.HEIGHT))
+	end)
+
+	it("keeps the Leader's marker while you play, closed up where the cards were", function()
+		local names, gui = seen(false, true)
+		expect(names).toEqual({})
+		expect(gui.Enabled).toBe(true)
+		expect(gui.Size.Y.Offset).toBe(M.marker(false, false).height)
+		names, gui = seen(true, true)
+		expect(names).toEqual({ "Icon1", "Icon2" })
+		expect(gui.Size.Y.Offset).toBe(M.marker(true, false).height)
+	end)
+end)
+
+describe("CardIcons.shown (#421)", function()
+	it("is only what you see: not a hidden part, and what a frame without a background holds, not the frame", function()
+		local function part(class: string, parent: Instance?, clear: boolean?): any
+			local made = Instance.new(class) :: any
+			made.BackgroundTransparency = if clear then 1 else 0
+			made.Parent = parent
+			return made
+		end
+		local timer = part("Frame", nil, true) -- on no screen its parts have no size, so count them
+		part("TextLabel", part("Frame", timer)) -- the sticker, with the clock on it: one
+		local faces = part("Frame", timer, true)
+		part("ImageLabel", faces)
+		part("TextLabel", faces, true) -- letters show without a background
+		Instance.new("UIListLayout").Parent = faces
+		expect(#CardIcons.shown(timer)).toBe(3)
+		faces.Visible = false
+		expect(#CardIcons.shown(timer)).toBe(1)
+	end)
+end)
+
 describe("CardIcons.drawMarks (#109)", function()
 	local BOT = -8
 

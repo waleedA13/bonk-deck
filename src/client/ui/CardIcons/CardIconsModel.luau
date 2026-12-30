@@ -106,7 +106,7 @@ end
 export type Marker = { name: number, dots: number, height: number, lift: number }
 
 -- Where the marker's parts start, px from the billboard's top, and the whole height with the icons. A part that isn't
--- there takes no room: `cards` is false before their first pick, `dots` for a bot, whose wins nobody sends. `lift` is
+-- there takes no room: `cards` is false with no card or mark to show, `dots` for a bot, whose wins nobody sends. `lift` is
 -- the SizeOffset that keeps the billboard's foot where everyone's is, so it grows up only.
 function CardIconsModel.marker(cards: boolean, dots: boolean): Marker
 	local name = CardIconsModel.CROWN.Y - CardIconsModel.TUCK
@@ -130,6 +130,18 @@ function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): 
 	local a, b = rect.position, rect.position + rect.size
 	local c, d = position, position + size
 	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
+end
+
+-- Whether any of a billboard's `parts`, from its top left corner at `at` on the screen, is behind one of the timer's.
+function CardIconsModel.behind(timer: { Rect }, parts: { Rect }, at: Vector2): boolean
+	for _, part in parts do
+		for _, piece in timer do
+			if CardIconsModel.overlaps(piece, at + part.position, part.size) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- How far the round timer fades over a row with `marks` marks.

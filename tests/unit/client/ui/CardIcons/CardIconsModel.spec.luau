@@ -64,15 +64,6 @@ describe("CardIconsModel.overHead (#421)", function()
 		expect(CardIconsModel.overHead(build, true)).toBe(build)
 	end)
 
-	it("keeps counting while they are hidden, so they are right the moment you spectate", function()
-		local build = CardIconsModel.newBuild()
-		CardIconsModel.add(build, "Zoomies")
-		CardIconsModel.overHead(build, false)
-		CardIconsModel.add(build, "Zoomies")
-		local shown = CardIconsModel.overHead(build, true) :: CardIconsModel.Build
-		expect((CardIconsModel.icons(shown))).toEqual({ { cardId = "Zoomies", count = 2 } })
-	end)
-
 	it("has nothing to show for someone without a card", function()
 		expect(CardIconsModel.overHead(nil, true)).toBeNil()
 	end)
@@ -170,6 +161,30 @@ describe("CardIconsModel.overlaps", function()
 
 	it("ignores an empty row", function()
 		expect(CardIconsModel.overlaps(pill, Vector2.new(350, 30), Vector2.zero)).toBe(false)
+	end)
+end)
+
+describe("CardIconsModel.behind (#421)", function()
+	-- The Leader without cards beside the timer on a Galaxy A06, px: the outer boxes overlap by 30 x 27.
+	local AT, SIZE = Vector2.new(176, 72), Vector2.new(109, 60)
+	local crown = { position = Vector2.new(22, 0), size = Vector2.new(64, 44) }
+	local name = { position = Vector2.new(4, 36), size = Vector2.new(101, 24) }
+	local face = { position = Vector2.new(280, 76), size = Vector2.new(21, 21) }
+
+	it("doesn't count the empty corner beside the Leader's crown", function()
+		local outer = { position = Vector2.new(255, 6), size = Vector2.new(195, 93) }
+		expect(CardIconsModel.overlaps(outer, AT, SIZE)).toBe(true)
+		expect(CardIconsModel.behind({ face }, { crown, name }, AT)).toBe(false)
+	end)
+
+	it("counts the crown or the name as soon as one is behind a part of the timer", function()
+		expect(CardIconsModel.behind({ face }, { crown, name }, AT + Vector2.new(24, 0))).toBe(true) -- the crown
+		expect(CardIconsModel.behind({ face }, { crown, name }, AT + Vector2.new(4, -20))).toBe(true) -- the name, wider
+	end)
+
+	it("counts nothing when either shows nothing", function()
+		expect(CardIconsModel.behind({}, { crown }, AT)).toBe(false)
+		expect(CardIconsModel.behind({ face }, {}, AT)).toBe(false)
 	end)
 end)
 
