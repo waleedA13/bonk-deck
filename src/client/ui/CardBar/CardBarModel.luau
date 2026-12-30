@@ -245,6 +245,12 @@ end
 -- A phone's hand, under the HUD's played cards at the left edge. The raised card comes up where the deck lay, always in
 -- the same spot. The others lie right of it: open as tiles, in one row or two, under the round timer and off the
 -- crosshair and the reload box; else as a deck.
+-- Whether a finger that was on the raised card for `held` seconds and slid `slid` px meant it. The card comes up where a
+-- walking thumb can land, and a used card is gone.
+function CardBarModel.isTap(held: number, slid: number): boolean
+	return held <= 0.4 and slid <= 10 -- the slip of ReloadBox, tried on a real phone
+end
+
 local function phoneLayout(
 	count: number,
 	selected: number,

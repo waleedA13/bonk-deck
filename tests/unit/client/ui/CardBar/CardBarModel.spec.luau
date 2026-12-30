@@ -755,6 +755,13 @@ describe("CardBarModel, the hand on a phone", function()
 		expect(CardBarModel.shape(hand, PHONE, 200)).toBe("Aim")
 	end)
 
+	it("uses the raised card for a tap, not for a walking thumb that lands on it", function()
+		expect(CardBarModel.isTap(0.1, 4)).toBe(true) -- a thumb always slips a little
+		expect(CardBarModel.isTap(0.3, 0)).toBe(true)
+		expect(CardBarModel.isTap(0.6, 0)).toBe(false) -- it rests there
+		expect(CardBarModel.isTap(0.1, 30)).toBe(false) -- a quick flick to walk
+	end)
+
 	it("changes nothing on a computer or a tablet: the card you hold is always up", function()
 		for _, screen in { PC, Vector2.new(1024, 710) } do
 			local hand = CardBarModel.new({ "ButterFingers", "Zoomies" })

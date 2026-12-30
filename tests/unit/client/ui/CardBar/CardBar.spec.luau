@@ -215,7 +215,7 @@ describe("CardBar on a phone", function()
 		local still, stillBar, stillHand = new(true)
 		CardBar.render(stillBar, stillHand, true, "Folded")
 		CardBar.render(stillBar, stillHand, true, "Aim")
-		local goal = card(stillBar, 3).Position
+		local goal, size = card(stillBar, 3).Position, card(stillBar, 3).Size
 		local moving, movingBar, movingHand = new(false)
 		CardBar.render(movingBar, movingHand, true, "Folded")
 		local from = card(movingBar, 3).Position
@@ -224,6 +224,8 @@ describe("CardBar on a phone", function()
 		expect(card(movingBar, 3).Position).never.toEqual(goal) -- on its way
 		task.wait(0.3)
 		expect(card(movingBar, 3).Position).toEqual(goal)
+		expect(card(movingBar, 3).Size).toEqual(size)
+		expect(size.X.Offset).toBeGreaterThan(0)
 		still:Destroy()
 		moving:Destroy()
 	end)

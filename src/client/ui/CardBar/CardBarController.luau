@@ -14,6 +14,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
+local TouchControls = require(script.Parent.Parent.Parent.Input.TouchControls)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
@@ -31,8 +32,6 @@ local STEPS: { [string]: { any } } = {
 local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven }
 local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "Packs", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
-
-local TAP = 0.4 -- s a finger may stay on the raised card and still use it
 
 type State = {
 	bar: CardBar.Bar,
@@ -204,15 +203,15 @@ function CardBarController.start()
 		connections = {},
 	}
 	state = s
-	-- On a phone it comes up where a walking thumb can land, and a used card is gone: only a short tap counts.
-	local down = 0
+	local landed, from = 0, Vector3.zero
 	s.bar.lifted.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			down = os.clock()
+		if TouchControls.isPress(input.UserInputType, input.UserInputState) then -- not one that slides on
+			landed, from = os.clock(), input.Position
 		end
 	end)
 	s.bar.lifted.Activated:Connect(function(input: InputObject)
-		if input.UserInputType ~= Enum.UserInputType.Touch or os.clock() - down <= TAP then
+		local touch = input.UserInputType == Enum.UserInputType.Touch
+		if not touch or CardBarModel.isTap(os.clock() - landed, (input.Position - from).Magnitude) then
 			use(s)
 		end
 	end)
