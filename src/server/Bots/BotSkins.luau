@@ -24,7 +24,8 @@ function BotSkins.body(id: number, skins: Instance?, players: { string }, rng: R
 	end
 	local least: { Model } = {} -- the skins the fewest others wear
 	local fewest = math.huge
-	for _, item in if skins then skins:GetChildren() else {} do
+	local items: { Instance } = if skins then skins:GetChildren() else {}
+	for _, item in items do
 		-- SkinService measures every skin it can use at start and leaves the others without
 		if item:IsA("Model") and item:GetAttribute("HeadOffset") ~= nil then
 			local count = wearers[item.Name] or 0
@@ -37,14 +38,18 @@ function BotSkins.body(id: number, skins: Instance?, players: { string }, rng: R
 			end
 		end
 	end
-	local skin = if #least > 0 then least[rng:NextInteger(1, #least)] else nil
+	if #least == 0 then
+		worn[id] = nil
+		return nil
+	end
+	local skin = least[rng:NextInteger(1, #least)]
 	for _, model in least do
 		if model.Name == worn[id] then
 			skin = model
 		end
 	end
-	worn[id] = if skin then skin.Name else nil
-	return if skin then skin:Clone() else nil
+	worn[id] = skin.Name
+	return skin:Clone()
 end
 
 -- The skin bot `id` wears; nil for the plain body, or before its first one.
