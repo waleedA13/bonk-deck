@@ -60,7 +60,7 @@ Viewmodel.REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
 
 local GUN_SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the weapon model's own studs to studs as drawn
 
--- The off arm's three parts and where they sit on the gun, relative to the model's pivot (restored after a card or a
+-- The off arm's parts and where they sit on the gun, relative to the model's pivot (restored after a card or a
 -- reload). `grip` is where the hand part holds things, `half` half its width in the gun's own units.
 type OffArm = {
 	hand: BasePart,
@@ -362,9 +362,7 @@ local function restoreOff(h: Held)
 	local off = h.off
 	if off and off.moved then
 		local pivot = h.model:GetPivot()
-		off.hand.CFrame, off.lower.CFrame, off.upper.CFrame =
-			pivot * off.hold[1], pivot * off.hold[2], pivot * off.hold[3]
-		off.sleeve.CFrame = ViewmodelArms.sleeveAt(off.upper, off.sleeve, "Left")
+		ViewmodelArms.place(off, "Left", pivot * off.hold[1], pivot * off.hold[2], pivot * off.hold[3])
 		off.moved = false
 	end
 end
@@ -608,8 +606,7 @@ local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
 		wrist:Lerp(ViewmodelCard.WRIST, weight),
 		elbow:Lerp(ViewmodelCard.ELBOW, weight)
 	)
-	off.hand.CFrame, off.lower.CFrame, off.upper.CFrame = handAt, lowerAt, upperAt
-	off.sleeve.CFrame = ViewmodelArms.sleeveAt(off.upper, off.sleeve, "Left")
+	ViewmodelArms.place(off, "Left", handAt, lowerAt, upperAt)
 	off.moved = true
 end
 

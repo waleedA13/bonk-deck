@@ -16,6 +16,7 @@ local ViewmodelArms = {}
 -- `lean`: see ViewmodelCard.blend.
 export type Side = { grip: CFrame, wrist: CFrame, elbow: CFrame, lean: number? }
 export type Pose = { Right: Side, Left: Side }
+export type Arm = { hand: BasePart, lower: BasePart, upper: BasePart, sleeve: BasePart }
 
 ViewmodelArms.PARTS = table.freeze({
 	"RightHand",
@@ -30,9 +31,7 @@ ViewmodelArms.PARTS = table.freeze({
 -- of 110, also while the gun swaps or reloads or a card is thrown. The upper arm itself can't be drawn longer: the
 -- skins' own sleeves have a slanted, uneven edge at the elbow, and stretched it tears (#443).
 ViewmodelArms.SLEEVE_LENGTH = 8
--- Where it starts, on that same way: late enough to stay out of a light cuff, early enough to fill the bend of the elbow.
-ViewmodelArms.SLEEVE_FROM = 0.15
-ViewmodelArms.SLEEVE_WIDTH = 0.85 -- times the upper arm's depth: just inside the skin's own sleeve
+ViewmodelArms.SLEEVE_WIDTH = 0.85 -- times the upper arm's depth: about as wide as the skin's own sleeve
 
 -- The colour of each skin's sleeve at the shoulder, read off its texture. A skin that isn't here gets Rook's.
 local sleeves: { [string]: Color3 } = {
@@ -64,14 +63,13 @@ local poses: { [string]: Pose } = {
 			lean = 30,
 		},
 	},
-	-- The left elbows here bend away from the camera: the other way you look into the shoulder (#443).
 	ChickenBlaster = {
-		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, 0) },
-		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, -20) },
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
+		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 	NoodleSniper = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, -20) },
+		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 }
 ViewmodelArms.POSES = table.freeze(poses)
@@ -140,16 +138,13 @@ local function along(upper: BasePart, side: string): (Vector3, Vector3)
 	return elbow, if way.Magnitude > 1e-3 then way else Vector3.yAxis * upper.Size.Y / 2
 end
 
--- Where `sleeve` goes on an upper arm: from the elbow along the arm. Viewmodel asks again when it moves the off hand.
-function ViewmodelArms.sleeveAt(upper: BasePart, sleeve: BasePart, side: string): CFrame
-	local elbow, way = along(upper, side)
+-- Puts an arm's parts where they go, and its sleeve with them: from the elbow along the upper arm.
+function ViewmodelArms.place(arm: Arm, side: string, handAt: CFrame, lowerAt: CFrame, upperAt: CFrame)
+	arm.hand.CFrame, arm.lower.CFrame, arm.upper.CFrame = handAt, lowerAt, upperAt
+	local elbow, way = along(arm.upper, side)
 	local depth: Vector3 = Vector3.zAxis
-	return upper.CFrame
-		* CFrame.fromMatrix(
-			elbow + way * ViewmodelArms.SLEEVE_FROM + way.Unit * sleeve.Size.X / 2,
-			way.Unit,
-			depth:Cross(way).Unit
-		)
+	arm.sleeve.CFrame = upperAt
+		* CFrame.fromMatrix(elbow + way.Unit * arm.sleeve.Size.X / 2, way.Unit, depth:Cross(way).Unit)
 end
 
 local function sleeveFor(character: Model, upper: BasePart, side: string): Part
@@ -172,9 +167,10 @@ local function sleeveFor(character: Model, upper: BasePart, side: string): Part
 end
 
 -- Hand on its grip, then forearm and upper arm through the wrist and elbow attachments.
-local function pose(hand: BasePart, lower: BasePart, upper: BasePart, side: string, at: Side)
-	hand.CFrame = at.grip * ViewmodelArms.grip(hand, side):Inverse()
-	lower.CFrame, upper.CFrame = ViewmodelArms.chain(hand, lower, upper, side, hand.CFrame, at.wrist, at.elbow)
+local function pose(arm: Arm, side: string, at: Side)
+	local handAt = at.grip * ViewmodelArms.grip(arm.hand, side):Inverse()
+	local lowerAt, upperAt = ViewmodelArms.chain(arm.hand, arm.lower, arm.upper, side, handAt, at.wrist, at.elbow)
+	ViewmodelArms.place(arm, side, handAt, lowerAt, upperAt)
 end
 
 -- Copies `character`'s arms, `size` times their own size, posed by `at` and pivoted at the grip (the origin).
@@ -204,9 +200,12 @@ function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
 	model:ScaleTo(size) -- before posing: the grips stay in the weapon's units, only the arms grow
 	for _, side in { "Right", "Left" } do
 		local hand, lower, upper = copies[side .. "Hand"], copies[side .. "LowerArm"], copies[side .. "UpperArm"]
-		pose(hand, lower, upper, side, if side == "Right" then at.Right else at.Left)
 		local sleeve = sleeveFor(character, upper, side)
-		sleeve.CFrame = ViewmodelArms.sleeveAt(upper, sleeve, side)
+		pose(
+			{ hand = hand, lower = lower, upper = upper, sleeve = sleeve },
+			side,
+			if side == "Right" then at.Right else at.Left
+		)
 		sleeve.Parent = model
 	end
 	local shirt = character:FindFirstChildOfClass("Shirt")

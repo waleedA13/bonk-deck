@@ -277,7 +277,7 @@ describe("ViewmodelArms.build", function()
 		expect(shown).toEqual({})
 	end)
 
-	it("starts each sleeve just past the elbow, along the arm and inside the skin's own sleeve (#443)", function()
+	it("starts each sleeve in the elbow, along the arm and inside the skin's own sleeve (#443)", function()
 		local arms = ViewmodelArms.build(skinned(), POSE, Viewmodel.ARMS_SIZE)
 		assert(arms, "built")
 		for _, side in { "Right", "Left" } do
@@ -286,7 +286,7 @@ describe("ViewmodelArms.build", function()
 			local elbow = (child(upper, side .. "ElbowRigAttachment") :: Attachment).WorldPosition
 			local shoulder = (child(upper, side .. "ShoulderRigAttachment") :: Attachment).WorldPosition
 			local start = sleeve.CFrame * Vector3.new(-sleeve.Size.X / 2, 0, 0)
-			expect((start - elbow:Lerp(shoulder, ViewmodelArms.SLEEVE_FROM)).Magnitude).toBeLessThan(1e-3)
+			expect((start - elbow).Magnitude).toBeLessThan(1e-3)
 			expect(sleeve.CFrame.RightVector:Dot((shoulder - elbow).Unit)).toBeGreaterThan(1 - 1e-4)
 			expect(sleeve.Size.Y).toBeLessThan(upper.Size.Z)
 			expect(sleeve.Anchored).toBe(true)
@@ -329,10 +329,18 @@ describe("ViewmodelArms.build", function()
 		local arms = ViewmodelArms.build(skinned(), POSE, Viewmodel.ARMS_SIZE)
 		assert(arms, "built")
 		arms:ScaleTo(arms:GetScale() * 0.17) -- as Viewmodel.dress does
-		local upper, sleeve = child(arms, "LeftUpperArm") :: BasePart, child(arms, "LeftSleeve") :: BasePart
-		local before = upper.CFrame:ToObjectSpace(sleeve.CFrame)
-		upper.CFrame = CFrame.new(3, -2, -4) * CFrame.Angles(0.3, 1.1, -0.4)
-		local after = upper.CFrame:ToObjectSpace(ViewmodelArms.sleeveAt(upper, sleeve, "Left"))
+		local arm: ViewmodelArms.Arm = {
+			hand = child(arms, "LeftHand") :: BasePart,
+			lower = child(arms, "LeftLowerArm") :: BasePart,
+			upper = child(arms, "LeftUpperArm") :: BasePart,
+			sleeve = child(arms, "LeftSleeve") :: BasePart,
+		}
+		local before = arm.upper.CFrame:ToObjectSpace(arm.sleeve.CFrame)
+		local handAt, lowerAt = CFrame.new(1, 0, -2), CFrame.new(2, -1, -3)
+		local upperAt = CFrame.new(3, -2, -4) * CFrame.Angles(0.3, 1.1, -0.4)
+		ViewmodelArms.place(arm, "Left", handAt, lowerAt, upperAt)
+		expect({ arm.hand.CFrame, arm.lower.CFrame, arm.upper.CFrame }).toEqual({ handAt, lowerAt, upperAt })
+		local after = upperAt:ToObjectSpace(arm.sleeve.CFrame)
 		expect((after.Position - before.Position).Magnitude).toBeLessThan(1e-4)
 		expect(after.RightVector:Dot(before.RightVector)).toBeGreaterThan(1 - 1e-5)
 	end)
