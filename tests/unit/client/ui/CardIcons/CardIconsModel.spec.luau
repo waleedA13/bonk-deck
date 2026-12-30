@@ -165,6 +165,7 @@ describe("CardIconsModel.overlaps", function()
 end)
 
 describe("CardIconsModel.behind (#421)", function()
+	local M = CardIconsModel
 	-- The Leader without cards beside the timer on a Galaxy A06, px: the outer boxes overlap by 30 x 27.
 	local AT, SIZE = Vector2.new(176, 72), Vector2.new(109, 60)
 	local crown = { position = Vector2.new(22, 0), size = Vector2.new(64, 44) }
@@ -173,18 +174,27 @@ describe("CardIconsModel.behind (#421)", function()
 
 	it("doesn't count the empty corner beside the Leader's crown", function()
 		local outer = { position = Vector2.new(255, 6), size = Vector2.new(195, 93) }
-		expect(CardIconsModel.overlaps(outer, AT, SIZE)).toBe(true)
-		expect(CardIconsModel.behind({ face }, { crown, name }, AT)).toBe(false)
+		expect(M.overlaps(outer, AT, SIZE)).toBe(true)
+		expect(M.behind({ face }, { crown, name }, AT)).toBe(false)
 	end)
 
-	it("counts the crown or the name as soon as one is behind a part of the timer", function()
-		expect(CardIconsModel.behind({ face }, { crown, name }, AT + Vector2.new(24, 0))).toBe(true) -- the crown
-		expect(CardIconsModel.behind({ face }, { crown, name }, AT + Vector2.new(4, -20))).toBe(true) -- the name, wider
+	it("doesn't count a round skull whose box only touches a round face with its corner", function()
+		local skull = { position = Vector2.new(4, 8), size = Vector2.new(M.MARK, M.MARK) }
+		local seen = Vector2.new(253, 82) -- on the A06: 17 x 7 px of the boxes overlap, and the pictures are apart
+		expect(M.behind({ face }, { skull }, seen)).toBe(false)
+		expect(M.behind({ face }, { skull }, seen - Vector2.new(0, 6))).toBe(true)
+	end)
+
+	it("counts the crown, the name or a win dot once one is behind a part of the timer", function()
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(30, 0))).toBe(true) -- the crown
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(10, -24))).toBe(true) -- the name, wider
+		local dot = { position = Vector2.zero, size = Vector2.new(M.DOT, M.DOT) }
+		expect(M.behind({ face }, { dot }, face.position + Vector2.new(5, 5))).toBe(true)
 	end)
 
 	it("counts nothing when either shows nothing", function()
-		expect(CardIconsModel.behind({}, { crown }, AT)).toBe(false)
-		expect(CardIconsModel.behind({ face }, {}, AT)).toBe(false)
+		expect(M.behind({}, { crown }, AT)).toBe(false)
+		expect(M.behind({ face }, {}, AT)).toBe(false)
 	end)
 end)
 

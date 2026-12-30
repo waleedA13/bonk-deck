@@ -14,6 +14,7 @@ CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.MARK = 40 -- px, a mark after the icons: the Curse on them, or that no more land (#109). 28 got lost beside the cards
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MARK_FADE = 0.92 -- and while a Curse's mark is: the timer is drawn over it, and made it pale
+CardIconsModel.TOUCH = 8 -- px: crown, skulls and faces are round, so boxes that overlap less only share empty corners
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
 
@@ -135,8 +136,10 @@ end
 -- Whether any of a billboard's `parts`, from its top left corner at `at` on the screen, is behind one of the timer's.
 function CardIconsModel.behind(timer: { Rect }, parts: { Rect }, at: Vector2): boolean
 	for _, part in parts do
+		local from = at + part.position
 		for _, piece in timer do
-			if CardIconsModel.overlaps(piece, at + part.position, part.size) then
+			local over = (from + part.size):Min(piece.position + piece.size) - from:Max(piece.position)
+			if math.min(over.X, over.Y) > CardIconsModel.TOUCH then
 				return true
 			end
 		end
