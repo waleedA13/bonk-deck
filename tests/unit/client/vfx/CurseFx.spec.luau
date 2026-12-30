@@ -66,6 +66,31 @@ describe("CurseFx.hangBeside (#266)", function()
 		CurseFx.hangBeside(icon, screens, -5)
 		expect(icon.SizeOffset).toEqual(Vector2.zero)
 	end)
+
+	it("hides the card while a wall hides the head it hangs over", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		local head = Instance.new("Part")
+		head.Anchored = true
+		head.CanCollide = false
+		head.CFrame = camera.CFrame * CFrame.new(0, 0, -20)
+		head.Parent = Workspace
+		local wall = head:Clone()
+		wall.CanCollide = true
+		wall.Transparency = 1 -- the maps' cover is an unseen box under the art
+		wall.Size = Vector3.new(6, 6, 1)
+		wall.CFrame = camera.CFrame * CFrame.new(0, 0, -10)
+		wall.Parent = Workspace
+		local icon = Instance.new("BillboardGui")
+		icon.Adornee = head
+		task.wait()
+		CurseFx.hangBeside(icon, nil, -5)
+		expect(icon.Enabled).toBe(false)
+		wall:Destroy()
+		task.wait()
+		CurseFx.hangBeside(icon, nil, -5)
+		expect(icon.Enabled).toBe(true)
+		head:Destroy()
+	end)
 end)
 
 describe("CurseFx.dropSplat (#145)", function()

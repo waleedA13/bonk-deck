@@ -60,6 +60,23 @@ function Fighters.find(id: number): Model?
 	return if player then player.Character else Fighters.bots()[id]
 end
 
+-- For a ray to a fighter's head: it stops at anything solid but the fighters themselves, as a shot does.
+function Fighters.sight(): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local bots = Workspace:FindFirstChild("Bots")
+	if bots then
+		params:AddToFilter(bots)
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			params:AddToFilter(player.Character)
+		end
+	end
+	return params
+end
+
 -- Whose body `part` belongs to, by combatant id.
 function Fighters.of(part: Instance): number?
 	local model = part:FindFirstAncestorWhichIsA("Model")

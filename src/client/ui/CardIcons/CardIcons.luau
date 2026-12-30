@@ -354,6 +354,8 @@ function CardIcons.drawOver(
 	CardIcons.markLeader(entry, humanoid, leads, wins, width)
 end
 
+function CardIcons.hideBehindWalls(_entries: { [number]: Entry }, _from: Vector3) end
+
 local function redraw(s: State, userId: number)
 	if s.watchedRow and s.watched == userId then
 		drawRow(s.watchedRow, s.builds[userId])
