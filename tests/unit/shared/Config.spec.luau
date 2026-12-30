@@ -1,10 +1,12 @@
 --!strict
 -- Round timing and draft rules (#2), as the plan states them (vault Ideas/Bonk Deck Merged Plan.md, "Match format").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local PacksModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Packs.PacksModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -17,14 +19,23 @@ describe("Config", function()
 		expect(Config.Round.StormStartSeconds < Config.Round.RoundSeconds).toBe(true)
 	end)
 
-	it("gives the match end 6 s of awards and 10 s of map vote, as agreed on #25", function()
-		expect(Config.Round.AwardsSeconds).toBe(6)
-		expect(Config.MapVote.Seconds).toBe(10)
+	it("gives the match end 10 s of awards and 12 s of map vote (waleedA13, 2026-12-29, after the playtest)", function()
+		expect(Config.Round.AwardsSeconds).toBe(10)
+		expect(Config.MapVote.Seconds).toBe(12)
 	end)
 
-	it("counts down 10 s in the lobby, 26 s between two matches with a vote (waleedA13, 2026-12-26)", function()
+	it("counts down 10 s in the lobby, 32 s between two matches with a vote", function()
 		expect(Config.Round.IntermissionSeconds).toBe(10)
-		expect(Config.Round.AwardsSeconds + Config.MapVote.Seconds + Config.Round.IntermissionSeconds).toBe(26)
+		expect(Config.Round.AwardsSeconds + Config.MapVote.Seconds + Config.Round.IntermissionSeconds).toBe(32)
+	end)
+
+	it("leaves time for two whole pack openings after a match, the first press 5 s in", function()
+		local opening = 0 -- the longest one, as OPEN PACK and VEND AGAIN count it
+		while not PacksModel.fits(opening) do
+			opening += 0.1
+		end
+		local matchEnd = Config.Round.AwardsSeconds + Config.MapVote.Seconds
+		expect(PacksModel.untilFight("MatchEnd", matchEnd, 5)).toBeGreaterThan(2 * opening)
 	end)
 
 	it("has the plan's match rules", function()
