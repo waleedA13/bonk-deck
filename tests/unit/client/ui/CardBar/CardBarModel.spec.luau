@@ -613,7 +613,7 @@ describe("CardBarModel, the hand on a phone", function()
 		end
 	end
 
-	it("rests as a deck that takes 3% of the smallest screen at most, however many cards", function()
+	it("rests as a deck a thumb hits at once, on 4% of the smallest screen at most, however many cards", function()
 		for _, screen in PHONES do
 			for count = 1, FULL do
 				local left, top, right, bottom = math.huge, math.huge, 0, 0
@@ -622,9 +622,9 @@ describe("CardBarModel, the hand on a phone", function()
 					right, bottom = math.max(right, card.right), math.max(bottom, card.bottom)
 				end
 				local share = (right - left) * (bottom - top) / (screen.X * screen.Y)
-				expect(`{screen.X} {count} {share <= 0.03}`).toBe(`{screen.X} {count} true`)
-				expect(right - left).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-				expect(bottom - top).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+				expect(`{screen.X} {count} {share <= 0.04}`).toBe(`{screen.X} {count} true`)
+				expect(right - left).toBeGreaterThanOrEqual(1.25 * UiStyle.MinTouch)
+				expect(bottom - top).toBeGreaterThanOrEqual(1.25 * UiStyle.MinTouch)
 			end
 		end
 	end)
@@ -632,7 +632,7 @@ describe("CardBarModel, the hand on a phone", function()
 	it("shows which card is up and that there are more: it lies upright on top, the others stick out", function()
 		for _, screen in PHONES do
 			for selected = 1, 6 do
-				local _, places, _, pile = CardBarModel.layout(6, selected, screen, false, "Folded")
+				local size, places, _, pile = CardBarModel.layout(6, selected, screen, false, "Folded")
 				local up = places[selected]
 				expect(up.rotation).toBe(0)
 				local last = up
@@ -643,7 +643,7 @@ describe("CardBarModel, the hand on a phone", function()
 						last = place
 					end
 				end
-				expect((pile.count :: Vector2).X).toBeGreaterThan(last.position.X + UiStyle.MinTouch)
+				expect((pile.count :: Vector2).X).toBeGreaterThan(last.position.X + size.X)
 			end
 		end
 	end)
@@ -683,6 +683,16 @@ describe("CardBarModel, the hand on a phone", function()
 			end
 		end)
 	end)
+
+	it(
+		"lays the tiles 8 px apart, so a thumb hits the right one; closer only when a big hand needs the room",
+		function()
+			for count, wide in { [6] = 8, [8] = 8, [FULL] = 4 } do
+				local cards = drawn(count, 1, Vector2.new(705, 280), "Open") -- a Galaxy A06
+				expect(cards[3].left - cards[2].right).toBeGreaterThanOrEqual(wide - 0.01)
+			end
+		end
+	)
 
 	it("never covers the crosshair, the round timer, the reload box or the weapon slots", function()
 		each(function(name, screen, _, cards)

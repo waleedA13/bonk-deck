@@ -228,6 +228,20 @@ describe("CardBar on a phone", function()
 		moving:Destroy()
 	end)
 
+	it("folds with a move too after a deal you only watched", function()
+		local still, stillBar, stillHand = new(true)
+		CardBar.render(stillBar, stillHand, true, "Folded")
+		local moving, bar, hand = new(false)
+		CardBar.render(bar, hand, true, "Open")
+		CardBar.deal(bar, hand, { 1, 2, 3 })
+		CardBar.render(bar, hand, true, "Open")
+		bar.deal = { at = os.clock() - 4, places = { 1, 2, 3 }, hand = (bar.deal :: any).hand } -- four seconds later
+		CardBar.render(bar, hand, true, "Folded")
+		expect(card(bar, 3).Position).never.toEqual(card(stillBar, 3).Position) -- on its way
+		still:Destroy()
+		moving:Destroy()
+	end)
+
 	it("keeps a value readable on a low tile", function()
 		local holder, bar, hand = new(true)
 		CardBar.render(bar, hand, true, "Open")

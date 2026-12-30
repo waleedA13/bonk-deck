@@ -32,6 +32,8 @@ local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.Ke
 local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "Packs", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
+local TAP = 0.4 -- s a finger may stay on the raised card and still use it
+
 type State = {
 	bar: CardBar.Bar,
 	mark: CurseMark.Mark,
@@ -202,8 +204,17 @@ function CardBarController.start()
 		connections = {},
 	}
 	state = s
-	s.bar.lifted.Activated:Connect(function()
-		use(s)
+	-- On a phone it comes up where a walking thumb can land, and a used card is gone: only a short tap counts.
+	local down = 0
+	s.bar.lifted.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			down = os.clock()
+		end
+	end)
+	s.bar.lifted.Activated:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch or os.clock() - down <= TAP then
+			use(s)
+		end
 	end)
 
 	action(context, "Use", USE, function()

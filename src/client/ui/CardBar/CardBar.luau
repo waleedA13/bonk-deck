@@ -291,6 +291,13 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?, shape
 	end
 	table.clear(bar.tweens)
 	bar.lifted.Rotation = 0 -- a deal cut short leaves it leaning
+	local deal = bar.deal
+	if deal then
+		local last = CardBarModel.dealStart(#deal.places, #deal.places) + CardBarModel.DEAL_SECONDS
+		if os.clock() > deal.at + last then
+			bar.deal = nil
+		end
+	end
 	local count = #hand.ids -- the model caps it
 	local used = #bar.stack:GetChildren() > count
 	local key = `{bar.blocked}:{handKey(hand)}`
@@ -337,15 +344,15 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?, shape
 			local goal = {
 				Position = UDim2.fromOffset(MARGIN + place.position.X, place.position.Y),
 				Rotation = place.rotation,
+				Size = UDim2.fromOffset(size.X, size.Y),
 			}
 			if moves and i ~= selected then
 				local tween = TweenService:Create(holder, FOLD, goal)
 				tween:Play()
 				table.insert(bar.tweens, tween)
 			else
-				holder.Position, holder.Rotation = goal.Position, goal.Rotation
+				holder.Position, holder.Rotation, holder.Size = goal.Position, goal.Rotation, goal.Size
 			end
-			holder.Size = UDim2.fromOffset(size.X, size.Y)
 			holder.ZIndex = place.order
 			holder.Visible = folded or i ~= selected -- its bigger copy stands in for it
 			local value = holder:FindFirstChild("Value", true)

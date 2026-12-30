@@ -18,13 +18,14 @@ CardBarModel.MAX_SHOWN = 10 -- #105's hand cap
 CardBarModel.LIFT_SCALE = 1.6 -- the selected card, against a stack card: wide enough to read its text on PC
 -- px, a phone's raised card: every name and effect fits at the smallest text, also a third longer
 CardBarModel.PHONE_CARD = Vector2.new(88, 102)
+CardBarModel.PHONE_DECK = Vector2.new(56, 80) -- its cards at rest: a thumb hits them at once in a fight
 CardBarModel.OPEN_SECONDS = 4 -- after your last tap a phone's hand folds into its deck again: time to read one effect
 CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile leans
 CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
 CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
 CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's open hand keeps free left of the screen's centre
 CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
-CardBarModel.TILE_GAP = 4 -- px between the cards of that hand
+CardBarModel.TILE_GAP, CardBarModel.TILE_WIDE = 4, 8 -- px between the cards of that hand: the least, and with room
 -- A phone's deck: each card behind sticks out this many px and leans this many degrees more, all of them no further
 -- than DECK_WIDE. The number of cards stands COUNT_GAP px beside it.
 CardBarModel.DECK_EDGE, CardBarModel.DECK_LEAN, CardBarModel.DECK_WIDE = 3, 1.5, 18
@@ -250,12 +251,15 @@ local function phoneLayout(
 	screen: Vector2,
 	shape: Shape
 ): (Vector2, { Place }, Lifted, Pile)
-	local size = Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
+	local folded = shape == "Folded"
+	local size = if folded
+		then CardBarModel.PHONE_DECK
+		else Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
 	local big, gap = CardBarModel.PHONE_CARD, CardBarModel.TILE_GAP
 	local top = HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP
 	local bottom, left = top + big.Y, big.X + gap
 	local behind = count - 1
-	local columns, rows = 1, 1
+	local columns, rows, step = 1, 1, 0
 	if shape == "Open" and behind > 0 then
 		local s = HudModel.scale(screen)
 		local box = WeaponBarModel.reloadLeft(screen.X, s) - CardBarModel.RELOAD_GAP
@@ -265,8 +269,8 @@ local function phoneLayout(
 		local timer = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s
 		local tile = Vector2.new((room + gap) / columns - gap, (bottom - timer + gap) / rows - gap)
 		size = size:Min(tile):Max(Vector2.one) -- a window has no size at first
+		step = math.min(size.X + CardBarModel.TILE_WIDE, (room + gap) / columns)
 	end
-	local folded = shape == "Folded"
 	local deck = if folded then Vector2.new(0, top) else Vector2.new(left, bottom - size.Y)
 	local edge = math.min(CardBarModel.DECK_EDGE, CardBarModel.DECK_WIDE / math.max(behind, 1))
 	local places: { Place } = {}
@@ -277,7 +281,7 @@ local function phoneLayout(
 			continue
 		elseif shape == "Open" then
 			local across, down = slot % columns, rows - 1 - slot // columns
-			local position = Vector2.new(left + across * (size.X + gap), bottom - size.Y - down * (size.Y + gap))
+			local position = Vector2.new(left + across * step, bottom - size.Y - down * (size.Y + gap))
 			places[i] = { position = position, rotation = 0, order = slot }
 		else
 			local lean = math.min(CardBarModel.MAX_LEAN, slot * CardBarModel.DECK_LEAN)
@@ -370,7 +374,7 @@ CardBarModel.REASON_GAP = 6 -- px between it and the raised card, a readied one 
 -- Where that line goes: above the raised card. On a phone that is over the played cards, for the moment it shows, and
 -- left of the HUD's round timer, which hangs at the same height.
 function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Box
-	local _, _, lifted, pile = CardBarModel.layout(count, selected, screen, edge)
+	local _, _, lifted = CardBarModel.layout(count, selected, screen, edge)
 	local right = screen.X
 	if isPhone(screen) then
 		right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
@@ -378,9 +382,6 @@ function CardBarModel.reasonPlace(count: number, selected: number, screen: Vecto
 	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
 	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
 	local over = lifted.position.Y - lifted.rise - CardBarModel.REASON_GAP
-	if pile.count then
-		over = math.min(over, pile.count.Y)
-	end
 	return {
 		position = Vector2.new(
 			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
