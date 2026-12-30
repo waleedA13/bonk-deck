@@ -180,9 +180,9 @@ describe("CardIconsModel.behind (#421)", function()
 
 	it("doesn't count a round skull whose box only touches a round face with its corner", function()
 		local skull = { position = Vector2.new(4, 8), size = Vector2.new(M.MARK, M.MARK) }
-		local seen = Vector2.new(253, 82) -- on the A06: 17 x 7 px of the boxes overlap, and the pictures are apart
+		local seen = Vector2.new(242, 39) -- on the A06: 6 x 11 px of the boxes overlap, and the pictures are apart
 		expect(M.behind({ face }, { skull }, seen)).toBe(false)
-		expect(M.behind({ face }, { skull }, seen - Vector2.new(0, 6))).toBe(true)
+		expect(M.behind({ face }, { skull }, seen + Vector2.new(6, 0))).toBe(true)
 	end)
 
 	it("counts the crown, the name or a win dot once one is behind a part of the timer", function()
