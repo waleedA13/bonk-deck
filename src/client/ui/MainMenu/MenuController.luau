@@ -171,7 +171,10 @@ local function topBarButton(
 	end
 	show()
 	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(show))
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		MenuController.cue("Press")
+		onPress()
+	end)
 end
 
 -- Opens LEAVE THE MATCH? over whatever the match shows (the draft and the map vote too). Not over the menu itself.

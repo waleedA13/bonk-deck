@@ -43,7 +43,7 @@ end
 local function holdsAnyMotion(s: CardFxModel.State, id: number): boolean
 	return CardFxModel.holds(s, id, "MoonShoes")
 		or CardFxModel.holds(s, id, "TripleJump")
-		or CardFxModel.holds(s, id, "GravityIsOptional")
+		or (id == Players.LocalPlayer.UserId and CardFxModel.holds(s, id, "GravityIsOptional")) -- sounds only, so yours
 end
 
 -- GlideController pulls your own body up while it slows a fall.
@@ -126,6 +126,8 @@ function CardActiveFx.refresh(s: CardFxModel.State)
 		reload = nil
 	end
 	local snacks = CardFxModel.holds(s, me.UserId, "SnackBreak")
+	-- shortcut: `Healing` is one flag for every healing card, so with Hot Spring on too this may crunch for that one;
+	-- give each its own when players mix them up.
 	if snacks and heal == nil then
 		heal = me:GetAttributeChangedSignal("Healing"):Connect(function()
 			if state and me:GetAttribute("Healing") == true then

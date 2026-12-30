@@ -42,7 +42,7 @@ local function update()
 		local fade =
 			TweenService:Create(player, Music.FADE, { Volume = if on then AudioConfig.Tracks[name].volume else 0 })
 		fade.Completed:Once(function(state)
-			if state == Enum.PlaybackState.Completed and not on then -- a newer fade cancels this one
+			if state == Enum.PlaybackState.Completed and not playing[name] then -- a newer fade cancels this one
 				player:Stop()
 			end
 		end)
