@@ -622,10 +622,11 @@ describe("PacksScreen.step", function()
 		local clock = screen.clock :: PacksModel.Clock
 		local tear, flips = clock.beats[1], clock.flips
 		local function tap(from: number, to: number)
-			screen.startedAt = os.clock() - from
+			local before = os.clock()
+			screen.startedAt = before - from
 			PacksScreen.skip(screen)
-			local shows = os.clock() - screen.startedAt
-			expect(`{from}: {math.abs(shows - to) < 0.05}`).toBe(`{from}: true`)
+			local shown = screen.startedAt + to -- the moment `to` shows: during this tap, however slow the machine is
+			expect(`{from}: {shown > before - 0.01 and shown < os.clock() + 0.01}`).toBe(`{from}: true`)
 		end
 		tap(0.4, 0.4) -- the second tap of a double tap on VEND
 		tap(0.6, tear)

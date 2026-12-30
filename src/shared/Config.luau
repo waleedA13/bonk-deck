@@ -19,8 +19,9 @@ local Config = table.freeze({
 		-- the lobby countdown before round 1, once enough players are in (waleedA13, 2026-12-26; 15 before)
 		IntermissionSeconds = 10,
 		-- #25: the awards, which open the match end. The map vote follows with its own MapVote.Seconds; with no vote the
-		-- match end is over with them. The awards screen counts back from their end by the same 6 (AwardRules.SHOW_SECONDS).
-		AwardsSeconds = 6,
+		-- match end is over with them. The awards screen counts back from their end by the same 10 (AwardRules.SHOW_SECONDS).
+		-- 10 and the vote's 12 are waleedA13's (2026-12-29, after the playtest; 6 and 10 before): time to open two packs.
+		AwardsSeconds = 10,
 		IntermissionRespawnSeconds = 3, -- PLACEHOLDER (#13): respawn delay when knocked out outside a round
 	}),
 
@@ -243,7 +244,7 @@ local Config = table.freeze({
 	-- The vote for the next map (#128). It opens when the awards end (Round.AwardsSeconds) and closes with the match
 	-- end; the winner loads at the start of the Intermission.
 	MapVote = table.freeze({
-		Seconds = 10, -- PLACEHOLDER (#13, #25): long enough to read two cards and tap
+		Seconds = 12, -- read two cards and tap, and open packs meanwhile (see Round.AwardsSeconds)
 		RequestsPerSecond = 4, -- MapVote rate limit; a player changing their mind taps at most about twice a second
 		TallyEverySeconds = 0.25, -- MapVoteTally goes to everyone at most this often; changes in between are batched
 	}),
