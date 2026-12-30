@@ -22,15 +22,21 @@ local function halfWidth(distance: number, width: number): number
 end
 
 -- The nearest target in range whose body the crosshair is on (it hides any behind it): its index and how far off
--- the crosshair it is, in degrees.
-function AimRules.pickTarget(origin: Vector3, look: Vector3, targets: { Vector3 }, maxRange: number): (number?, number)
+-- the crosshair it is, in degrees. `widths`: how wide each target is, in studs; an R15 body without it.
+function AimRules.pickTarget(
+	origin: Vector3,
+	look: Vector3,
+	targets: { Vector3 },
+	maxRange: number,
+	widths: { number }?
+): (number?, number)
 	local best, bestAngle, bestDistance = nil, math.huge, maxRange
 	for i, position in targets do
 		local offset = position - origin
 		local distance = offset.Magnitude
 		if distance >= 0.5 and distance <= bestDistance then
 			local angle = math.deg(math.acos(math.clamp(offset.Unit:Dot(look.Unit), -1, 1)))
-			if angle <= halfWidth(distance, AimRules.Config.BodyWidth) then
+			if angle <= halfWidth(distance, if widths then widths[i] else AimRules.Config.BodyWidth) then
 				best, bestAngle, bestDistance = i, angle, distance
 			end
 		end
