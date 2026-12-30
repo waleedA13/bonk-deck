@@ -9,6 +9,7 @@ local Client = StarterPlayer.StarterPlayerScripts.Client
 local HitFeel = require(Client.vfx.HitFeel)
 local OtherGuns = require(Client.sfx.OtherGuns)
 local Sfx = require(Client.sfx.Sfx)
+local SoundManifest = require(Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -31,6 +32,15 @@ describe("OtherGuns.pick", function()
 		expect(OtherGuns.pick(busy, 50, 5)).toBe(2)
 		expect(OtherGuns.pick(busy, 90, 5)).toBeNil()
 		expect(OtherGuns.pick(busy, 120, 5)).toBeNil()
+	end)
+end)
+
+describe("OtherGuns.seconds", function()
+	it("is as long as a gun is heard: a silent voice must not keep a farther gun quiet", function()
+		expect(OtherGuns.seconds("ChickenFire")).toBeLessThan(0.25) -- its next shot: one shooter, one voice
+		expect(OtherGuns.seconds("ChickenFire")).toBeGreaterThan(0.1)
+		expect(OtherGuns.seconds("NoodleFire")).toBeCloseTo(0.359 / 0.55, 2) -- its longest layer, at that one's speed
+		expect(OtherGuns.seconds("PistolFire")).toBeLessThan(0.55) -- whole files, 0.3 to 0.5 s
 	end)
 end)
 
@@ -105,6 +115,48 @@ describe("OtherGuns", function()
 			for _, name in HitFeel.FIRE_SOUND do
 				expect(emitter:FindFirstChild(name)).never.toBeNil()
 			end
+			for _, player in emitter:GetChildren() do
+				local out = player:FindFirstChildOfClass("Wire") :: Wire
+				expect(out.SourceInstance).toBe(player)
+				expect(out.TargetInstance).toBe(emitter) -- or it plays and nobody hears it
+			end
+		end
+	end)
+
+	it("plays every layer of the gun, late ones too, all under your own gun's level", function()
+		OtherGuns.play("NoodleFire", Vector3.zero)
+		local emitter: AudioEmitter? = nil
+		for _, one in emitters() do
+			emitter = if #sounding(one) > 0 then one else emitter
+		end
+		task.wait(0.45) -- the last layer comes 0.335 s after the shot
+		local layers = {}
+		for _, player in (emitter :: AudioEmitter):GetChildren() do
+			if player.Name == "NoodleFire" then
+				table.insert(layers, player :: AudioPlayer)
+			end
+		end
+		local parts = SoundManifest.parts(SoundManifest.Sounds.NoodleFire)
+		expect(#layers).toBe(#parts)
+		for p = 2, #parts do -- the first has several takes, each with a level of its own
+			local _, own = SoundManifest.playback(parts[p], 1)
+			expect(layers[p].Volume).toBeCloseTo(own * OtherGuns.VOLUME, 4)
+		end
+	end)
+
+	it("silences the far shot whose voice a near one takes, also what of it was still to come", function()
+		for _ = 1, OtherGuns.VOICES do
+			OtherGuns.play("NoodleFire", Vector3.new(90, 0, 0))
+		end
+		OtherGuns.play("PistolFire", Vector3.new(12, 0, 0))
+		local near: AudioEmitter? = nil
+		for _, one in emitters() do
+			near = if (one.Parent :: Attachment).WorldPosition.X < 50 then one else near
+		end
+		expect(sounding(near :: AudioEmitter)).toEqual({ "PistolFire" })
+		for _ = 1, 10 do
+			task.wait(0.04)
+			expect(table.find(sounding(near :: AudioEmitter), "NoodleFire")).toBeNil()
 		end
 	end)
 

@@ -38,6 +38,10 @@ local function takeOf(part: SoundManifest.Sound, i: number): number
 	return (i - 1) % #part.ids + 1
 end
 
+function OtherGuns.seconds(_name: string): number
+	return SECONDS
+end
+
 -- The voice for a shot `distance` studs away: the one free the longest, else the farthest shot's if that is farther.
 function OtherGuns.pick(from: { Heard }, distance: number, now: number): number?
 	local free, freeAt = nil :: number?, now
