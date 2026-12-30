@@ -212,6 +212,7 @@ end
 
 export type Clock = {
 	vend: TimingKey, -- the drop plays at the best card's pace (its hint climbs that far)
+	tear: number, -- the pack tears open, seconds from the result
 	keys: { TimingKey }, -- each flip's timeline, in reveal order
 	flips: { number }, -- each flip's start, seconds from the result
 	summary: number,
@@ -229,13 +230,21 @@ function PacksModel.clock(cards: { Types.PackCard }): Clock
 			best = key
 		end
 	end
-	local t = PacksTimeline.length((PacksTiming :: any)[`Vend{best}`])
+	local rows: { PacksTiming.Row } = (PacksTiming :: any)[`Vend{best}`]
+	local tear = 0
+	for _, row in rows do
+		if row.layer == "WhiteFlash" then
+			tear = row.t0
+			break
+		end
+	end
+	local t = PacksTimeline.length(rows)
 	local flips: { number } = {}
 	for _, key in keys do
 		table.insert(flips, t)
 		t += PacksTimeline.length((PacksTiming :: any)[`Flip{key}`])
 	end
-	return { vend = best, keys = keys, flips = flips, summary = t }
+	return { vend = best, tear = tear, keys = keys, flips = flips, summary = t }
 end
 
 local LOOK_SECONDS = 2 -- for the server's answer, and a look at the cards

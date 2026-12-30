@@ -11,6 +11,7 @@ local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
 local LunchScene = require(Packs.Parent.MainMenu.LunchScene)
 local PacksModel = require(Packs.PacksModel)
 local PacksScreen = require(Packs.PacksScreen)
+local PacksSounds = require(Packs.PacksSounds)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -584,6 +585,41 @@ describe("PacksScreen.step", function()
 		skipped.startedAt -= 0.5
 		PacksScreen.close(skipped)
 		expect(skipped.gui.Enabled).toBe(false)
+	end)
+
+	it("moves on by one beat a tap: the pack tears, each card, the summary", function()
+		local screen, cuts = at(0.4, "Vend"), 0
+		screen.callbacks.skipped = function()
+			cuts += 1
+		end
+		local clock = screen.clock :: PacksModel.Clock
+		local function shows(): number
+			return os.clock() - screen.startedAt
+		end
+		PacksScreen.skip(screen)
+		expect(shows() < 0.5).toBe(true) -- the second tap of a double tap on VEND
+		expect(clock.tear > 0.5 and clock.tear < clock.flips[1]).toBe(true)
+		screen.startedAt -= 0.6
+		for i, beat in { clock.tear, clock.flips[1], clock.flips[2], clock.flips[3], clock.summary } do
+			PacksScreen.skip(screen)
+			expect(`{i}: {math.abs(shows() - beat) < 0.05}`).toBe(`{i}: true`)
+			PacksScreen.skip(screen)
+			expect(`{i}: {math.abs(shows() - beat) < 0.05}`).toBe(`{i}: true`) -- a thumb that hammers sees every beat
+			screen.startedAt -= 0.5
+		end
+		PacksScreen.skip(screen)
+		expect(shows() < clock.summary + 0.6).toBe(true)
+		expect(cuts).toBe(5)
+	end)
+
+	it("starts only the new beat's sounds after a tap", function()
+		local screen, heard = at(1, "Vend"), {} :: { string }
+		screen.callbacks.cue = function(rows: string, from: number, to: number)
+			table.insert(heard, table.concat(PacksSounds.between(rows, from, to, false), " "))
+		end
+		PacksScreen.skip(screen)
+		PacksScreen.step(screen)
+		expect(heard).toEqual({ "PackOpen" }) -- without the hints it jumped over
 	end)
 
 	it("keeps the sticker and its level bar over the card while it slides back into the row", function()

@@ -253,9 +253,15 @@ describe("PacksModel.clock", function()
 		expect(mixed.keys).toEqual({ "Mid", "Mid", "Goated" })
 	end)
 
-	it("keeps a three-card open between 4 and 11 seconds (a tap skips it)", function()
+	it("keeps a three-card open between 4 and 11 seconds (taps shorten it)", function()
 		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
 		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 11).toBe(true)
+	end)
+
+	it("knows when the pack tears: on its white flash", function()
+		expect(near(clockOf("Mid", "Mid", "Mid").tear, 1.88)).toBe(true)
+		expect(near(clockOf("Mid", "Mid", "Based").tear, 2.43)).toBe(true)
+		expect(near(clockOf("Mid", "Mid", "Goated").tear, 3.13)).toBe(true)
 	end)
 
 	it("lets a pack be opened between matches only while the longest one still ends before the fight", function()

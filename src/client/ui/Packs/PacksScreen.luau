@@ -49,7 +49,7 @@ local SHINE_WIDTH = 820
 local CARD_SCALE = 2.4 -- UiKit.card is built at 1 / this, so its words and outlines grow with it
 local SUMMARY_HOLD = 0.6 -- the summary waits here for the player; after it the timeline closes
 local SLOTS = 3 -- shortcut: the timeline spreads exactly three cards, retime it if Config.Packs.CardsPerPack changes
-local TAP_GUARD = 0.5 -- seconds a new button ignores presses, so a double tap on VEND can't skip the show or open another
+local TAP_GUARD = 0.5 -- seconds a new button or beat ignores presses: a double tap can't skip one or open another pack
 local CELLS = Config.Packs.MaxCardLevel
 local CELL_STEP = 58
 
@@ -140,7 +140,7 @@ local CRACKS = {
 export type Callbacks = {
 	vend: () -> (),
 	idle: () -> (), -- the machine is ready again
-	skipped: () -> (), -- the show was cut short
+	skipped: () -> (), -- a press moved the show on
 	toVote: () -> (), -- the vote's clock was pressed
 	-- Sounds for the part of a phase between two local times (PacksSounds); never the only signal.
 	cue: ((rows: string, from: number, to: number, levelUp: boolean) -> ())?,
@@ -1604,13 +1604,24 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 	focus(screen, screen.skipButton)
 end
 
--- Straight to the summary. Nothing is lost: the server saved the cards before it answered.
+-- A press moves the show on to its next beat: the pack tears, each card, the summary. Not straight to the end: a thumb
+-- keeps tapping on a phone, and one stray tap threw the whole opening away (playtest, 29 Dec 2026).
 function PacksScreen.skip(screen: Screen)
 	local clock = screen.clock
-	local elapsed = os.clock() - screen.startedAt
-	if screen.phase == "Open" and clock and elapsed >= TAP_GUARD and elapsed < clock.summary then
-		screen.startedAt = os.clock() - clock.summary
-		screen.callbacks.skipped()
+	if screen.phase ~= "Open" or clock == nil then
+		return
+	end
+	local elapsed, began = os.clock() - screen.startedAt, 0
+	for _, beat in { clock.tear, clock.flips[1], clock.flips[2], clock.flips[3], clock.summary } do
+		if elapsed < beat then
+			if elapsed - began >= TAP_GUARD then
+				screen.startedAt = os.clock() - beat
+				screen.last.t = beat - 0.01 -- no sound of what was jumped over
+				screen.callbacks.skipped()
+			end
+			return
+		end
+		began = beat
 	end
 end
 
