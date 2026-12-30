@@ -293,12 +293,7 @@ describe("FxController.practiceHit", function()
 		table.clear(shown)
 		swap()
 		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
-			(FxController :: any).practiceHit({
-				attacker = 7,
-				victim = 0,
-				weaponId = weaponId,
-				position = Vector3.yAxis,
-			})
+			FxController.practiceHit({ attacker = 7, victim = 0, weaponId = weaponId, position = Vector3.yAxis })
 		end
 	end)
 	afterEach(swap)

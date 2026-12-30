@@ -8,7 +8,8 @@
 -- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
 -- custom camera and never turns the mouse's view. Nothing here is sent to the server: the server still checks every
 -- shot, and a modified client gains nothing it couldn't do by moving its own camera.
--- Targets: other players' and bots' (#22) living characters that aren't ragdolled.
+-- Targets: other players' and bots' (#22) living characters that aren't ragdolled, and in the Practice Range (#24)
+-- whatever stands there.
 -- Spec (targets): tests/unit/client/Input/AimController.spec.luau
 
 local GuiService = game:GetService("GuiService")
@@ -40,6 +41,10 @@ local MOUSE_INPUTS = {
 
 local AimController = {}
 
+-- The Practice Range's targets that stand right now, each with the point to aim at: RangeController sets this, nil
+-- elsewhere.
+AimController.practiceTargets = nil :: (() -> { [Model]: Vector3 })?
+
 local function addTarget(positions: { Vector3 }, models: { Model }, character: Model?)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -65,6 +70,13 @@ function AimController.targetsOf(me: Player): ({ Vector3 }, { Model })
 	end
 	for _, body in Fighters.bots() do
 		addTarget(positions, models, body)
+	end
+	local practiceTargets = AimController.practiceTargets
+	if practiceTargets then
+		for model, position in practiceTargets() do
+			table.insert(positions, position)
+			table.insert(models, model)
+		end
 	end
 	return positions, models
 end

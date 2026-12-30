@@ -27,7 +27,7 @@ local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
-local CombatFx = require(script.Parent.Parent.vfx.CombatFx)
+local AimController = require(script.Parent.Parent.Input.AimController)
 local FxController = require(script.Parent.Parent.vfx.FxController)
 local RangeEntry = require(script.Parent.RangeEntry)
 local RangeLook = require(script.Parent.RangeLook)
@@ -281,19 +281,26 @@ local function centreOf(target: Target): Vector3
 	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
 end
 
+-- Every target a shot can hit right now, the two buddies too.
+local function standing(): { Target }
+	local up: { Target } = {}
+	local function add(target: Target?)
+		if target and target.up then
+			table.insert(up, target)
+		end
+	end
+	for _, target in targets do
+		add(target)
+	end
+	add(strafer)
+	add(lobber)
+	return up
+end
+
 local function landHit(target: Target, at: Vector3, weaponId: any)
 	local t = now()
 	stats.hits += 1
-	local camera = Workspace.CurrentCamera
-	CombatFx.playHit(
-		{ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at } :: any,
-		player.UserId,
-		if camera then camera.CFrame.Position else nil,
-		nil,
-		nil,
-		nil,
-		if camera then camera.FieldOfView else nil
-	)
+	FxController.practiceHit({ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at })
 	if target.kind == "Dummy" then
 		play(target, "Flinch")
 	else
@@ -321,29 +328,21 @@ local function onShot(payload: Types.FirePayload)
 	local direction = payload.direction.Unit
 	local id = heldWeapon()
 	local weapon = WeaponConfig.Weapons[id]
-	local standing: { Target } = {}
+	local up = standing()
 	local spots: { RangeRules.Spot } = {}
-	local function consider(target: Target?)
-		if target and target.up then
-			table.insert(standing, target)
-			table.insert(spots, {
-				centre = centreOf(target),
-				radius = AIM[target.kind].radius + weapon.projectileRadius,
-			})
-		end
+	for _, target in up do
+		table.insert(spots, {
+			centre = centreOf(target),
+			radius = AIM[target.kind].radius + weapon.projectileRadius,
+		})
 	end
-	for _, target in targets do
-		consider(target)
-	end
-	consider(strafer)
-	consider(lobber)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character :: Instance }
 	local wall = Workspace:Raycast(payload.origin, direction * RangeRules.HIT_RANGE, params)
 	local index, distance = RangeRules.nearest(payload.origin, direction, spots, wall and wall.Distance)
 	if index and distance then
-		landHit(standing[index], payload.origin + direction * distance, id)
+		landHit(up[index], payload.origin + direction * distance, id)
 	end
 end
 
@@ -572,6 +571,13 @@ local function begin()
 	action.Pressed:Connect(reset)
 
 	FxController.onShot = onShot
+	AimController.practiceTargets = function() -- auto-fire on touch shoots at them like at players in a match
+		local aims: { [Model]: Vector3 } = {}
+		for _, target in standing() do
+			aims[target.model] = centreOf(target)
+		end
+		return aims
+	end
 	RunService.RenderStepped:Connect(update)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 	task.spawn(function()

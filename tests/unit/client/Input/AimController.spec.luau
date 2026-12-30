@@ -79,12 +79,12 @@ describe("AimController.targetsOf in the Practice Range (#24)", function()
 	end
 
 	afterEach(function()
-		(AimController :: any).practiceTargets = nil
+		AimController.practiceTargets = nil
 	end)
 
 	it("aims at a target that stands, where the range says its middle is, and lets go once it is down", function()
 		local standing = { [board] = spot }
-		(AimController :: any).practiceTargets = function()
+		AimController.practiceTargets = function()
 			return standing
 		end
 		expect(aimPoint()).toEqual(spot)

@@ -145,6 +145,15 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	CardActiveFx.onHit(cards, payload)
 end
 
+-- You hit a Practice Range target (#24): seen and heard like your hit in a match. It is on your screen only, so no
+-- HitLanded comes for it and RangeController calls this. No X, no damage number: nobody was hit.
+function FxController.practiceHit(payload: any)
+	local me, tier = payload.attacker, HitFeel.tier(payload.weaponId)
+	local still = GuiService.ReducedMotionEnabled
+	CombatFx.playHit(payload, me, cameraPosition(), tier.ring, still, nil, fieldOfView())
+	Sfx.play(tier.sound, HitFeel.MY_VOLUME, HitPitch.speed(payload, me))
+end
+
 function FxController.onKnockout(payload: Types.KnockoutPayload)
 	local leader = Workspace:GetAttribute("Leader")
 	local body = Fighters.find(payload.victim)
