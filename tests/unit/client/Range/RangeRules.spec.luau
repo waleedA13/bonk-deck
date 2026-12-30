@@ -62,23 +62,20 @@ describe("RangeRules.nearest", function()
 end)
 
 describe("RangeRules.TARGETS", function()
-	local kinds = (RangeRules :: any).TARGETS
-	local hitPoint = (RangeRules :: any).hitPoint
-
 	it("draws a hit in front of a buddy's body, which would hide it, and right on a flat target", function()
 		local origin, forward = Vector3.zero, -Vector3.zAxis
-		expect(hitPoint(origin, forward, 20, "Dummy")).toEqual(Vector3.new(0, 0, -19))
-		expect(hitPoint(origin, forward, 20, "Board")).toEqual(Vector3.new(0, 0, -20))
-		expect(hitPoint(origin, forward, 20, "Mini")).toEqual(Vector3.new(0, 0, -20))
+		expect(RangeRules.hitPoint(origin, forward, 20, "Dummy")).toEqual(Vector3.new(0, 0, -19))
+		expect(RangeRules.hitPoint(origin, forward, 20, "Board")).toEqual(Vector3.new(0, 0, -20))
+		expect(RangeRules.hitPoint(origin, forward, 20, "Mini")).toEqual(Vector3.new(0, 0, -20))
 	end)
 
 	it("lets auto-fire shoot anywhere on a board's bull, 3 studs across, and never where a shot would miss", function()
-		expect(kinds.Board.width >= 3).toBe(true)
+		expect(RangeRules.TARGETS.Board.width >= 3).toBe(true)
 		local thinnest = math.huge
 		for _, weapon in WeaponConfig.Weapons do
 			thinnest = math.min(thinnest, weapon.projectileRadius)
 		end
-		for kind, target in kinds do
+		for kind, target in RangeRules.TARGETS do
 			expect({ kind, target.width / 2 <= target.radius + thinnest } :: { any }).toEqual({ kind, true } :: { any })
 		end
 	end)

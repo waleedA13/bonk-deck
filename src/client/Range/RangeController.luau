@@ -36,7 +36,7 @@ local RangeView = require(script.Parent.RangeView)
 
 local RangeController = {}
 
-type Kind = "Board" | "Mini" | "Dummy"
+type Kind = RangeRules.Kind
 type Target = {
 	kind: Kind,
 	model: Model,
@@ -54,12 +54,7 @@ type Lob = {
 	counted: boolean, -- one dodge per lob, though a dodge has 2 charges
 }
 
--- Hit sphere per kind: height of its centre above the model's pivot (the feet or base) and its radius, in studs.
-local AIM: { [string]: { height: number, radius: number } } = {
-	Board = { height = 3.4, radius = 2.2 },
-	Mini = { height = 1.2, radius = 0.75 },
-	Dummy = { height = 2.25, radius = 1.6 },
-}
+local TARGETS = RangeRules.TARGETS
 local PAD_RADIUS = 4 -- studs from a pad's centre that count as standing on it
 
 local player = Players.LocalPlayer
@@ -278,7 +273,7 @@ local function reset()
 end
 
 local function centreOf(target: Target): Vector3
-	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
+	return target.model:GetPivot().Position + Vector3.yAxis * TARGETS[target.kind].height
 end
 
 -- Every target a shot can hit right now, the two buddies too.
@@ -333,7 +328,7 @@ local function onShot(payload: Types.FirePayload)
 	for _, target in up do
 		table.insert(spots, {
 			centre = centreOf(target),
-			radius = AIM[target.kind].radius + weapon.projectileRadius,
+			radius = TARGETS[target.kind].radius + weapon.projectileRadius,
 		})
 	end
 	local params = RaycastParams.new()
@@ -342,7 +337,7 @@ local function onShot(payload: Types.FirePayload)
 	local wall = Workspace:Raycast(payload.origin, direction * RangeRules.HIT_RANGE, params)
 	local index, distance = RangeRules.nearest(payload.origin, direction, spots, wall and wall.Distance)
 	if index and distance then
-		landHit(up[index], payload.origin + direction * distance, id)
+		landHit(up[index], RangeRules.hitPoint(payload.origin, direction, distance, up[index].kind), id)
 	end
 end
 
@@ -352,7 +347,7 @@ local function launchLob(t: number, root: BasePart)
 		return
 	end
 	play(thrower, "Throw")
-	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (AIM.Dummy.height + 1)
+	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (TARGETS.Dummy.height + 1)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character :: Instance }
@@ -572,9 +567,9 @@ local function begin()
 
 	FxController.onShot = onShot
 	AimController.practiceTargets = function() -- auto-fire on touch shoots at them like at players in a match
-		local aims: { [Model]: Vector3 } = {}
+		local aims: { AimController.PracticeTarget } = {}
 		for _, target in standing() do
-			aims[target.model] = centreOf(target)
+			table.insert(aims, { model = target.model, at = centreOf(target), width = TARGETS[target.kind].width })
 		end
 		return aims
 	end

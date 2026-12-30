@@ -14,9 +14,9 @@ local AimRules = require(StarterPlayer.StarterPlayerScripts.Client.Input.AimRule
 
 -- What auto-fire is told about `model`: the point to check and how wide it is, or nil while it isn't a target.
 local function aimAt(model: Model): any
-	local positions, models, widths = (AimController :: any).targetsOf(nil)
+	local positions, models, widths = AimController.targetsOf(nil :: any)
 	local index = table.find(models, model)
-	return if index then { at = positions[index], width = if widths then widths[index] else nil } else nil
+	return if index then { at = positions[index], width = widths[index] } else nil
 end
 
 describe("AimController.targetsOf", function()
@@ -78,8 +78,8 @@ describe("AimController.targetsOf in the Practice Range (#24)", function()
 	end)
 
 	it("aims at a target that stands, as wide as the range says it is, and lets go once it is down", function()
-		local standing: { any } = { { model = board, at = spot, width = 3.6 } }
-		(AimController :: any).practiceTargets = function()
+		local standing = { { model = board, at = spot, width = 3.6 } }
+		AimController.practiceTargets = function()
 			return standing
 		end
 		expect(aimAt(board)).toEqual({ at = spot, width = 3.6 })
