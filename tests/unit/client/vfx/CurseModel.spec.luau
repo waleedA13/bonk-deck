@@ -204,7 +204,9 @@ describe("CurseModel.readAimed (#109)", function()
 
 	it("reads nothing on them when it is over, only immune, or a Curse with no look here", function()
 		expect(CurseModel.readAimed({ target = 7, immune = true })).toEqual({ target = 7 })
-		expect(CurseModel.readAimed({ target = 7, cardId = "MelonHead", endsAt = 50 })).toEqual({ target = 7 })
+		local melon = CurseModel.readAimed({ target = 7, cardId = "MelonHead", endsAt = 50 })
+		expect(melon).toEqual({ target = 7, melon = { endsAt = 50 } })
+		expect(CurseModel.added({}, melon)).toEqual({}) -- the server grows the head, no look of ours comes with it
 		expect(CurseModel.readAimed("nonsense")).toEqual({})
 	end)
 end)

@@ -243,23 +243,26 @@ describe("CardWearLook", function()
 		end
 	end)
 
-	it("keeps the two newest cards on your own gun, and every card on your body and on other players", function()
+	it("shows one card at a time: the last that landed, whatever it leaves", function()
 		local held: any = {
-			VampireFangs = { from = 1, did = 0, run = 0, own = true },
-			MoonShoes = { from = 2, did = 0, run = 0, own = true },
-			Zoomies = { from = 3, did = 0, run = 0, own = true },
+			VampireFangs = { from = 1 },
+			BubbleWrapArmor = { from = 2 },
+			BananaDrop = { from = 3 }, -- leaves nothing, and still takes the last one's look off
+			SauceTrail = { from = 4 },
 		}
-		expect(CardWearLook.shows(held, "VampireFangs", 2.9)).toBe(true) -- the third has not landed yet
-		expect(CardWearLook.shows(held, "VampireFangs", 3)).toBe(false)
-		expect(CardWearLook.shows(held, "MoonShoes", 3)).toBe(true)
-		expect(CardWearLook.shows(held, "Zoomies", 3)).toBe(true)
-		-- What is on your arms takes no room on the gun, and never makes way for it
-		held.BubbleWrapArmor = { from = 0, did = 0, run = 0, own = true }
-		held.ThiccSkin = { from = 4, did = 0, run = 0, own = true }
-		expect(CardWearLook.shows(held, "BubbleWrapArmor", 5)).toBe(true)
-		expect(CardWearLook.shows(held, "MoonShoes", 5)).toBe(true)
-		held.VampireFangs.own = false
-		expect(CardWearLook.shows(held, "VampireFangs", 3)).toBe(true)
+		expect(CardWearLook.newest(held, 0.9)).toBeNil() -- none has landed yet
+		expect(CardWearLook.newest(held, 1.9)).toBe("VampireFangs")
+		expect(CardWearLook.newest(held, 2)).toBe("BubbleWrapArmor")
+		expect(CardWearLook.newest(held, 3)).toBe("BananaDrop")
+		expect(CardWearLook.pieces("BananaDrop", state())).toEqual({})
+		expect(CardWearLook.newest(held, 4)).toBe("SauceTrail")
+		held.SauceTrail = nil -- a Curse is over
+		expect(CardWearLook.newest(held, 5)).toBe("BananaDrop")
+		held.VampireFangs.again = 6 -- another copy
+		expect(CardWearLook.newest(held, 5.9)).toBe("BananaDrop")
+		expect(CardWearLook.newest(held, 6)).toBe("VampireFangs")
+		-- Cards a new player hears of all at once: still one
+		expect(CardWearLook.newest({ Zoomies = { from = 1 }, MoonShoes = { from = 1 } } :: any, 1)).toBe("Zoomies")
 	end)
 
 	it(
@@ -751,15 +754,6 @@ describe("CardWearLook", function()
 					first
 				)
 			end
-		end
-		local held: any = {
-			MoonShoes = { from = 1, did = 0, run = 0, own = true },
-			Zoomies = { from = 2, did = 0, run = 0, own = true },
-			ButterFingers = { from = 3, did = 0, run = 0, own = true },
-			SauceTrail = { from = 4, did = 0, run = 0, own = true },
-		}
-		for cardId in held do
-			expect(CardWearLook.shows(held, cardId, 5)).toBe(true)
 		end
 	end)
 end)

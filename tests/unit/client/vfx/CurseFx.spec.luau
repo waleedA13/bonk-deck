@@ -229,6 +229,8 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
 		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(false)
 		curse("SauceTrail")
+		CardPieceFx.wear(BOT, "SauceTrail", false, 0) -- it hits
+		curse("SauceTrail")
 		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
 		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(true)
 		curse("SauceTrail", BOT - 1) -- a bot took their slot
@@ -329,11 +331,57 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
 	end)
 
-	it("takes a Curse that another replaced off at once, also with one slow reload to go", function()
-		thrown(BOT, "ButterFingers", { by = 7, usesLeft = 1 })
-		thrown(BOT, "SauceTrail", { by = 8, replaced = "ButterFingers" })
-		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
-		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(true)
+	it("takes a Curse that another replaced off as the new card hits, also with one slow reload to go", function()
+		for _, pair in { { "ButterFingers", "SauceTrail" }, { "SauceTrail", "ButterFingers" } } do
+			local first, second = pair[1], pair[2]
+			thrown(BOT, first, { by = 7, usesLeft = if first == "ButterFingers" then 1 else nil })
+			CardPieceFx.wear(BOT, first, false, 0) -- it hits
+			thrown(BOT, second, { by = 8, replaced = first })
+			expect(CardPieceFx.newest(BOT)).toBe(first) -- until then, or what is older would show for a second
+			CardPieceFx.wear(BOT, second, false, 0)
+			task.wait(0.1)
+			expect(CardPieceFx.wearing(BOT, first)).toBe(false)
+			expect(CardPieceFx.newest(BOT)).toBe(second)
+			thrown(BOT, nil)
+			expect(CardPieceFx.newest(BOT)).toBeNil()
+		end
+	end)
+
+	it("Melon Head takes the look of any other Curse off at once, as the head grows then, and makes way too", function()
+		for _, other in { "ButterFingers", "SauceTrail" } do
+			thrown(BOT, other, { by = 7 })
+			CardPieceFx.wear(BOT, other, false, 0) -- it hits
+			thrown(BOT, "MelonHead", { by = 8, replaced = other })
+			expect(CardPieceFx.wearing(BOT, other)).toBe(false)
+			expect(CardPieceFx.newest(BOT)).toBe("MelonHead")
+			thrown(BOT, other, { by = 7, replaced = "MelonHead" })
+			CardPieceFx.wear(BOT, other, false, 0)
+			task.wait(0.1)
+			expect(CardPieceFx.wearing(BOT, "MelonHead")).toBe(false)
+			thrown(BOT, nil)
+		end
+		thrown(BOT, "MelonHead", { by = 7, endsAt = Workspace:GetServerTimeNow() + 0.1 })
+		task.wait(0.3)
+		expect(CardPieceFx.wearing(BOT, "MelonHead")).toBe(false) -- it ran out
+	end)
+
+	it("dries up the puddles of a Sauce Trail that another Curse replaced, and nobody else's", function()
+		block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, made[2])
+		local function wet(): number
+			local count = 0
+			for _, item in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetDescendants() do
+				count += if item:IsA("UIStroke") and item.Transparency < 1 then 1 else 0
+			end
+			return count
+		end
+		thrown(BOT, "SauceTrail", { by = 7 })
+		CurseFx.dropSplat(AT, CurseFx.characterOf(BOT) :: Model)
+		CurseFx.dropSplat(AT + Vector3.xAxis * 4, Instance.new("Model"))
+		task.wait(0.3)
+		expect(wet()).toBe(2)
+		thrown(BOT, "ButterFingers", { by = 8, replaced = "SauceTrail" })
+		task.wait(0.4)
+		expect(wet()).toBe(1)
 	end)
 
 	it("puts a thrown Curse's look on later when its card has to wait its turn in the hand", function()
