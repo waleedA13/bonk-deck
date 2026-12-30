@@ -258,7 +258,8 @@ local function resetMind(bot: Bot)
 	bot.here = nil
 end
 
--- The respawn RoundService calls for this bot: a fresh body at `at`, tracked by combat. May yield (the first rig).
+-- The respawn RoundService calls for this bot: a fresh body at `at`, tracked by combat. May yield (the first plain
+-- body).
 local function respawnFor(bot: Bot): RoundService.Respawn
 	return function(at: CFrame): Model?
 		-- first, before anything yields: two bots spawning at once never pick the same skin

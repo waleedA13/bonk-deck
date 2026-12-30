@@ -10,6 +10,8 @@ local BotTarget = require(script.Parent.BotTarget)
 local WIDTH = 2.4
 local BELOW = 1.5
 local ABOVE = 2.5
+-- The share of its walk speed that must go toward the node: at full speed, within 26 degrees of the way there.
+local STRAIGHT = 0.9
 
 export type Walk = {
 	position: Vector3, -- its root
@@ -25,12 +27,22 @@ export type Jump = { from: Vector3, landing: Vector3, height: number, seconds: n
 
 local BotJump = {}
 
--- In a fight, unless it is heading for cover or sitting in it. Never against a player in their first match (#332).
-function BotJump.wants(target: BotTarget.Target?, hiding: boolean, _everyone: { BotTarget.Target }): boolean
-	return target ~= nil and not target.firstMatch and not hiding
+-- In a fight, unless it is heading for cover or sitting in it. Not while a player in their first match still stands
+-- (#332), whoever the bot fights: they may be aiming at it. `everyone`: all who are left in the round.
+function BotJump.wants(target: BotTarget.Target?, hiding: boolean, everyone: { BotTarget.Target }): boolean
+	if target == nil or hiding then
+		return false
+	end
+	for _, other in everyone do
+		if other.firstMatch then
+			return false
+		end
+	end
+	return true
 end
 
--- The jump from here, or nil: it has to come down before the node (the route may turn there) and inside the storm.
+-- The jump from here, or nil: it has to come down before the node (the route may turn there) and inside the storm. A
+-- bot flies on the way it was moving, so one that still turns toward the node waits: it would land beside the line.
 function BotJump.plan(walk: Walk): Jump?
 	local path = Vector3.new(walk.node.X - walk.position.X, 0, walk.node.Z - walk.position.Z)
 	local seconds = 2 * math.sqrt(2 * walk.jumpHeight / walk.gravity) -- up, and down to the same height
@@ -38,7 +50,11 @@ function BotJump.plan(walk: Walk): Jump?
 	if not (carry > 0 and carry <= path.Magnitude) then
 		return nil
 	end
-	local landing = walk.position + path.Unit * carry
+	local way = path.Unit
+	if walk.velocity:Dot(way) < walk.walkSpeed * STRAIGHT then
+		return nil
+	end
+	local landing = walk.position + way * carry
 	if not BotNav.insideStorm(landing, walk.centre, walk.radius) then
 		return nil
 	end

@@ -51,7 +51,7 @@ return table.freeze({
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
 		DelayMax = 5,
 	}),
-	Jump = table.freeze({ -- in a fight (#430); not against a player in their first match
+	Jump = table.freeze({ -- in a fight (#430); not while a player in their first match still stands
 		EveryMin = 2, -- seconds from one jump to the next
 		EveryMax = 6,
 	}),
