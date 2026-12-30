@@ -30,7 +30,7 @@ local function block(at: Vector3): Part
 		new.Parent = Workspace
 		folder = new
 	end
-	local part = Instance.new("Part")
+	local part = keep(Instance.new("Part")) -- the folder may be another spec's, and stay
 	part.Name = "BananaPeel"
 	part.Anchored = true
 	part.Size = Vector3.new(1.6, 0.3, 1.6)
@@ -64,7 +64,7 @@ local function bot(at: Vector3, id: number): Model
 		new.Parent = Workspace
 		bots = new
 	end
-	local model = Instance.new("Model")
+	local model = keep(Instance.new("Model"))
 	model:SetAttribute("BotId", id)
 	local parts: { [string]: number } = { HumanoidRootPart = 3, Head = 4.5 }
 	for name, up in parts do
