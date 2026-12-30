@@ -14,6 +14,7 @@ CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.MARK = 40 -- px, a mark after the icons: the Curse on them, or that no more land (#109). 28 got lost beside the cards
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MARK_FADE = 0.92 -- and while a Curse's mark is: the timer is drawn over it, and made it pale
+CardIconsModel.TOUCH = 8 -- px: crown, skulls and faces are round, so a smaller overlap is mostly empty corners (of a tag, a thin strip)
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
 
@@ -73,6 +74,12 @@ function CardIconsModel.icons(build: Build, marks: number?): ({ Icon }, number)
 	return icons, hidden
 end
 
+-- The cards to draw over a player's head: none while you play, because rows of them covered a fight (#421). What a card
+-- does on a body or gun still shows, and so do a Curse's marks.
+function CardIconsModel.overHead(build: Build?, spectating: boolean): Build?
+	return if spectating then build else nil
+end
+
 function CardIconsModel.countText(count: number): string?
 	return if count > 1 then `x{count}` else nil
 end
@@ -100,7 +107,7 @@ end
 export type Marker = { name: number, dots: number, height: number, lift: number }
 
 -- Where the marker's parts start, px from the billboard's top, and the whole height with the icons. A part that isn't
--- there takes no room: `cards` is false before their first pick, `dots` for a bot, whose wins nobody sends. `lift` is
+-- there takes no room: `cards` is false with no card or mark to show, `dots` for a bot, whose wins nobody sends. `lift` is
 -- the SizeOffset that keeps the billboard's foot where everyone's is, so it grows up only.
 function CardIconsModel.marker(cards: boolean, dots: boolean): Marker
 	local name = CardIconsModel.CROWN.Y - CardIconsModel.TUCK
@@ -124,6 +131,20 @@ function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): 
 	local a, b = rect.position, rect.position + rect.size
 	local c, d = position, position + size
 	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
+end
+
+-- Whether any of a billboard's `parts`, from its top left corner at `at` on the screen, is behind one of the timer's.
+function CardIconsModel.behind(timer: { Rect }, parts: { Rect }, at: Vector2): boolean
+	for _, part in parts do
+		local from = at + part.position
+		for _, piece in timer do
+			local over = (from + part.size):Min(piece.position + piece.size) - from:Max(piece.position)
+			if math.min(over.X, over.Y) > CardIconsModel.TOUCH then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- How far the round timer fades over a row with `marks` marks.
