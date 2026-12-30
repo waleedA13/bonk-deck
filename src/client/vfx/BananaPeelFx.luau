@@ -34,6 +34,7 @@ local FOLDER, BLOCKS = "BananaPeelFx", "BananaPeels" -- the second is the server
 local TURN = CFrame.Angles(0, math.pi, 0) -- the model's face looks along +Z
 local TRIES, RETRY = 5, 4 -- times to load the models, seconds between
 local REACH = 12 -- studs: your own body is ahead of the server's by your ping, and a dash is fast
+local DROPPED = 20 -- studs, for the same reason: a whole dash (about 16) and a few steps
 local FIND = 0.2 -- seconds the spin may come after the peel is gone
 
 type Peel = {
@@ -252,7 +253,7 @@ local function justDropped(block: BasePart): boolean
 	if not (root and root:IsA("BasePart")) then
 		return false
 	end
-	return ((root.Position - block.Position) * Vector3.new(1, 0, 1)).Magnitude < REACH -- a jump may be high above it
+	return ((root.Position - block.Position) * Vector3.new(1, 0, 1)).Magnitude < DROPPED -- a jump may be high above it
 end
 
 -- Draws a peel in place of the server's block.
@@ -302,8 +303,12 @@ end
 local function drawFirst(parts: { BasePart })
 	local playerGui = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if playerGui then
+		local mine = folder
+		ContentProvider:PreloadAsync(parts :: { any }) -- first: the warm-up doesn't wait for a slow download
+		if folder ~= mine then
+			return -- stopped meanwhile
+		end
 		stopWarm = VfxWarm.start(playerGui, {}, {}, parts :: { any })
-		ContentProvider:PreloadAsync(parts :: { any })
 		task.wait(VfxWarm.SECONDS)
 	end
 end
