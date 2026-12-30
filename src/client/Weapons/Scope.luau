@@ -109,7 +109,7 @@ function Scope.step(rig: Rig, camera: Camera, now: number, dt: number, held: Hel
 		rig.mouse.MouseDeltaSensitivity = rig.setting("Sensitivity") * turn
 	end
 
-	ScopeRing.draw(rig.ring, timing, camera.ViewportSize.Y, reducedMotion)
+	ScopeRing.draw(rig.ring, timing, camera.ViewportSize.Y, reducedMotion, UserInputService.PreferredInput)
 	if rig.ring.gui.Enabled then
 		if not rig.cursor then
 			rig.cursor = rig.mouse.MouseIcon

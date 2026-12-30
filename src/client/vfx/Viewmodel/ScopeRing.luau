@@ -15,7 +15,6 @@
 -- Spec: tests/unit/client/vfx/Viewmodel/ScopeRing.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local ScopeTiming = require(script.Parent.Parent.Parent.Weapons.ScopeTiming)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -228,7 +227,13 @@ function ScopeRing.build(): View
 end
 
 -- `height` is the screen's, in px: gui.AbsoluteSize.Y.
-function ScopeRing.draw(view: View, scope: ScopeTiming.Scope, height: number, reducedMotion: boolean)
+function ScopeRing.draw(
+	view: View,
+	scope: ScopeTiming.Scope,
+	height: number,
+	reducedMotion: boolean,
+	input: Enum.PreferredInput
+)
 	local look = ScopeRing.look(scope, reducedMotion)
 	view.gui.Enabled = look.opacity > 0
 	if look.opacity <= 0 then
@@ -267,7 +272,7 @@ function ScopeRing.draw(view: View, scope: ScopeTiming.Scope, height: number, re
 		view.share = look.line
 		view.line.Transparency = lineTo(look.line)
 	end
-	view.cross.Visible = ScopeRing.crosses(UserInputService.PreferredInput)
+	view.cross.Visible = ScopeRing.crosses(input)
 end
 
 return ScopeRing

@@ -131,6 +131,7 @@ end)
 
 describe("ScopeRing.draw", function()
 	local HEIGHT = 720
+	local PC, TOUCH = Enum.PreferredInput.KeyboardAndMouse, Enum.PreferredInput.Touch
 	local view: ScopeRing.View
 
 	beforeEach(function()
@@ -140,8 +141,8 @@ describe("ScopeRing.draw", function()
 		view.gui:Destroy()
 	end)
 
-	local function draw(scope: ScopeTiming.Scope, reducedMotion: boolean?)
-		ScopeRing.draw(view, scope, HEIGHT, reducedMotion == true)
+	local function draw(scope: ScopeTiming.Scope, input: Enum.PreferredInput?)
+		ScopeRing.draw(view, scope, HEIGHT, false, input or PC)
 	end
 
 	-- What a gradient has at `along`, 0 to 1 of its way.
@@ -276,25 +277,39 @@ describe("ScopeRing.draw", function()
 	end)
 
 	it("lays the ink, the blue and the line round the eye, in step with the screen's height", function()
-		-- From the eye's edge outwards, in 360ths of the screen's height.
+		-- From the eye's edge outwards, in 360ths of the screen's height: on PC and gamepad, and on touch.
 		local bands = {
-			Rim = { -2, 44 },
-			Ring = { 0.5, 41 },
-			Under = { 28, 41 },
-			Shine = { 13, 18 },
-			Track = { 0, 5 },
-			Line = { 1, 5 },
+			Rim = { -2, 44, -2, 28 },
+			Ring = { 0.5, 41, 0.5, 26 },
+			Under = { 28, 41, 18, 26 },
+			Shine = { 13, 18, 9, 12 },
+			Track = { 0, 5, 0, 5 },
+			Line = { 1, 5, 1, 5 },
 		}
-		for _, height in { 360, 1080 } do
-			ScopeRing.draw(view, aimed(1), height, false)
-			for name, band in bands :: { [string]: { number } } do
-				local round = part(name)
-				local stroke = round:FindFirstChildOfClass("UIStroke") :: UIStroke
-				expect(round.Size.X.Scale).toBe(1)
-				expect(round.Size.X.Offset / 2).toBeCloseTo(math.round(2 * band[1] * height / 360) / 2, 5)
-				expect(stroke.Thickness).toBeCloseTo((band[2] - band[1]) * height / 360, 3)
+		for _, input in { PC, TOUCH, Enum.PreferredInput.Gamepad } do -- one after the other: a hand can change over
+			local first = if input == TOUCH then 3 else 1
+			for _, height in { 360, 1080 } do
+				ScopeRing.draw(view, aimed(1), height, false, input)
+				for name, band in bands :: { [string]: { number } } do
+					local from, to = band[first], band[first + 1]
+					local round = part(name)
+					local stroke = round:FindFirstChildOfClass("UIStroke") :: UIStroke
+					expect(round.Size.X.Scale).toBe(1)
+					expect(round.Size.X.Offset / 2).toBeCloseTo(math.round(2 * from * height / 360) / 2, 5)
+					expect(stroke.Thickness).toBeCloseTo((to - from) * height / 360, 3)
+				end
 			end
 		end
+	end)
+
+	it("shows more through the glass on a phone, and the ring still runs off the top and bottom", function()
+		draw(aimed(1), PC)
+		expect(view.eye.Size.Y.Scale / 2).toBeCloseTo(0.45, 5)
+		draw(aimed(1), TOUCH)
+		local radius = view.eye.Size.Y.Scale / 2
+		expect(radius).toBeCloseTo(0.47, 5)
+		expect(radius + 28 / 360).toBeGreaterThan(0.53)
+		expect(view.shade.Size.Y.Scale * ScopeRing.HOLE).toBeCloseTo(2 * radius, 5) -- dark up to the wider glass
 	end)
 
 	it("puts the blue over its ink, and the line on top", function()
@@ -321,14 +336,16 @@ describe("ScopeRing.draw", function()
 	it("draws two thin lines through the middle, from ring to ring, that never hop", function()
 		local scope = aimed(1)
 		for _, blink in { 0, 1 } do
-			scope.blink = blink
-			draw(scope)
-			local radius, hop = view.eye.Size.Y.Scale / 2, 0.5 - view.eye.Position.Y.Scale
-			expect(view.hairs.Position).toEqual(UDim2.fromScale(0.5, 0.5))
-			expect(view.hairs.SizeConstraint).toBe(Enum.SizeConstraint.RelativeYY)
-			local reach = view.hairs.Size.Y.Scale / 2
-			expect(reach).toBeGreaterThan(radius + hop) -- no gap to the ring
-			expect(reach).toBeLessThan(radius - hop + 44 / 360) -- and no end sticks out of it
+			for input, tube in { [PC] = 44, [TOUCH] = 28 } do
+				scope.blink = blink
+				draw(scope, input)
+				local radius, hop = view.eye.Size.Y.Scale / 2, 0.5 - view.eye.Position.Y.Scale
+				expect(view.hairs.Position).toEqual(UDim2.fromScale(0.5, 0.5))
+				expect(view.hairs.SizeConstraint).toBe(Enum.SizeConstraint.RelativeYY)
+				local reach = view.hairs.Size.Y.Scale / 2
+				expect(reach).toBeGreaterThan(radius + hop) -- no gap to the ring
+				expect(reach).toBeLessThan(radius - hop + tube / 360) -- and no end sticks out of it
+			end
 		end
 		for _, name in { "Across", "Down" } do
 			local line = part(name)
@@ -344,10 +361,10 @@ describe("ScopeRing.draw", function()
 	end)
 
 	it("shows its cross only where nothing else marks the middle", function()
-		local cross = ScopeRing.crosses(game:GetService("UserInputService").PreferredInput)
-		view.cross.Visible = not cross
-		draw(aimed(1))
-		expect(view.cross.Visible).toBe(cross)
+		draw(aimed(1), TOUCH)
+		expect(view.cross.Visible).toBe(false)
+		draw(aimed(1), PC)
+		expect(view.cross.Visible).toBe(true)
 	end)
 
 	it("draws the reload line from the top, clockwise", function()
