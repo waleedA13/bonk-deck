@@ -588,11 +588,15 @@ function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: numbe
 		local look = held[cardId]
 		if look then
 			local lands = os.clock() + delay
-			if look.from > os.clock() then -- not on yet
-				if curse == nil and lands < look.from then
-					look.again = math.max(look.again or 0, look.from) -- a later copy that got no turn (CardFx.keep)
+			if curse == nil then
+				-- The next landing and the last: a copy that got no turn (CardFx.keep) is known before those in line
+				local last = math.max(lands, look.from, look.again or 0)
+				if look.from > os.clock() then
+					look.from = math.min(look.from, lands)
 				end
-				look.from = lands
+				look.again = if last > look.from then last else nil
+			elseif look.from > os.clock() then
+				look.from = lands -- not on yet
 			else
 				look.again = lands -- another copy: the look stays on, and lands again then
 			end
