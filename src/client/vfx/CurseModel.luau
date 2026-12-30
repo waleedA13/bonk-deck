@@ -1,6 +1,6 @@
 --!strict
 -- Curse visuals' rules (#23), pure. Reads the server's CurseState (Remotes.CurseState, #16), or its AimedCurse for one
--- thrown from the hand (#109), into the two curses we draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
+-- thrown from the hand (#109), into the curses we draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
 -- for how long: nothing here changes gameplay, and a client never names a target.
 -- Spec: tests/unit/client/vfx/CurseModel.spec.luau
 
@@ -8,6 +8,7 @@ local CurseModel = {}
 
 CurseModel.SAUCE = "SauceTrail"
 CurseModel.BUTTER = "ButterFingers"
+CurseModel.MELON = "MelonHead" -- MelonHead grows the head; here it only takes other cards' looks off
 
 -- Sauce Trail splats: one every SPLAT_SPACING studs, never faster than SPLAT_INTERVAL, each fading over SPLAT_LIFE.
 -- A pool of SPLAT_POOL recycles the oldest, so the worst case (dash speed for 10 s) stays a fixed part count.
@@ -29,6 +30,7 @@ export type State = {
 	target: number?,
 	sauce: Timed?,
 	butter: Butter?,
+	melon: Timed?,
 }
 
 local function finite(n: any): boolean
@@ -49,6 +51,8 @@ function CurseModel.read(payload: any): State
 			state.sauce = { endsAt = entry.endsAt }
 		elseif entry.cardId == CurseModel.BUTTER and finite(entry.usesLeft) and entry.usesLeft > 0 then
 			state.butter = { endsAt = entry.endsAt, usesLeft = entry.usesLeft }
+		elseif entry.cardId == CurseModel.MELON then
+			state.melon = { endsAt = entry.endsAt }
 		end
 	end
 	return state
@@ -57,6 +61,10 @@ end
 -- The same from an AimedCurse, one player's thrown Curse: one at the most.
 function CurseModel.readAimed(payload: any): State
 	return if typeof(payload) == "table" then CurseModel.read({ target = payload.target, curses = { payload } }) else {}
+end
+
+function CurseModel.any(state: State): boolean
+	return (state.sauce or state.butter or state.melon) ~= nil
 end
 
 function CurseModel.active(entry: Timed?, now: number): boolean
@@ -81,7 +89,8 @@ function CurseModel.slowUntil(was: number, since: number, endsAt: number): numbe
 	return if since < CurseModel.SPENT then math.max(was, endsAt) else was
 end
 
--- Curses in `after` that `before` didn't have (a new target counts every curse as new). Card ids, sorted.
+-- Curses in `after` that `before` didn't have (a new target counts every curse as new), but for Melon Head, whose look
+-- isn't ours. Card ids, sorted.
 function CurseModel.added(before: State, after: State): { string }
 	local list = {}
 	local sameTarget = before.target ~= nil and before.target == after.target

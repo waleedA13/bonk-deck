@@ -202,7 +202,7 @@ describe("CurseModel.readAimed (#109)", function()
 		})
 	end)
 
-	it("reads nothing on them when it is over, only immune, or a Curse with no look here", function()
+	it("reads nothing on them when it is over or only immune, and Melon Head as a Curse with no look here", function()
 		expect(CurseModel.readAimed({ target = 7, immune = true })).toEqual({ target = 7 })
 		local melon = CurseModel.readAimed({ target = 7, cardId = "MelonHead", endsAt = 50 })
 		expect(melon).toEqual({ target = 7, melon = { endsAt = 50 } })

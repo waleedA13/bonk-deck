@@ -3,7 +3,7 @@
 -- card does its work: Vampire Fangs' toy jaws bite with every hit, Moon Shoes' boots squash on a jump, Triple Jump's
 -- wings flap in the air, Rocket Noodles' strands shoot out, Spam Clicker's finger hits its button, Zoomies' fins stretch
 -- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield. On everyone else it sits on
--- the body, each card in a place of its own, since one player can hold several. In your own view the two for the body
+-- the body, and only the last card's shows (`newest`). In your own view the two for the body
 -- (ON_BODY) are on both your forearms; the others sit on your gun, where each lands big, then settles to a small charm,
 -- so the gun stays in sight. Two Curses (CURSES) are on whoever they hit, while they run. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
@@ -581,32 +581,24 @@ function CardWearLook.shield(look: Worn, shield: number, now: number): boolean
 	return left < before
 end
 
--- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.
-local OWN_ROOM = 2
-
-local function onGun(cardId: string): boolean
-	return CardWearLook.CARDS[cardId] ~= nil and not CardWearLook.ON_BODY[cardId]
-end
-
--- Whether a card shows now: on your own gun only the newest few that have landed.
-function CardWearLook.shows(held: { [string]: Worn }, cardId: string, now: number): boolean
-	local look = held[cardId]
-	if not look.own or not onGun(cardId) then
-		return true
-	end
-	local newer = 0
-	for id, other in held do
-		if other.from > look.from and other.from <= now and onGun(id) then
-			newer += 1
+-- The one card whose look shows on a player: the last that landed on them. Looks never pile up (shakoifish-dotcom,
+-- 2026-12-29), so a card takes the last one's off, also one with no look itself. A Curse does while it runs.
+function CardWearLook.newest(held: { [string]: Worn }, now: number): string?
+	local newest: string?, last = nil, -math.huge
+	for cardId, look in held do
+		local from = if look.again and now >= look.again then look.again else look.from
+		if from <= now and (from > last or (from == last and cardId > (newest or ""))) then
+			newest, last = cardId, from
 		end
 	end
-	return newer < OWN_ROOM
+	return newest
 end
 
 function CardWearLook.pieces(cardId: string, s: State): { Piece }
 	local list: { Piece } = {}
-	if s.t >= 0 then
-		DRAW[cardId](list, s)
+	local draw = DRAW[cardId]
+	if draw and s.t >= 0 then
+		draw(list, s)
 		if s.own then
 			settle(list, cardId, s)
 		end

@@ -691,17 +691,18 @@ function CardFx.play(cardId: string, playerId: number, target: number?)
 			end, throw)
 		end
 	end
-	if throw then
-		return -- the rest comes as the hand lets go
-	end
 	-- When what the card leaves or throws is first seen
 	local shows = if onGun
 		then zero + CardGunLook.REVEAL
 		elseif onYou then activate + ViewmodelCard.ONTO.grows
 		else activate
-	if CardGunFx.ready(cardId) then
-		CardPieceFx.wear(playerId, cardId, own, left(shows))
-	elseif root then
+	if not isCurse(cardId) then
+		CardPieceFx.wear(playerId, cardId, own, left(shows)) -- the look of their last card goes, also for one without
+	end
+	if throw then
+		return -- the rest comes as the hand lets go
+	end
+	if root and not CardGunFx.ready(cardId) then
 		CardPieceFx.moment(cardId, root, own, left(shows))
 	end
 	local name = CardFxModel.SOUNDS.play[cardId]
@@ -717,13 +718,14 @@ end
 
 -- Gives `playerId` the card's lasting look with no play: they were knocked out before its turn came.
 function CardFx.keep(cardId: string, playerId: number)
-	if CardGunFx.ready(cardId) then
-		local own = playerId == Players.LocalPlayer.UserId
-		if own and not ViewmodelCard.ON_BODY[cardId] then
-			CardGunFx.play(cardId, playerId, true, -CardGunLook.DONE, CardPieceFx.gun)
-		end
-		CardPieceFx.wear(playerId, cardId, own, 0)
+	if isCurse(cardId) then
+		return
 	end
+	local own = playerId == Players.LocalPlayer.UserId
+	if own and CardGunFx.ready(cardId) and not ViewmodelCard.ON_BODY[cardId] then
+		CardGunFx.play(cardId, playerId, true, -CardGunLook.DONE, CardPieceFx.gun)
+	end
+	CardPieceFx.wear(playerId, cardId, own, 0)
 end
 
 -- Loads the cards' models and pictures ahead of the first play: a moment is over in 0.7 s.
