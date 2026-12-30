@@ -1,10 +1,10 @@
 --!strict
 -- Card icons over every player and the Leader crown (#17), look approved by shakoifish-dotcom on 2026-12-13
--- (icons A, Leader A): a row of compact UiKit cards over the head, "x2" on repeats, "+n" past MAX_ICONS; the Leader
--- gets a gold crown (Aura Farmer) on an ink tag with their name in the same gold, and win pips under it (#266, look A
--- of 2026-12-25, in place of an arrow at the screen edge).
+-- (icons A, Leader A): a row of compact UiKit cards over the head, only while you spectate (#421), "x2" on repeats,
+-- "+n" past MAX_ICONS; the Leader gets a gold crown (Aura Farmer) on an ink tag with their name in the same gold, and
+-- win pips under it (#266, look A of 2026-12-25, in place of an arrow at the screen edge).
 -- Rules in CardIconsModel (spec). One BillboardGui per player, fixed px size and MaxDistance, redrawn only when
--- that player's build or the Leader changes; the per-frame work is fading the round timer.
+-- that player's build, the Leader or your spectating changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
 --   CardPlayed    -> the same, for a card played from the hand (#109)
 --   Curses        -> after the icons: a slime skull while a thrown Curse is on them, and it crossed out once no more land
@@ -12,6 +12,7 @@
 --   LeaderChanged -> move the crown and the gold name
 --   RoundState    -> a new match clears every build; with hands on, the end of the round does
 --   RoundWins     -> player attribute: the Leader's win pips
+--   Spectating    -> your own attribute: every row comes or goes; the builds are counted all the time
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -279,16 +280,15 @@ local function entryFor(s: State, userId: number): Entry?
 	return entry
 end
 
--- Clears `row` and draws a player's cards in it, and first what `drawMarks` adds; returns its width in px.
-local function drawRow(s: State, userId: number, row: Frame, drawMarks: (() -> number)?): number
+-- Clears `row` and draws the cards of `build` in it, and first what `drawMarks` adds; returns its width in px.
+local function drawRow(row: Frame, build: CardIconsModel.Build?, drawMarks: (() -> number)?): number
 	for _, child in row:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
-	local build = s.builds[userId] or CardIconsModel.newBuild()
 	local marks = if drawMarks then drawMarks() else 0
-	local icons, overflow = CardIconsModel.icons(build, marks)
+	local icons, overflow = CardIconsModel.icons(build or CardIconsModel.newBuild(), marks)
 	for i, icon in icons do
 		local holder = Instance.new("Frame")
 		holder.Name = `Icon{i}`
@@ -337,9 +337,26 @@ function CardIcons.drawMarks(row: Frame, userId: number, humanoid: Humanoid?): n
 	return marks
 end
 
+-- Everything over one fighter's head: their marks, their cards while you spectate (#421), the crown while they lead.
+function CardIcons.drawOver(
+	entry: Entry,
+	userId: number,
+	humanoid: Humanoid?,
+	build: CardIconsModel.Build?,
+	spectating: boolean,
+	leads: boolean,
+	wins: number?
+)
+	local width = drawRow(entry.row, CardIconsModel.overHead(build, spectating), function()
+		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
+		return entry.marks :: number
+	end)
+	CardIcons.markLeader(entry, humanoid, leads, wins, width)
+end
+
 local function redraw(s: State, userId: number)
 	if s.watchedRow and s.watched == userId then
-		drawRow(s, userId, s.watchedRow)
+		drawRow(s.watchedRow, s.builds[userId])
 	end
 	local entry = entryFor(s, userId)
 	if entry == nil then
@@ -347,11 +364,8 @@ local function redraw(s: State, userId: number)
 	end
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
-	local width = drawRow(s, userId, entry.row, function()
-		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
-		return entry.marks :: number
-	end)
-	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
+	local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
+	CardIcons.drawOver(entry, userId, humanoid, s.builds[userId], spectating, s.leader == userId, s.wins[userId])
 end
 
 -- The thrown Curse on one player changed: their marks do as its card hits, and as it runs out, which nobody sends.
@@ -377,7 +391,7 @@ function CardIcons.drawInto(row: Frame, userId: number?)
 	local s = current()
 	s.watched = userId
 	s.watchedRow = if Config.Hands.Enabled then row else nil
-	drawRow(s, userId or 0, row)
+	drawRow(row, s.builds[userId or 0])
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)
@@ -418,7 +432,7 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 		end
 		table.clear(s.builds)
 		if s.watchedRow then -- on its own: whoever you watched may have no entry any more
-			drawRow(s, s.watched or 0, s.watchedRow)
+			drawRow(s.watchedRow, s.builds[s.watched or 0])
 		end
 		for _, id in ids do
 			if id < 0 and s.resolve(id) == nil then -- a bot that left with the last match
@@ -481,7 +495,26 @@ local function findPill(s: State): GuiObject?
 	return pill
 end
 
--- Fade the round timer while any player's icon row is behind it (it always draws over billboards).
+-- The parts of `holder` you see, and where. A frame without a background only holds others, so they count instead.
+function CardIcons.shown(holder: Instance): { CardIconsModel.Rect }
+	local rects: { CardIconsModel.Rect } = {}
+	for _, child in holder:GetChildren() do
+		if not child:IsA("GuiObject") or not child.Visible then
+			continue
+		end
+		if child:IsA("Frame") and child.BackgroundTransparency >= 1 then
+			for _, rect in CardIcons.shown(child) do
+				table.insert(rects, rect)
+			end
+		else
+			table.insert(rects, { position = child.AbsolutePosition, size = child.AbsoluteSize })
+		end
+	end
+	return rects
+end
+
+-- Fade the round timer while anything over a head is behind it (it always draws over billboards). The outer boxes are
+-- only the cheap first test: both have empty corners, beside the crown and beside the faces (#421).
 local function updatePill(s: State, camera: Camera, dt: number)
 	local pill = findPill(s)
 	if pill == nil then
@@ -497,7 +530,10 @@ local function updatePill(s: State, camera: Camera, dt: number)
 			if onScreen and distance <= CardIconsModel.MAX_DISTANCE then
 				local size = entry.gui.AbsoluteSize
 				local topLeft = Vector2.new(point.X, point.Y) - size * (Vector2.new(0.5, 0.5) + entry.gui.SizeOffset)
-				if CardIconsModel.overlaps(rect, topLeft, size) then
+				if
+					CardIconsModel.overlaps(rect, topLeft, size)
+					and CardIconsModel.behind(CardIcons.shown(pill), CardIcons.shown(entry.gui), topLeft)
+				then
 					target = math.max(target, CardIconsModel.fade(entry.marks or 0))
 				end
 			end
@@ -595,6 +631,14 @@ function CardIcons.start()
 		watch(player)
 	end
 	table.insert(s.connections, Players.PlayerAdded:Connect(watch))
+	table.insert(
+		s.connections,
+		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(function()
+			for id in s.entries do
+				redraw(s, id)
+			end
+		end)
+	)
 	-- Each new bot body gets its row back, and so does one whose Head or Humanoid comes after it.
 	Fighters.watchBots(s.connections, function(id, body)
 		body.ChildAdded:Connect(function(child) -- goes with the body

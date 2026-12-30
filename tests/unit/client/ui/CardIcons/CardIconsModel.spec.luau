@@ -55,6 +55,20 @@ describe("CardIconsModel.clears", function()
 	end)
 end)
 
+describe("CardIconsModel.overHead (#421)", function()
+	it("shows no cards over a head while you play, and all of them while you spectate", function()
+		local build = CardIconsModel.newBuild()
+		CardIconsModel.add(build, "Zoomies")
+		CardIconsModel.add(build, "ExtraCrispy")
+		expect(CardIconsModel.overHead(build, false)).toBeNil()
+		expect(CardIconsModel.overHead(build, true)).toBe(build)
+	end)
+
+	it("has nothing to show for someone without a card", function()
+		expect(CardIconsModel.overHead(nil, true)).toBeNil()
+	end)
+end)
+
 describe("CardIconsModel.icons", function()
 	it("shows at most MAX_ICONS and counts the rest as overflow", function()
 		local build = CardIconsModel.newBuild()
@@ -147,6 +161,40 @@ describe("CardIconsModel.overlaps", function()
 
 	it("ignores an empty row", function()
 		expect(CardIconsModel.overlaps(pill, Vector2.new(350, 30), Vector2.zero)).toBe(false)
+	end)
+end)
+
+describe("CardIconsModel.behind (#421)", function()
+	local M = CardIconsModel
+	-- The Leader without cards beside the timer on a Galaxy A06, px: the outer boxes overlap by 30 x 27.
+	local AT, SIZE = Vector2.new(176, 72), Vector2.new(109, 60)
+	local crown = { position = Vector2.new(22, 0), size = Vector2.new(64, 44) }
+	local name = { position = Vector2.new(4, 36), size = Vector2.new(101, 24) }
+	local face = { position = Vector2.new(280, 76), size = Vector2.new(21, 21) }
+
+	it("doesn't count the empty corner beside the Leader's crown", function()
+		local outer = { position = Vector2.new(255, 6), size = Vector2.new(195, 93) }
+		expect(M.overlaps(outer, AT, SIZE)).toBe(true)
+		expect(M.behind({ face }, { crown, name }, AT)).toBe(false)
+	end)
+
+	it("doesn't count a round skull whose box only touches a round face with its corner", function()
+		local skull = { position = Vector2.new(4, 8), size = Vector2.new(M.MARK, M.MARK) }
+		local seen = Vector2.new(242, 39) -- on the A06: 6 x 11 px of the boxes overlap, and the pictures are apart
+		expect(M.behind({ face }, { skull }, seen)).toBe(false)
+		expect(M.behind({ face }, { skull }, seen + Vector2.new(6, 0))).toBe(true)
+	end)
+
+	it("counts the crown, the name or a win dot once one is behind a part of the timer", function()
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(30, 0))).toBe(true) -- the crown
+		expect(M.behind({ face }, { crown, name }, AT + Vector2.new(10, -24))).toBe(true) -- the name, wider
+		local dot = { position = Vector2.zero, size = Vector2.new(M.DOT, M.DOT) }
+		expect(M.behind({ face }, { dot }, face.position + Vector2.new(5, 5))).toBe(true)
+	end)
+
+	it("counts nothing when either shows nothing", function()
+		expect(M.behind({}, { crown }, AT)).toBe(false)
+		expect(M.behind({ face }, {}, AT)).toBe(false)
 	end)
 end)
 
