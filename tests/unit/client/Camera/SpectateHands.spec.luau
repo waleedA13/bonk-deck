@@ -36,7 +36,7 @@ local function limb(model: Model, name: string, joints: { [string]: number })
 	part.Parent = model
 end
 
--- A body somebody fights in: arms, root and Humanoid, hidden by Spectate.
+-- A body somebody fights in: arms and Humanoid, hidden by Spectate.
 local function fighter(): Model
 	local model = Instance.new("Model")
 	for _, side in { "Right", "Left" } do
@@ -44,7 +44,6 @@ local function fighter(): Model
 		limb(model, side .. "LowerArm", { [side .. "WristRigAttachment"] = -0.5, [side .. "ElbowRigAttachment"] = 0.2 })
 		limb(model, side .. "UpperArm", { [side .. "ElbowRigAttachment"] = -0.35 })
 	end
-	limb(model, "HumanoidRootPart", {})
 	Instance.new("Humanoid").Parent = model
 	model:SetAttribute("InRound", true)
 	model.Parent = Workspace
@@ -135,6 +134,40 @@ describe("SpectateHands.draw", function()
 		expect(gun()).toBe("Hands_NoodleSniper") -- on its way down
 		SpectateHands.draw(camera, 1.02 + WeaponConfig.SwapSeconds, body, signals)
 		expect(gun()).toBe("Hands_StarterPistol")
+	end)
+
+	it("is that gun's own model, not the stand-in", function()
+		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
+		if not weapons then
+			weapons = Instance.new("Folder")
+			assert(weapons)
+			weapons.Name = "Weapons"
+			weapons.Parent = ReplicatedStorage
+			table.insert(made, weapons)
+		end
+		local model, mark = Instance.new("Model"), Instance.new("Part")
+		model.Name, mark.Name = "SpecGun", "SpecMark"
+		mark.Parent = model
+		model.Parent = weapons
+		table.insert(made, model)
+		SpectateHands.draw(camera, 1, fighter(), player("SpecGun"))
+		local up = shown()
+		expect(up and up:FindFirstChild("SpecMark")).never.toBeNil()
+	end)
+
+	it("starts the next fighter's hands at rest, whatever the last one was doing", function()
+		local second = fighter()
+		SpectateHands.draw(camera, 100, second, player("StarterPistol"))
+		local rest = pivot().Position
+		SpectateHands.clear()
+		local first, signals = fighter(), player("StarterPistol")
+		SpectateHands.draw(camera, 1, first, signals)
+		SpectateHands.shot(shot(7, "StarterPistol"), first, 1)
+		signals:SetAttribute("Weapon", "NoodleSniper")
+		SpectateHands.draw(camera, 1.02, first, signals)
+		expect((pivot().Position - rest).Magnitude > 0.02).toBe(true)
+		SpectateHands.draw(camera, 1.03, second, player("StarterPistol"))
+		expect((pivot().Position - rest).Magnitude < 0.001).toBe(true)
 	end)
 
 	it("shows the next fighter's arms when you switch", function()

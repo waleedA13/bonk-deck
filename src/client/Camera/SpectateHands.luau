@@ -133,7 +133,6 @@ function SpectateHands.draw(camera: Camera, clock: number, body: Model?, signals
 
 	local tune = ViewmodelMath.tuning(id)
 	ViewmodelMath.sample(if kickBoosted then tune.kickBoosted else tune.kick, clock - kickAt, pose)
-	ViewmodelMath.limit(tune, pose)
 	ViewmodelMath.add(pose, ViewmodelMath.swapPose(swap, tune, clock, STILL, scratch))
 	local rest = Viewmodel.REST[id] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	h.model:PivotTo(
