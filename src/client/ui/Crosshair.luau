@@ -1,8 +1,9 @@
 --!strict
--- The phone crosshair (#254): four short white ticks with an ink outline round an open middle, where the next shot goes.
--- On PC the mouse cursor does this job. A drawing only: ShotAim aims, and the server decides every hit.
+-- The crosshair (#254, on PC since #28): four short white ticks with an ink outline round an open middle, where the next
+-- shot goes. On PC it takes the mouse cursor's place. A drawing only: ShotAim aims, and the server decides every hit.
 -- It never grows, kicks or changes colour: the weapons have no spread, so that would show something that isn't true.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,15 +22,44 @@ local WIDTH = 2.5
 local OUTLINE = 1.5
 local MARK = 2 * (GAP + LENGTH)
 
--- Touch only. With a gamepad Roblox draws its own white dot in the middle once a button is pressed (seen in Studio).
-function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean, voting: boolean): boolean
-	return input == Enum.PreferredInput.Touch and weaponShown and shooting and not voting
+-- An empty picture instead of MouseIconEnabled: the menus save that switch when they open and put it back when they
+-- close, so one opened with the crosshair up would lose the cursor for good.
+Crosshair.NO_CURSOR = "rbxasset://textures/Blank.png"
+
+export type Mouse = { MouseIcon: string }
+
+-- `mouseHeld`: first person holds the mouse in the middle. While it is free (Alt, a menu, Studio's third person) the
+-- cursor points. With a gamepad Roblox draws its own white dot in the middle once a button is pressed (seen in Studio).
+function Crosshair.shows(
+	input: Enum.PreferredInput,
+	weaponShown: boolean,
+	shooting: boolean,
+	voting: boolean,
+	mouseHeld: boolean
+): boolean
+	local aims = input == Enum.PreferredInput.Touch or (input == Enum.PreferredInput.KeyboardAndMouse and mouseHeld)
+	return aims and weaponShown and shooting and not voting
 end
 
--- The map vote's winner stays up for 3 s of the next warm-up, when the weapon already shows again behind its dim.
-function Crosshair.voting(playerGui: Instance): boolean
-	local vote = playerGui:FindFirstChild("MapVote")
-	return vote ~= nil and vote:IsA("ScreenGui") and vote.Enabled
+-- Whether the ScreenGui with this name is up.
+function Crosshair.covered(playerGui: Instance, name: string): boolean
+	local screen = playerGui:FindFirstChild(name)
+	return screen ~= nil and screen:IsA("ScreenGui") and screen.Enabled
+end
+
+-- `scoped`: the sniper scope's ring is up (#312). It has its own cross, except on touch, and hides the cursor too.
+-- Set on every call, not only on a change: the scope puts back the cursor it found, which can be our empty one.
+function Crosshair.draw(gui: ScreenGui, mouse: Mouse, input: Enum.PreferredInput, shows: boolean, scoped: boolean)
+	local onMouse = input == Enum.PreferredInput.KeyboardAndMouse
+	local on = shows and not (scoped and onMouse)
+	if gui.Enabled ~= on then
+		gui.Enabled = on
+	end
+	local hidden = if onMouse then shows else scoped
+	local cursor = if hidden then Crosshair.NO_CURSOR else ""
+	if mouse.MouseIcon ~= cursor then
+		mouse.MouseIcon = cursor
+	end
 end
 
 function Crosshair.build(): ScreenGui
@@ -76,15 +106,16 @@ function Crosshair.start()
 	-- Off behind the main menu, Settings and LEAVE THE MATCH?.
 	local combat = CombatInput.get().Fire.Parent :: InputContext
 	RunService.Heartbeat:Connect(function()
-		local on = Crosshair.shows(
-			UserInputService.PreferredInput,
+		local input = UserInputService.PreferredInput
+		local shows = Crosshair.shows(
+			input,
 			Viewmodel.isShown(),
 			combat.Enabled,
-			Crosshair.voting(playerGui)
+			-- The map vote's winner stays up for 3 s of the next warm-up, when the weapon shows again behind its dim.
+			Crosshair.covered(playerGui, "MapVote"),
+			UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter and not GuiService.MenuIsOpen
 		)
-		if gui.Enabled ~= on then
-			gui.Enabled = on
-		end
+		Crosshair.draw(gui, UserInputService :: any, input, shows, Crosshair.covered(playerGui, "BonkScope"))
 	end)
 end
 

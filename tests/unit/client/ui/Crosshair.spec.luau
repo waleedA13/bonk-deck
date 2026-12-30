@@ -1,5 +1,5 @@
 --!strict
--- The phone crosshair (#254): when it shows, its shape, and that it sits under the hitmarker in the middle of the whole
+-- The crosshair (#254, on PC since #28): when it shows, when it hides the mouse cursor, its shape, and that it sits under the hitmarker in the middle of the whole
 -- screen. Where that lands on a phone with a notch can only be seen in Studio's emulator or on a phone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -20,42 +20,104 @@ local Input = Enum.PreferredInput
 
 describe("Crosshair.shows", function()
 	it("shows on touch while the held weapon shows and shooting is on", function()
-		expect(Crosshair.shows(Input.Touch, true, true, false)).toBe(true)
+		expect(Crosshair.shows(Input.Touch, true, true, false, false)).toBe(true)
+	end)
+
+	it("shows on mouse and keyboard while first person holds the mouse in the middle", function()
+		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, false, true)).toBe(true)
+	end)
+
+	it("hides while the mouse is free: Alt held, a menu, Studio's third person, where the cursor aims", function()
+		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, false, false)).toBe(false)
 	end)
 
 	it("hides with the held weapon: knocked out, ragdolled, draft, match end, spectating", function()
-		expect(Crosshair.shows(Input.Touch, false, true, false)).toBe(false)
+		expect(Crosshair.shows(Input.Touch, false, true, false, false)).toBe(false)
+		expect(Crosshair.shows(Input.KeyboardAndMouse, false, true, false, true)).toBe(false)
 	end)
 
 	it("hides while shooting is off: main menu, Settings, LEAVE THE MATCH?", function()
-		expect(Crosshair.shows(Input.Touch, true, false, false)).toBe(false)
+		expect(Crosshair.shows(Input.Touch, true, false, false, false)).toBe(false)
+		expect(Crosshair.shows(Input.KeyboardAndMouse, true, false, false, true)).toBe(false)
 	end)
 
 	it("hides behind the map vote, whose winner stays up after the next warm-up has begun", function()
-		expect(Crosshair.shows(Input.Touch, true, true, true)).toBe(false)
-	end)
-
-	it("never shows on mouse and keyboard, where the cursor does this job", function()
-		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, false)).toBe(false)
+		expect(Crosshair.shows(Input.Touch, true, true, true, false)).toBe(false)
+		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, true, true)).toBe(false)
 	end)
 
 	it("stays off on gamepad, where Roblox draws its own white dot", function()
-		expect(Crosshair.shows(Input.Gamepad, true, true, false)).toBe(false)
+		expect(Crosshair.shows(Input.Gamepad, true, true, false, true)).toBe(false)
 	end)
 end)
 
-describe("Crosshair.voting", function()
-	it("is true only while the map vote screen is up", function()
+describe("Crosshair.draw", function()
+	local gui: ScreenGui
+	local mouse: { MouseIcon: string }
+
+	beforeEach(function()
+		gui = Instance.new("ScreenGui")
+		gui.Enabled = false
+		mouse = { MouseIcon = "" }
+	end)
+
+	afterEach(function()
+		gui:Destroy()
+	end)
+
+	it("takes the cursor's place on mouse and keyboard, and gives it back", function()
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, true, false)
+		expect(gui.Enabled).toBe(true)
+		expect(mouse.MouseIcon).toBe(Crosshair.NO_CURSOR)
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, false, false)
+		expect(gui.Enabled).toBe(false)
+		expect(mouse.MouseIcon).toBe("")
+	end)
+
+	it("leaves only the sniper scope's own cross on mouse and keyboard, still without a cursor", function()
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, true, true)
+		expect(gui.Enabled).toBe(false)
+		expect(mouse.MouseIcon).toBe(Crosshair.NO_CURSOR)
+	end)
+
+	it("stays through the scope on touch, which has no cross there", function()
+		Crosshair.draw(gui, mouse, Input.Touch, true, true)
+		expect(gui.Enabled).toBe(true)
+	end)
+
+	it("leaves the cursor alone on touch, for a mouse on a touch laptop", function()
+		Crosshair.draw(gui, mouse, Input.Touch, true, false)
+		expect(mouse.MouseIcon).toBe("")
+	end)
+
+	it("keeps a gamepad's dot out of the scope, and nowhere else", function()
+		Crosshair.draw(gui, mouse, Input.Gamepad, false, true)
+		expect(gui.Enabled).toBe(false)
+		expect(mouse.MouseIcon).toBe(Crosshair.NO_CURSOR)
+		Crosshair.draw(gui, mouse, Input.Gamepad, false, false)
+		expect(mouse.MouseIcon).toBe("")
+	end)
+
+	it("gives the cursor back in a menu opened while scoped, whatever the scope puts back", function()
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, true, true)
+		mouse.MouseIcon = Crosshair.NO_CURSOR -- the scope saved ours when it came up, and restores that
+		Crosshair.draw(gui, mouse, Input.KeyboardAndMouse, false, false)
+		expect(mouse.MouseIcon).toBe("")
+	end)
+end)
+
+describe("Crosshair.covered", function()
+	it("is true only while that screen is up", function()
 		local playerGui = Instance.new("Folder")
-		expect(Crosshair.voting(playerGui)).toBe(false)
+		expect(Crosshair.covered(playerGui, "MapVote")).toBe(false)
 		-- A stand-in with MapVoteScreen's name: the real one needs a LocalPlayer, which a test server doesn't have.
 		local vote = Instance.new("ScreenGui")
 		vote.Name = "MapVote"
 		vote.Enabled = false
 		vote.Parent = playerGui
-		expect(Crosshair.voting(playerGui)).toBe(false)
+		expect(Crosshair.covered(playerGui, "MapVote")).toBe(false)
 		vote.Enabled = true
-		expect(Crosshair.voting(playerGui)).toBe(true)
+		expect(Crosshair.covered(playerGui, "MapVote")).toBe(true)
 		playerGui:Destroy()
 	end)
 end)
