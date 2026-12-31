@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
@@ -348,7 +349,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	local armsFade = if armsPart then armsPart.LocalTransparencyModifier else 0
 	lastStep = now
 	local bots = Fighters.bots() -- once a frame, not once a wearer
-	local eye = camera.CFrame
+	local eye, small = camera.CFrame, camera.ViewportSize.Y < HudModel.PHONE_HEIGHT
 	for id, held in worn do
 		local player = Players:GetPlayerByUserId(id)
 		local character = if player then player.Character else bots[id]
@@ -387,11 +388,13 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			local pieces = CardWearLook.pieces(cardId, {
 				t = now - look.from,
 				did = now - look.did,
+				beat = look.beat,
 				run = look.run,
 				clock = now,
 				own = look.own,
 				calm = calm,
 				phone = phone or detail < 1,
+				small = small,
 				gun = weapon,
 				left = look.left,
 				by = look.by,
@@ -659,7 +662,8 @@ end
 function CardPieceFx.worked(id: number, cardId: string, now: number?)
 	local look = worn[id] and worn[id][cardId]
 	if look then
-		look.did = now or os.clock()
+		local at = now or os.clock()
+		look.beat, look.did = at - look.did, at
 	end
 end
 

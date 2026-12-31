@@ -30,11 +30,13 @@ export type Piece = CardPieces.Piece & { ax: number, ay: number, az: number, fit
 export type State = {
 	t: number, -- seconds since the gun changed
 	did: number, -- seconds since the card last did its work: a hit, a jump, a shot, a wound
+	beat: number?, -- seconds between the last two times it did (nil: long)
 	run: number, -- how fast the player runs: 0 stands, 1 full speed
 	clock: number,
 	own: boolean,
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
-	phone: boolean,
+	phone: boolean, -- any touch screen, or a look with less detail
+	small: boolean?, -- a screen as low as a phone's, where the HUD lies differently (CardBarModel.isPhone)
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
 	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped; see butterFingers too
 	by: number?, -- Paper Plate Armor: the same of its plates, under 0 for those that came back
@@ -66,8 +68,8 @@ local function put(list: { Piece }, name: string, id: string, from: string, size
 end
 
 -- The curve since the card did its work; its first value counts as rest when it did nothing yet or Reduce Motion is on.
-local function work(curve: Curve, s: State): number
-	return if s.calm or s.did >= s.t then curve[#curve][2] else at(curve, s.did)
+local function work(curve: Curve, s: State, pace: number?): number
+	return if s.calm or s.did >= s.t then curve[#curve][2] else at(curve, s.did / (pace or 1))
 end
 
 local function grown(s: State, curve: Curve?): number
@@ -611,7 +613,9 @@ local FINGER: { [string]: Hold } = {
 	NoodleSniper = { x = -0.96, y = 1.28, z = 0.43, pitch = -78.4, yaw = 29.3, roll = 43.2 },
 }
 local THEIR_FINGER: Hold = { x = -0.23, y = -0.54, z = -0.93, pitch = -90, yaw = 0, roll = 0 }
--- Degrees down: at once, for two frames of a slow phone, and up again before the fastest gun's next shot (0.15 s)
+-- Degrees down: at once, for two frames of a slow phone, and up again before the next shot. That takes PACE seconds; with
+-- more fire rate cards the shots come faster (three copies of both: 0.073 s) and all of it goes as much faster.
+local PACE = 0.15
 local THUMB: Curve = { { 0, 68 }, { 0.09, 64 }, { 0.14, 0 } }
 -- Yours gets shorter on the way: seen from behind, a thumb that lies along the finger still points up your screen
 local SHORT: Curve = { { 0, 0.6 }, { 0.09, 0.6 }, { 0.14, 1 } }
@@ -621,12 +625,13 @@ local BANG = 0.1 -- s its three wedges are at the fingertip
 local function fingerGuns(list: { Piece }, s: State)
 	local hold = if s.own then FINGER[s.gun or "StarterPistol"] or FINGER.StarterPistol else THEIR_FINGER
 	local size = (if s.own then 0.83 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
-	local kick, thumb, short = work(KICK, s), work(THUMB, s), work(SHORT, s)
+	local pace = math.clamp((s.beat or PACE) / PACE, 0.4, 1)
+	local kick, thumb, short = work(KICK, s, pace), work(THUMB, s, pace), work(SHORT, s, pace)
 	if not s.calm and s.did >= s.t and s.t >= 0.3 then
 		thumb, short = at(THUMB, s.t - 0.3), at(SHORT, s.t - 0.3) -- one click as it lands
 	end
 	local names = { "FoamGun", "FoamThumb" }
-	if not s.calm and s.did < s.t and s.did < BANG then
+	if not s.calm and s.did < s.t and s.did < BANG * pace then
 		table.insert(names, "FoamBang")
 	end
 	for _, name in names do
@@ -708,7 +713,8 @@ local function hotSpring(list: { Piece }, s: State)
 	local size, rise = if s.calm then 1 else at(BEAT, s.did), if s.calm then 0.5 else s.did / HEART
 	if s.own then
 		local heart = put(list, "SpringHeart", "heart", "screen", 0.075 * size)
-		heart.x, heart.y = if s.phone then 0.36 else 0.54, 0.77 - 0.08 * rise -- a small phone has its ammo box there
+		-- Between your cards and the gun, over a tablet's ammo box; on a phone that box is there, so left of it
+		heart.x, heart.y = if s.small then 0.36 else 0.57, (if s.small then 0.77 else 0.735) - 0.08 * rise
 	else
 		local heart = put(list, "SpringHeart", "heart", "body", 0.8 * size)
 		heart.x, heart.y = -1.8, 3 + 0.9 * rise -- not behind the arm with the gun
@@ -811,6 +817,7 @@ export type Worn = {
 	from: number,
 	again: number?,
 	did: number,
+	beat: number?, -- State
 	run: number,
 	own: boolean,
 	over: boolean?, -- shows over looks that land later
