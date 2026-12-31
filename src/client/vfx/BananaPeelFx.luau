@@ -1,7 +1,7 @@
 --!strict
 -- Banana Drop's peel as everyone sees it (#28). The server drops a plain yellow block and decides who slips on it
 -- (server/Movement/BananaPeels); each client hides that block and draws the banana of the card's picture in its place,
--- as wide as the area that trips you, with its face to this player's camera.
+-- a little smaller than the area that trips you, with its face to this player's camera.
 --   * The block goes: a body near it that has just begun to spin (`SpinEndsAt`) stepped on it, so the peel shoots out
 --     from under them and stars circle their head. Not over one you look out of: that view turns already. Otherwise its
 --     time was up. One dropped right under somebody comes and goes in one server step, so no block of it ever gets here:

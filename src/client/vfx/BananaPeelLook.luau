@@ -24,7 +24,7 @@ local DROP, LEAN = 2.2, -18 -- studs: a dodger's hip; degrees
 local STEPPED = 0.05 -- seconds flat under the foot
 -- Studs, studs, degrees. Less than a full turn: a peel that stands upright in the air looks like a new trap
 local SLIDE, HOP, TURNS = 4.5, 1.7, 330
--- Never much wider than it lies there: that is as wide as the area that trips you
+-- Never much wider than it lies there, or it would show the area that trips you wrongly
 local WIDE: Curve = { { 0, 0.8 }, { 0.13, 1.06 }, { 0.2, 0.92 }, { 0.28, 1.02 }, { 0.36, 1 } }
 local TALL: Curve = { { 0, 1.1 }, { 0.12, 1.2 }, { 0.13, 0.4 }, { 0.2, 1.1 }, { 0.28, 0.92 }, { 0.36, 1 } }
 
