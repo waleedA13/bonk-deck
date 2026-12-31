@@ -811,7 +811,7 @@ describe("HandRounds.defaults", function()
 		for _, id in Config.Deck.StarterCards do
 			owned[id] = { level = 1, dupes = 0 }
 		end
-		for _, id in { BOT, ME } do
+		for _, id in { BotConfig.FirstId, ME } do
 			local deck = defaults(wearing(nil)).deckOf(id)
 			expect(#deck).toBe(Config.Deck.MinCards)
 			expect((DeckRules.check(deck, owned))).toBe(true)
