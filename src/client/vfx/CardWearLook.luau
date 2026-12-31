@@ -611,9 +611,10 @@ local FINGER: { [string]: Hold } = {
 	NoodleSniper = { x = -0.96, y = 1.28, z = 0.43, pitch = -78.4, yaw = 29.3, roll = 43.2 },
 }
 local THEIR_FINGER: Hold = { x = -0.23, y = -0.54, z = -0.93, pitch = -90, yaw = 0, roll = 0 }
-local THUMB: Curve = { { 0, 0 }, { 0.035, 68 }, { 0.055, 60 }, { 0.1, 0 } } -- degrees down, done before the next shot
+-- Degrees down: at once, for two frames of a slow phone, and up again before the fastest gun's next shot (0.15 s)
+local THUMB: Curve = { { 0, 68 }, { 0.09, 64 }, { 0.14, 0 } }
 -- Yours gets shorter on the way: seen from behind, a thumb that lies along the finger still points up your screen
-local SHORT: Curve = { { 0, 1 }, { 0.035, 0.6 }, { 0.055, 0.6 }, { 0.1, 1 } }
+local SHORT: Curve = { { 0, 0.6 }, { 0.09, 0.6 }, { 0.14, 1 } }
 local KICK: Curve = { { 0, 0 }, { 0.035, 12 }, { 0.1, 0 } }
 local BANG = 0.1 -- s its three wedges are at the fingertip
 
@@ -621,7 +622,7 @@ local function fingerGuns(list: { Piece }, s: State)
 	local hold = if s.own then FINGER[s.gun or "StarterPistol"] or FINGER.StarterPistol else THEIR_FINGER
 	local size = (if s.own then 0.83 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
 	local kick, thumb, short = work(KICK, s), work(THUMB, s), work(SHORT, s)
-	if not s.calm and s.did >= s.t then
+	if not s.calm and s.did >= s.t and s.t >= 0.3 then
 		thumb, short = at(THUMB, s.t - 0.3), at(SHORT, s.t - 0.3) -- one click as it lands
 	end
 	local names = { "FoamGun", "FoamThumb" }
