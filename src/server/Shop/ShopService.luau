@@ -7,8 +7,8 @@
 --     for a free trial and a client can send it. After a purchase the item is "Unknown" until Roblox confirms it; if
 --     Roblox says no ShopRules.ConfirmChecks times, it is "NotOwned" again. A cancelled prompt is asked about once: the
 --     prompt also closes that way for somebody who bought the pass outside the game.
---   Equipping: EquipShopItem, checked by ShopRules, saved through DataRuntime. Every request under the limit is answered
---     with ShopState, a refused one too.
+--   Equipping: EquipShopItem, checked by ShopRules, saved through DataRuntime. Once the save has loaded, every request
+--     under the limit is answered with ShopState, a refused one too.
 --   Showing: one Player attribute per slot (ShopItems.attribute), so every client sees it, players who join later too,
 --     and a respawn changes nothing.
 -- An item never does more than show: nothing here touches damage, health, speed, cards, packs or XP.
@@ -38,10 +38,10 @@ export type Deps = {
 -- One player's shop while they are here.
 type Shopper = {
 	ownership: ShopRules.Ownership, -- Roblox's last answer per item, "Unknown" before the first
-	checking: { [Types.ShopItemId]: boolean }, -- a check runs or waits to ask again: one at a time per item
+	checking: { [Types.ShopItemId]: { [any]: any } }, -- the running check's own mark: a newer check replaces it
 	confirming: { [Types.ShopItemId]: number }, -- a purchase ended: after how many "not owned" answers to believe it
+	prompted: { [Types.ShopItemId]: number }, -- when an ended prompt last started a check (os.clock)
 	requests: ShotRules.Limit, -- EquipShopItem
-	purchases: ShotRules.Limit, -- PromptGamePassPurchaseFinished
 }
 
 local ShopService = {}
@@ -86,36 +86,39 @@ local function ask(self: ShopService, player: Player, passId: number): (boolean?
 	return nil, answer
 end
 
--- Asks Roblox about one item until an answer settles it or the player leaves. Yields. Does nothing while another check
--- of the same item runs: that one sees a purchase that ended meanwhile (`confirming`).
+-- Asks Roblox about one item until an answer settles it, the player leaves or a newer check of the item starts. Yields.
 local function check(self: ShopService, player: Player, shopper: Shopper, item: ShopItems.Item, passId: number)
-	if shopper.checking[item.id] then
-		return
+	local mark = {}
+	shopper.checking[item.id] = mark
+	local function replaced(): boolean
+		return self._shoppers[player] ~= shopper or shopper.checking[item.id] ~= mark
 	end
-	shopper.checking[item.id] = true
 	local owned: boolean? = nil
 	local try = 0
-	repeat
-		if try > 0 then
-			self._deps.wait(ShopRules.retryDelay(try))
-			if self._shoppers[player] ~= shopper then
-				return
-			end
-		end
+	while true do
 		try += 1
 		local problem
 		owned, problem = ask(self, player, passId)
-		if self._shoppers[player] ~= shopper then
+		if replaced() then
 			return
 		end
-		local doubts = shopper.confirming[item.id] or 1
-		if owned == false and doubts > 1 then
+		local doubts = shopper.confirming[item.id] or 1 -- read after the answer: a purchase may have ended meanwhile
+		if owned or (owned == false and doubts <= 1) then
+			break
+		end
+		if owned == false then
 			shopper.confirming[item.id] = doubts - 1
-			owned = nil
-		elseif owned == nil and try == 1 then
+		elseif try == 1 then
 			warn(`[Shop] {player.UserId}: Roblox didn't answer about {item.id}, asking again: {problem}`)
 		end
-	until owned ~= nil
+		self._deps.wait(ShopRules.retryDelay(try))
+		if replaced() then
+			return
+		end
+	end
+	if not owned and shopper.confirming[item.id] then
+		warn(`[Shop] {player.UserId}: Roblox doesn't confirm the purchase of {item.id} (pass {passId})`)
+	end
 	local before = known(shopper)[item.id]
 	shopper.checking[item.id] = nil
 	shopper.confirming[item.id] = nil
@@ -134,8 +137,8 @@ function ShopService.playerAdded(self: ShopService, player: Player)
 		ownership = {},
 		checking = {},
 		confirming = {},
+		prompted = {},
 		requests = ShotRules.newLimit(),
-		purchases = ShotRules.newLimit(),
 	}
 	self._shoppers[player] = shopper
 	for _, item in ShopItems.List do
@@ -160,7 +163,9 @@ function ShopService.playerRemoving(self: ShopService, player: Player)
 end
 
 -- PromptGamePassPurchaseFinished: a prompt closed, `purchased` with a purchase or a free trial. Untrusted, a client can
--- send it: it only makes the server ask Roblox. Never yields. `now`: seconds (os.clock).
+-- send it: it only makes the server ask Roblox. The first prompt in half a minute starts a check over, so a purchase
+-- doesn't sit out an older check's long wait; more of them don't, so a flood costs Roblox next to nothing. A purchase is
+-- never dropped. Never yields. `now`: seconds (os.clock).
 function ShopService.purchaseEnded(self: ShopService, player: Player, passId: number, purchased: boolean, now: number)
 	local shopper = self._shoppers[player]
 	if not shopper then
@@ -170,9 +175,6 @@ function ShopService.purchaseEnded(self: ShopService, player: Player, passId: nu
 		if self._deps.passId(item) ~= passId or shopper.ownership[item.id] == "Owned" then
 			continue
 		end
-		if not ShotRules.allowRequest(shopper.purchases, now, ShopRules.PurchasesPerSecond) then
-			return
-		end
 		if purchased then
 			local before = known(shopper)[item.id]
 			shopper.confirming[item.id] = ShopRules.ConfirmChecks
@@ -180,7 +182,11 @@ function ShopService.purchaseEnded(self: ShopService, player: Player, passId: nu
 				publish(self, player, shopper)
 			end
 		end
-		task.spawn(check, self, player, shopper, item, passId)
+		local first = now - (shopper.prompted[item.id] or -math.huge) >= ShopRules.PromptSeconds
+		if first or (purchased and not shopper.checking[item.id]) then
+			shopper.prompted[item.id] = now
+			task.spawn(check, self, player, shopper, item, passId)
+		end
 		return
 	end
 end

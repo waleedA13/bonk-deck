@@ -46,22 +46,30 @@ type Sent = { player: Player, state: Types.ShopStatePayload }
 type Setup = {
 	service: ShopService.ShopService,
 	owns: { [number]: boolean }, -- pass id: what Roblox answers
+	without: { [Player]: boolean }, -- players for whom Roblox answers no to every pass
 	failing: { on: boolean }, -- Roblox's check throws
 	odd: { answer: any }, -- Roblox's check answers this instead, when set
+	slow: { on: boolean }, -- Roblox takes its time: the answer of now arrives at `answer()`
 	asked: { number }, -- the pass id of every check, in order
 	saves: { [Player]: { [string]: string } }, -- the saved picks of each loaded player
+	readOnly: { on: boolean }, -- the session is gone: picks can be read, not saved
 	sent: { Sent },
 	waits: { { seconds: number, thread: thread } }, -- checks that wait before they ask again
 	load: (player: Player, saved: { [string]: string }?) -> (), -- the player's save loads
 	last: (player: Player) -> Types.ShopStatePayload?, -- the newest ShopState this player got
 	tick: () -> (), -- everything that waits goes on once
+	answer: () -> (), -- every slow answer arrives
 }
 
 local function setup(passes: { [string]: number }?): Setup
 	local passIds = passes or PASS
 	local waiting: { [Player]: { (boolean) -> () } } = {}
+	local answering: { thread } = {}
 	local s = {
 		owns = {},
+		without = {},
+		slow = { on = false },
+		readOnly = { on = false },
 		failing = { on = false },
 		odd = { answer = nil },
 		asked = {},
@@ -73,15 +81,20 @@ local function setup(passes: { [string]: number }?): Setup
 		passId = function(item: ShopItems.Item): number?
 			return passIds[item.id]
 		end,
-		ask = function(_player: Player, passId: number): any
+		ask = function(player: Player, passId: number): any
 			table.insert(s.asked, passId)
+			local owned = s.owns[passId] == true and not s.without[player]
+			if s.slow.on then
+				table.insert(answering, coroutine.running())
+				coroutine.yield()
+			end
 			if s.failing.on then
 				error("HTTP 500")
 			end
 			if s.odd.answer ~= nil then
 				return s.odd.answer
 			end
-			return { Owned = s.owns[passId] == true, Active = s.owns[passId] == true }
+			return { Owned = owned, Active = owned }
 		end,
 		wait = function(seconds: number)
 			table.insert(s.waits, { seconds = seconds, thread = coroutine.running() })
@@ -93,7 +106,7 @@ local function setup(passes: { [string]: number }?): Setup
 		end,
 		save = function(player: Player, slot: Types.ShopSlot, id: Types.ShopItemId?): boolean
 			local saved = s.saves[player]
-			if not saved then
+			if not saved or s.readOnly.on then
 				return false
 			end
 			saved[slot] = id :: any
@@ -131,6 +144,13 @@ local function setup(passes: { [string]: number }?): Setup
 		s.waits = {}
 		for _, entry in now do
 			task.spawn(entry.thread)
+		end
+	end
+	s.answer = function()
+		local now = answering
+		answering = {}
+		for _, thread in now do
+			task.spawn(thread)
 		end
 	end
 	return s
@@ -251,6 +271,21 @@ describe("ShopService when a check fails", function()
 		expect(#s.sent).toBe(sentBefore)
 		expect(s.service:trackedCount()).toBe(0)
 	end)
+
+	it("does nothing with an answer that arrives after the player left", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.owns[PASS.PopQuiz] = true
+		s.slow.on = true
+		s.service:playerAdded(player)
+		s.load(player, { KnockoutEffect = "PopQuiz" })
+		local sentBefore = #s.sent
+		s.service:playerRemoving(player)
+		s.answer()
+		expect(#s.sent).toBe(sentBefore)
+		expect(#s.waits).toBe(0)
+		expect(s.service:trackedCount()).toBe(0)
+	end)
 end)
 
 describe("ShopService after a purchase prompt", function()
@@ -287,6 +322,7 @@ describe("ShopService after a purchase prompt", function()
 		expect(#s.waits).toBe(0)
 		expect(ownership(s.last(player)).PopQuiz).toBe("NotOwned")
 		expect(seen(player)).toEqual({})
+		expect(s.saves[player]).toEqual({})
 	end)
 
 	it("keeps asking when Roblox is a moment behind the purchase", function()
@@ -330,21 +366,67 @@ describe("ShopService after a purchase prompt", function()
 		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
 	end)
 
-	it("counts a purchase that ends while the join check still waits, without asking twice at a time", function()
+	it("asks about a purchase at once, even when an older check waits half a minute to ask again", function()
 		local s = setup({ PopQuiz = 101 })
 		local player = fakePlayer(1)
 		s.failing.on = true
 		s.service:playerAdded(player)
 		s.load(player)
+		for _ = 1, 6 do
+			s.tick()
+		end
+		expect(s.waits[1].seconds).toBe(30)
 		s.failing.on = false
-		s.service:purchaseEnded(player, 101, true, 10)
-		expect(#s.waits).toBe(1)
-		s.tick() -- not confirmed yet: keep asking, because a purchase ended
-		expect(ownership(s.last(player)).PopQuiz).toBe("Unknown")
-		expect(#s.waits).toBe(1)
 		s.owns[101] = true
-		s.tick()
+		local before = #s.asked
+		s.service:purchaseEnded(player, 101, true, 10)
+		expect(#s.asked).toBe(before + 1)
 		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+		s.tick() -- the older check wakes up: it has nothing left to do
+		expect(#s.asked).toBe(before + 1)
+		expect(#s.waits).toBe(0)
+	end)
+
+	it("doubts an answer Roblox gave before the purchase, however late it arrives", function()
+		for _, cancelledFirst in { false, true } do
+			local s = setup({ PopQuiz = 101 })
+			local player = fakePlayer(1)
+			s.slow.on = not cancelledFirst
+			s.service:playerAdded(player)
+			s.load(player)
+			if cancelledFirst then
+				s.slow.on = true
+				s.service:purchaseEnded(player, 101, false, 10)
+			end
+			s.service:purchaseEnded(player, 101, true, 12) -- "not owned" is still on its way
+			s.slow.on = false
+			s.answer()
+			expect(ownership(s.last(player)).PopQuiz).toBe("Unknown")
+			s.owns[101] = true
+			s.tick()
+			expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+			expect(#s.waits).toBe(0)
+		end
+	end)
+
+	it("asks about a purchase right after a cancelled prompt", function()
+		local s, player = shopper()
+		s.service:purchaseEnded(player, 101, false, 10)
+		s.owns[101] = true
+		s.service:purchaseEnded(player, 101, true, 11)
+		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+	end)
+
+	it("confirms two items on their own, and tells the player once the save has loaded", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.owns[PASS.BigCheese] = true
+		s.service:purchaseEnded(player, PASS.PopQuiz, true, 10)
+		s.service:purchaseEnded(player, PASS.BigCheese, true, 10)
+		expect(#s.sent).toBe(0)
+		s.load(player)
+		expect(ownership(s.last(player))).toEqual({ PopQuiz = "Unknown", BigCheese = "Owned", Toasted = "NotOwned" })
 	end)
 
 	it("never takes an owned item away because of another prompt", function()
@@ -373,15 +455,25 @@ describe("ShopService after a purchase prompt", function()
 		expect(seen(player)).toEqual({ KnockoutEffect = "PopQuiz" })
 	end)
 
-	it("ignores other passes, players who aren't here, and a flood of events", function()
+	it("ignores other passes and players who aren't here", function()
 		local s, player = shopper()
 		s.service:purchaseEnded(player, 999, true, 10)
 		s.service:purchaseEnded(fakePlayer(2), 101, true, 10)
 		expect(#s.asked).toBe(0)
-		for _ = 1, 50 do
-			s.service:purchaseEnded(player, 101, false, 20)
+	end)
+
+	it("asks Roblox at most every half minute, however many events a client fakes", function()
+		for _, purchased in { false, true } do
+			local s, player = shopper()
+			local sentBefore = #s.sent
+			for i = 0, 599 do -- ten a second for a minute, from 100 s
+				s.service:purchaseEnded(player, 101, purchased, 100 + i / 10)
+			end
+			expect(#s.asked).toBe(2)
+			expect(#s.sent <= sentBefore + 1).toBe(true)
+			s.tick()
+			expect(#s.asked <= 3).toBe(true) -- only the newest check goes on
 		end
-		expect(#s.asked).toBe(ShopRules.PurchasesPerSecond)
 	end)
 end)
 
@@ -453,6 +545,14 @@ describe("ShopService.equip", function()
 		expect(seen(player)).toEqual({})
 	end)
 
+	it("shows nothing new when the pick couldn't be saved", function()
+		local s, player = owner()
+		s.readOnly.on = true
+		expect(s.service:equip(player, { itemId = "PopQuiz", equip = true }, 1)).toBe("NotLoaded")
+		expect(seen(player)).toEqual({})
+		expect(equipped(s.last(player))).toEqual({})
+	end)
+
 	it("saves and sends nothing while the save isn't loaded, or for a player who left", function()
 		local s = setup()
 		local player = fakePlayer(1)
@@ -471,8 +571,11 @@ describe("ShopService.equip", function()
 	it("keeps two players apart", function()
 		local s, player = owner()
 		local other = fakePlayer(2)
+		s.without[other] = true
 		s.service:playerAdded(other)
 		s.load(other)
+		expect(ownership(s.last(other)).PopQuiz).toBe("NotOwned")
+		expect(s.service:equip(other, { itemId = "PopQuiz", equip = true }, 1)).toBe("NotOwned")
 		s.service:equip(player, { itemId = "PopQuiz", equip = true }, 1)
 		expect(seen(other)).toEqual({})
 		expect(equipped(s.last(other))).toEqual({})

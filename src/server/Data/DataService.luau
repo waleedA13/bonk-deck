@@ -21,7 +21,8 @@
 -- pays against bots too and adds a pack, once: the grant sets firstMatchPaid in the same save (#330). openPack rolls
 -- one pack on the server (PackRoller, with this service's Random), adds or levels its cards and saves, at most once
 -- every Config.Packs.SaveEverySeconds per player, with the leave and shutdown saves as the backstop. No purchases
--- here: the shop and receipts are week 2 (HANDOFF §7). No Robux product, pass or boost touches packs, cards or XP.
+-- here: the shop (#450) sells looks as passes, and Roblox holds who owns them. No Robux product, pass or boost touches
+-- packs, cards or XP.
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 

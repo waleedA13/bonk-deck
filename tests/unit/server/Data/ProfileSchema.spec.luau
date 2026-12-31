@@ -553,14 +553,15 @@ describe("ProfileSchema equipped shop items (#450)", function()
 		expect((result :: ProfileSchema.PlayerData).equippedShopItems).toEqual(picks)
 	end)
 
-	it("needs no new schema, so a server from before the shop still loads the save and keeps the picks", function()
-		expect(ProfileSchema.CURRENT).toBe(5)
-		local saved = ProfileSchema.template()
-		saved.equippedShopItems.WinCrown = "BigCheese"
-		local ok, result = ProfileSchema.migrate(saved, ProfileSchema.MIGRATIONS :: any)
-		expect(ok).toBe(true)
-		expect((result :: { [string]: any }).equippedShopItems).toEqual({ WinCrown = "BigCheese" })
-	end)
+	it(
+		"needs no new schema: a server keeps a field it doesn't know, so one from before the shop keeps the picks",
+		function()
+			expect(ProfileSchema.CURRENT).toBe(5)
+			local ok, result = ProfileSchema.prepare({ schema = 5, fromANewerServer = { WinCrown = "BigCheese" } })
+			expect(ok).toBe(true)
+			expect((result :: any).fromANewerServer).toEqual({ WinCrown = "BigCheese" })
+		end
+	)
 
 	it("refuses picks that aren't [slot] = item id instead of overwriting them", function()
 		local bad: { any } = {
