@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
 local MenuIcons = require(script.Parent.Parent.MainMenu.MenuIcons)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local SettingsModel = require(script.Parent.SettingsModel)
 
 local SettingsPanel = {}
@@ -184,7 +185,10 @@ local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> 
 	button.Text = ""
 	button.BackgroundTransparency = 1
 	button.Size = UDim2.fromScale(1, 1)
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		Sfx.play("MenuPress")
+		onPress()
+	end)
 	button.Parent = row
 	local pill = box("Pill", button, Menu.Well)
 	pill.Interactable = false
