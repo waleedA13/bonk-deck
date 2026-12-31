@@ -4,7 +4,7 @@
 -- runs over it and its picture stands off it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
 --   * into the gun, with a burst there, and the gun kicks (CardGunFx). Eight cards leave a look on it for the match
 --     (CardGunFx, CardPieceFx.wear);
---   * onto yourself, for the two that protect your body (ViewmodelCard.ON_BODY): slapped on below the screen, then your
+--   * onto yourself, for the ones that stay on your body (ViewmodelCard.ON_BODY): slapped on below the screen, then your
 --     arm comes up with it, and both arms wear it for the match. The gun does nothing;
 --   * or out in front of you, for Banana Drop, which throws something.
 -- The Curses stay whole: the hand throws the card itself, spinning (ViewmodelCard.LETS_GO), and it hits the body its
