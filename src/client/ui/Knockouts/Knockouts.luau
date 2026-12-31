@@ -534,7 +534,7 @@ end
 -- card or the menu took its place in between.
 function Knockouts.ring(state: KnockoutRules.State, show: KnockoutRules.Show)
 	if show.kind == "Card" then
-		quietAt = os.clock() + KnockoutRules.CARD_SOUND_SECONDS
+		quietAt = math.max(quietAt, os.clock() + KnockoutRules.CARD_SOUND_SECONDS) -- your bell may still ring
 		Sfx.play("KnockedOut")
 		return
 	end
