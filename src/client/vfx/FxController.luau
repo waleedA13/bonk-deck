@@ -137,7 +137,7 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fieldOfView())
-	if shown or plan.marker or plan.hurt then
+	if HitFeel.heard(plan, shown, localPlayer:GetAttribute("InMatch") ~= false) then
 		Sfx.play(plan.tier.sound, plan.volume, HitPitch.speed(payload, userId))
 		local sting = plan.sting
 		if sting then
