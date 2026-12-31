@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardActiveFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardActiveFx)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 
@@ -262,6 +263,30 @@ describe("CardPieceFx", function()
 		CardPieceFx.clearWorn(BOT)
 		CardPieceFx.step(now + 1.1)
 		expect(next(shown()) == nil).toBe(true)
+	end)
+
+	it("snaps the foam thumb at the pace of the shots", function()
+		models({ "FoamGun", "FoamThumb" })
+		local model = body(Vector3.zero)
+		local hand = Instance.new("Part")
+		hand.Name = "LeftHand"
+		hand.Size = Vector3.one * 0.58 -- a skin's
+		hand.Anchored = true
+		hand.CFrame = CFrame.new(-1, 3, 0)
+		hand.Parent = model
+		CardPieceFx.wear(BOT, "FingerGuns", false, 0)
+		local now = os.clock() + 5
+		local function apart(at: number): number -- degrees between the thumb and its hand
+			CardPieceFx.step(at)
+			local thumb, gun = shown().FoamThumb[1].CFrame.UpVector, shown().FoamGun[1].CFrame.UpVector
+			return math.deg(math.acos(math.clamp(thumb:Dot(gun), -1, 1)))
+		end
+		local rest = apart(now)
+		for shot = 0, 2 do -- 14 a second
+			CardPieceFx.worked(BOT, "FingerGuns", now + 0.073 * shot)
+		end
+		expect(apart(now + 0.146 + 0.02) - rest).toBeGreaterThan(40)
+		expect(apart(now + 0.146 + 0.055) - rest).toBeLessThan(3) -- a slow phone draws a frame of it up, too
 	end)
 
 	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()
@@ -549,6 +574,104 @@ describe("CardPieceFx", function()
 		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
 	end)
 
+	it("takes a plate off Paper Plate Armor for every ten health its player loses, and puts it back", function()
+		models({ "PlateTaped", "PaperPlate", "PlateTape", "PlateScrap" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.CFrame = CFrame.new(0, 3, 0)
+		torso.Parent = model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.MaxHealth = 140
+		humanoid.Health = 140
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "PaperPlateArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		local all = #shown().PaperPlate
+		expect(all).toBeGreaterThan(1)
+		humanoid.Health = 110 -- three of the four: this body has only a chest, and arms and shoulders lose theirs first
+		CardPieceFx.step(now + 0.1)
+		CardPieceFx.step(now + 1)
+		expect(#shown().PaperPlate).toBeLessThan(all)
+		humanoid.Health = 140
+		CardPieceFx.step(now + 1.1)
+		CardPieceFx.step(now + 2)
+		expect(#shown().PaperPlate).toBe(all)
+	end)
+
+	it("fills Hot Spring's tub round the feet of whoever stands still, and takes it away as they run", function()
+		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringSteam", "SpringHeart" })
+		local model, root = body(Vector3.new(10, 0, 0))
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = 50
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "HotSpring", false, 0)
+		local now = os.clock()
+		for frame = 1, 80 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		local feet = root.Position - Vector3.yAxis * 3
+		expect(#shown().SpringTub).toBe(1)
+		expect((shown().SpringTub[1].Position - feet).Magnitude).toBeLessThan(1)
+		expect(shown().SpringHeart).toBeNil() -- no healing yet
+		humanoid.Health = 52.5
+		CardPieceFx.step(now + 81 / 60)
+		CardPieceFx.step(now + 90 / 60)
+		expect(#shown().SpringHeart).toBe(1)
+		for frame = 91, 110 do
+			root.CFrame += Vector3.xAxis * 0.3
+			CardPieceFx.step(now + frame / 60)
+		end
+		expect(shown().SpringTub).toBeNil()
+		expect(shown().SpringHeart).toBeNil()
+	end)
+
+	it("shows your own Hot Spring without a gun up, and none of it once you are knocked out", function()
+		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringWave", "SpringHeart" })
+		local model, root = body(Vector3.new(10, 0, 0))
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = 50
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "HotSpring", true, 0)
+		local now = os.clock()
+		for frame = 1, 80 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		local camera = Workspace.CurrentCamera :: Camera
+		expect((shown().SpringTub[1].Position - root.Position).Magnitude).toBeLessThan(4)
+		expect(#shown().SpringWave).toBe(1) -- on your screen, not on the body
+		expect((shown().SpringWave[1].Position - camera.CFrame.Position).Magnitude).toBeLessThan(3)
+		humanoid.Health = 0
+		for frame = 81, 200 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		expect(shown().SpringTub).toBeNil()
+		expect(shown().SpringWave).toBeNil()
+	end)
+
+	it("snaps Finger Guns' thumb with its player's own shots, nobody else's", function()
+		models({ "FoamGun", "FoamThumb", "FoamMitt", "FoamCuff", "FoamBang" })
+		local model = body(Vector3.zero)
+		for _, name in { "LeftHand", "RightHand" } do
+			local hand = Instance.new("Part")
+			hand.Name = name
+			hand.Anchored = true
+			hand.CFrame = CFrame.new(0, 3, 0)
+			hand.Parent = model
+		end
+		CardPieceFx.wear(BOT, "FingerGuns", false, 0)
+		CardPieceFx.step(os.clock() + 0.02)
+		CardActiveFx.onShot(BOT - 1)
+		CardPieceFx.step(os.clock() + 0.02)
+		expect(#shown().FoamGun).toBe(1)
+		expect(shown().FoamBang).toBeNil()
+		CardActiveFx.onShot(BOT)
+		CardPieceFx.step(os.clock() + 0.02)
+		expect(#shown().FoamBang).toBeGreaterThan(0)
+	end)
+
 	it("puts the sauce on a skin's own chest and back, and on its cape when it has one", function()
 		models({ "Splat", "Dab" })
 		local model = body(Vector3.zero)
@@ -652,7 +775,7 @@ describe("CardPieceFx", function()
 	it(
 		"makes the sleeves and the shoulder pads wider on Roblox's own body: its arms are square, a skin's are round",
 		function()
-			models({ "WrapSleeve", "WrapSleeveFull", "PadSleeve", "PuffArm" })
+			models({ "WrapSleeve", "WrapSleeveFull", "PadSleeve", "PuffArm", "PaperPlate" })
 			local model = body(Vector3.zero)
 			local function limb(name: string, size: Vector3, at: Vector3, joint: string, spot: Vector3): BasePart
 				local part = Instance.new("Part")
@@ -684,6 +807,16 @@ describe("CardPieceFx", function()
 			end
 			local sleeve = arms("BubbleWrapArmor", "WrapSleeveFull")[1].Size
 			local pad = arms("ThiccSkin", "PuffArm")[1].Size
+			local function shoulderPlate(): number -- the highest plate out by an arm
+				local top = -math.huge
+				for _, plate in arms("PaperPlateArmor", "PaperPlate") do
+					if math.abs(plate.Position.X) > 0.8 then
+						top = math.max(top, plate.Position.Y)
+					end
+				end
+				return top
+			end
+			local round = shoulderPlate()
 			for side, hand in hands do
 				local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
 				grip.Name = side .. "GripAttachment"
@@ -701,6 +834,7 @@ describe("CardPieceFx", function()
 				expect(wide.Size.X / pad.X).toBeGreaterThan(1.26)
 				expect(math.abs(wide.Position.X)).toBeCloseTo(1.5, 1) -- round the arm, not beside it
 			end
+			expect(shoulderPlate() - round).toBeGreaterThan(0.15) -- on top of the square arm, not sunk into it
 		end
 	)
 
