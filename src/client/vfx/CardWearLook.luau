@@ -707,7 +707,7 @@ local function hotSpring(list: { Piece }, s: State)
 	local size, rise = if s.calm then 1 else at(BEAT, s.did), if s.calm then 0.5 else s.did / HEART
 	if s.own then
 		local heart = put(list, "SpringHeart", "heart", "screen", 0.075 * size)
-		heart.x, heart.y = 0.54, 0.77 - 0.08 * rise
+		heart.x, heart.y = if s.phone then 0.36 else 0.54, 0.77 - 0.08 * rise -- a small phone has its ammo box there
 	else
 		local heart = put(list, "SpringHeart", "heart", "body", 0.8 * size)
 		heart.x, heart.y = -1.8, 3 + 0.9 * rise -- not behind the arm with the gun
