@@ -246,6 +246,21 @@ return table.freeze({
 	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
 	EquipSkin = remoteEvent("EquipSkin"),
 
+	-- Shop (#450) ------------------------------------------------------------------------------------------------
+
+	-- Server to ONE client: (Types.ShopStatePayload). Which shop items that player owns ("Unknown" while Roblox hasn't
+	-- answered) and which are equipped. Sent when their save has loaded, each time an ownership check changes something,
+	-- and as the answer to every EquipShopItem under the rate limit. Before the first one, nothing is known: the page
+	-- waits. What the others see comes from Player attributes instead (Shop.ShopItems.equippedBy). Clients never fire it.
+	ShopState = remoteEvent("ShopState"),
+
+	-- Client to server: (Types.EquipShopItemPayload). "Equip this item" or "take it off". The server rate limits it (4 a
+	-- second), parses it strictly (exactly { itemId, equip }), then checks the item is in the list, that the save is
+	-- loaded and, to equip, that the player owns it by its own check with Roblox. It saves the pick, sets the slot's
+	-- Player attribute and answers with ShopState, a refusal too, so the page always shows what the server holds.
+	-- Buying has no remote: the page opens Roblox's own prompt, and the server confirms the purchase with Roblox.
+	EquipShopItem = remoteEvent("EquipShopItem"),
+
 	-- Practice Range (#24) --------------------------------------------------------------------------------------
 
 	-- Client to server: nothing. "Take me to the Practice Range" (the main menu's Practice Range card,
