@@ -116,6 +116,7 @@ function SkinService.new(deps: Deps): SkinService
 			elseif not models[item.Name] then
 				models[item.Name] = item :: Model
 				item:SetAttribute("HeadOffset", itemFacts.headOffset) -- #307: on every copy, for CombatService.track
+				item:SetAttribute("SkinId", item.Name) -- #443: a body has its player's name; ViewmodelArms reads it
 				table.insert(available, item.Name)
 				for _, fit in SkinRules.fitWarnings(itemFacts) do
 					warn(`[Skins] {item:GetFullName()} doesn't fit the hit zones: {fit}`)

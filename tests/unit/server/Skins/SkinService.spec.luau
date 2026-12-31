@@ -71,6 +71,7 @@ type Setup = {
 	loadError: { message: string? },
 	left: { [Player]: boolean },
 	headOffsets: { [Player]: number }, -- the HeadOffset attribute of the body each player loaded with
+	skinIds: { [Player]: string }, -- and its SkinId attribute
 	kept: { [Player]: boolean }, -- whether the copy the load started with was still in StarterPlayer at its end
 }
 
@@ -111,6 +112,7 @@ local function setup(options: Options?): Setup
 		loadError = { message = nil },
 		left = {},
 		headOffsets = {},
+		skinIds = {},
 		kept = {},
 	} :: Setup
 	s.service = SkinService.new({
@@ -127,6 +129,7 @@ local function setup(options: Options?): Setup
 			end
 			local name = if found then found:GetAttribute("SkinIdForSpec") :: string? else nil
 			s.headOffsets[player] = if found then found:GetAttribute("HeadOffset") :: any else nil
+			s.skinIds[player] = if found then found:GetAttribute("SkinId") :: any else nil
 			table.insert(s.loads, {
 				player = player,
 				starter = name,
@@ -292,6 +295,13 @@ describe("SkinService.loadCharacter", function()
 		expect(s.loads).toEqual({ { player = player, starter = "CapyBaraBa", isClone = true, count = 1 } })
 		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
 		expect(s.folder:FindFirstChild("CapyBaraBa")).never.toBe(nil) -- the folder keeps its model
+	end)
+
+	it("writes the skin's id on the body, whose name is the player's: watched hands need it (#443)", function()
+		local s = setup()
+		local player = joined(s, 1, "CapyBaraBa")
+		s.service:loadCharacter(player)
+		expect(s.skinIds[player]).toBe("CapyBaraBa")
 	end)
 
 	it("spawns the body with its skin's measured head height, for combat's head zone (#307)", function()
