@@ -804,7 +804,7 @@ local function layoutPhone(screen: Screen, size: Vector2, scale: number)
 	local room = size.X - PHONE.edge - PHONE.gap - column - PHONE.right
 	local wide = (room - (SLOTS - 1) * PHONE.gap) / SLOTS
 	local high = math.min(size.Y - PHONE.over - PHONE.edge, wide / PHONE.thin)
-	wide = math.min(wide, (SLOT_GAP * scale - 2) * held.sx / REST) -- waiting in their row, they stay 2 px apart
+	wide = math.min(wide, (SLOT_GAP * scale - 2) * held.sx / REST) -- 2 px between them if they stood straight; leaning corners may cross
 	screen.card = Vector2.new(wide, high) / held.sx / scale
 
 	local middle = (Vector2.new(PHONE.edge + room / 2, size.Y - PHONE.edge - high / 2) - size / 2) / scale

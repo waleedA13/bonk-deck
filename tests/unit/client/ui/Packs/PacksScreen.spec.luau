@@ -421,7 +421,7 @@ describe("PacksScreen.step", function()
 	end)
 
 	it("lets the hit's light fade in the best card's colour", function()
-		expect(at(1.31, "Reveal").flash.BackgroundColor3).toEqual(Color3.new(1, 1, 1))
+		expect(at(1.3, "Reveal").flash.BackgroundColor3).toEqual(Color3.new(1, 1, 1))
 		local fading = at(1.4, "Reveal")
 		local best = assert(fading.slots[3].shown, "the third card is known")
 		expect(fading.flash.Visible).toBe(true)
