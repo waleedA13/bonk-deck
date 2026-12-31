@@ -304,9 +304,17 @@ describe("SnackBreakFx, your own", function()
 				local left = at.X * size.X - SnackBreakFx.OWN * size.Y / 2
 				expect(left).toBeGreaterThan(CardBarModel.MARGIN + card.position.X + card.size.X)
 				expect(at.X).toBeLessThan(0.78)
+				-- under the use key's cap, which hangs out over the raised card's right side (CardBar)
+				local _, _, raised = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size - Vector2.new(0, 58), touch)
+				local key = 58 + raised.position.Y + 38
+				expect((at.Y - SnackBreakFx.OWN / 2) * size.Y).toBeGreaterThan(key)
 			end
 		end
-		expect(SnackBreakFx.place(Vector2.new(844, 390), true).X).toBeLessThan(0.4)
+		for _, size in { Vector2.new(568, 320), Vector2.new(705, 338), Vector2.new(844, 390) } do
+			local middle, half = SnackBreakFx.place(size, true).X * size.X, SnackBreakFx.OWN * size.Y / 2
+			expect((middle - half) / size.X).toBeGreaterThan(0.2) -- right of the stick
+			expect(middle + half).toBeLessThan(0.36 * size.X - 0.045 * size.Y) -- left of Hot Spring's heart
+		end
 	end)
 
 	it("does not take the first step for two when the health comes a frame after the news", function()

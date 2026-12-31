@@ -150,10 +150,10 @@ local function takePlate()
 end
 
 -- The middle of your own biscuit, in shares of the screen: right beside a full hand of cards. A phone's cards are up at
--- the side: there it is between the stick and the weapons.
+-- the side: there it is between the stick and Hot Spring's heart, which can be there at the same time.
 function SnackBreakFx.place(size: Vector2, touch: boolean): Vector2
 	if CardBarModel.isPhone(size) then
-		return Vector2.new(if touch then 0.31 else 0.535, 0.89)
+		return Vector2.new(if touch then 0.28 else 0.535, 0.89)
 	end
 	local _, _, card = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size, touch)
 	local hand = CardBarModel.MARGIN + card.position.X + card.size.X
