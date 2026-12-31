@@ -47,6 +47,7 @@ local REACH = 12 -- studs: your own body is ahead of the server's by your ping, 
 local DROPPED = 20 -- studs, for the same reason: a whole dash (about 16) and a few steps
 local FIND = 0.2 -- seconds the spin may come after the peel is gone
 local ALONE = 0.05 -- seconds a spin waits for the peel it came from, which goes in the same server step
+local SMALLER = 0.8 -- of the model: at full size, as wide as the area that trips you, it looked too big (playtest)
 local HIPS = 3 -- studs from a body's root to the floor
 local OWN = 3 -- studs from your camera to a peel under your own feet, at most
 
@@ -110,14 +111,15 @@ local function place(name: "Peel" | "Star", part: BasePart, frame: CFrame, wide:
 end
 
 local function placePeel(peel: Peel, pose: BananaPeelLook.Pose)
+	local wide, tall = pose.wide * SMALLER, pose.tall * SMALLER
 	-- It turns over round its own middle, not round the floor
-	local middle = Vector3.yAxis * BananaPeelFx.Peel.middle.Y * pose.tall
+	local middle = Vector3.yAxis * BananaPeelFx.Peel.middle.Y * tall
 	local frame = peel.stand
 		* CFrame.new(0, pose.up, -pose.along)
 		* CFrame.new(middle)
 		* CFrame.Angles(math.rad(-pose.pitch), 0, 0)
 		* CFrame.new(-middle)
-	place("Peel", peel.part, frame * TURN, pose.wide, pose.tall)
+	place("Peel", peel.part, frame * TURN, wide, tall)
 end
 
 local function flat(direction: Vector3): Vector3

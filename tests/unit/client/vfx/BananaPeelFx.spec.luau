@@ -130,6 +130,7 @@ describe("BananaPeelFx", function()
 		local peels = drawn("Peel")
 		expect(#peels).toBe(1)
 		expect(peels[1].Position.Y - peels[1].Size.Y / 2).toBeCloseTo(FLOOR.Y, 1)
+		expect(peels[1].Size.X).toBeCloseTo(1.6, 2) -- a fifth smaller than the model: at its full 2 it looked too big
 		expect((peels[1].Position - FLOOR).Magnitude).toBeLessThan(1.5)
 	end)
 
