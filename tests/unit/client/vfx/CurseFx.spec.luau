@@ -154,6 +154,41 @@ describe("CurseFx.dropSplat (#145)", function()
 		expect(parts).toBe(CurseModel.SPLAT_POOL)
 		expect(shown).toBe(1)
 	end)
+
+	it("lies on the floor, not on a trigger box or a fighter who walks on and leaves it in the air", function()
+		local ground = Instance.new("Part")
+		ground.Anchored = true
+		ground.Size = Vector3.new(40, 1, 20)
+		ground.Position = Vector3.new(900, 199.5, 900) -- top at y 200
+		ground.Parent = Workspace
+		floor = ground
+		local trigger = Instance.new("Part")
+		trigger.Anchored = true
+		trigger.CanCollide = false
+		trigger.Position = Vector3.new(890, 201, 900)
+		trigger.Parent = ground
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local fighter = Instance.new("Part")
+		fighter.Anchored = true
+		fighter.Position = Vector3.new(910, 201, 900)
+		fighter.Parent = bots
+		bots.Parent = Workspace
+
+		local laid = {}
+		for _, over in { trigger, fighter } do
+			CurseFx.dropSplat(over.Position + Vector3.yAxis * 2, Instance.new("Model"))
+		end
+		for _, part in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetChildren() do
+			if (part :: BasePart).Position.X > 800 then
+				table.insert(laid, (part :: BasePart).Position.Y)
+			end
+		end
+		bots:Destroy()
+		expect(#laid).toBe(2)
+		expect(laid[1]).toBeCloseTo(200.05, 2)
+		expect(laid[2]).toBeCloseTo(200.05, 2)
+	end)
 end)
 
 describe("CurseFx.selfIcon", function()
@@ -424,8 +459,25 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT, "MelonHead")).toBe(false) -- it ran out
 	end)
 
+	it("leaves the first puddle as soon as there is floor under whoever was in the air", function()
+		local function laid(): number
+			local count = 0
+			for _, part in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetChildren() do
+				count += if ((part :: BasePart).Position - AT).Magnitude < 10 then 1 else 0
+			end
+			return count
+		end
+		curse("SauceTrail")
+		CardPieceFx.wear(BOT, "SauceTrail", false, 0) -- it hits
+		task.wait(CurseModel.SPLAT_INTERVAL + 0.1)
+		expect(laid()).toBe(0)
+		table.insert(made, block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, Workspace))
+		task.wait(CurseModel.SPLAT_INTERVAL + 0.1)
+		expect(laid()).toBe(1) -- they stand still, so no second one
+	end)
+
 	it("dries up the puddles of a Sauce Trail that another Curse replaced, and nobody else's", function()
-		block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, made[2])
+		table.insert(made, block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, Workspace))
 		local function wet(): number
 			local count = 0
 			for _, item in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetDescendants() do

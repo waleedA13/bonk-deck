@@ -3,7 +3,8 @@ And the star that circles the head of whoever slips on it.
 
 python tools/art/cards/banana_peel.py  ->  export/BananaPeel.glb, DizzyStar.glb (one mesh each, ink outline included)
 and BananaPeel.png, the picture of both: flat colours with hard edges, as on the card. 1 unit = 1 stud. The peel's feet are
-at y = 0 and its face looks along +z and up; it is as wide as the server's trigger box (2.5 studs). The star's middle is at 0.
+at y = 0 and its face looks along +z and up; it is as wide as the server's trigger box (2.5 studs), and the game draws it
+a fifth smaller (`SMALLER` in BananaPeelFx). The star's middle is at 0.
 """
 
 import json

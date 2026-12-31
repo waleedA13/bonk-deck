@@ -183,15 +183,13 @@ local function fadeOut(part: BasePart, info: TweenInfo)
 	TweenService:Create(pictureOf(part), info, { ImageTransparency = 1 }):Play()
 end
 
--- Lays the next pooled splat on the floor under `position`. Called from the step; public for the spec.
-function CurseFx.dropSplat(position: Vector3, character: Model)
+-- Lays the next pooled splat of `character` on the floor under `position`. False when there is none within reach. Called
+-- from the step; public for the spec.
+function CurseFx.dropSplat(position: Vector3, character: Model): boolean
 	root()
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character, folder :: Folder }
-	local hit = Workspace:Raycast(position, Vector3.new(0, -8, 0), params)
+	local hit = Workspace:Raycast(position, Vector3.new(0, -8, 0), Fighters.sight())
 	if hit == nil then
-		return
+		return false
 	end
 	local part = splats[nextSplat]
 	nextSplat = nextSplat % #splats + 1
@@ -220,6 +218,7 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 	picture.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
 	picture.ImageTransparency = 0
 	fadeOut(part, tweenInfo)
+	return true
 end
 
 local function dryUp(character: Model?)
@@ -549,9 +548,8 @@ local function stepVictim(v: Victim, t: number): boolean
 		local rootPart = character:FindFirstChild("HumanoidRootPart")
 		if rootPart and rootPart:IsA("BasePart") then
 			local position = rootPart.Position
-			if CurseModel.shouldDrop(v.lastDrop, position, os.clock()) then
+			if CurseModel.shouldDrop(v.lastDrop, position, os.clock()) and CurseFx.dropSplat(position, character) then
 				v.lastDrop = { position = position, at = os.clock() }
-				CurseFx.dropSplat(position, character)
 			end
 		end
 	else
