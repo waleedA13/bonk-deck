@@ -42,6 +42,13 @@ describe("AimRules.pickTarget", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, -0.5, -4) }, 200))).toBe(1) -- 7 degrees down
 	end)
 
+	it("counts a target as wide as it says it is, and an R15 body across when it doesn't", function()
+		local beside = { Vector3.new(1.7, 0, -20) }
+		expect((AimRules.pickTarget(origin, look, beside, 200))).toBeNil()
+		expect((AimRules.pickTarget(origin, look, beside, 200, { 3.6 }))).toBe(1)
+		expect((AimRules.pickTarget(origin, look, beside, 200, { 3 }))).toBeNil()
+	end)
+
 	it("ignores targets off the crosshair, behind, too far away or on top of the player", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(20, 0, -40) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, 40) }, 200))).toBeNil()

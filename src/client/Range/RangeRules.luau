@@ -14,6 +14,20 @@ RangeRules.LOB_EVERY = 2.6 -- seconds between lobs
 RangeRules.LOB_REACH = 35 -- studs: the lobber only throws at a player this close
 RangeRules.TEST_TARGETS = 10 -- knockdowns in one timed test
 
+export type Kind = "Board" | "Mini" | "Dummy"
+-- In studs. Measured on the plain stand-in models: check them again when the finished ones are in.
+export type Shape = {
+	height: number, -- of its middle above the model's pivot (the feet or base)
+	radius: number, -- round that middle: a shot this close hits
+	front: number, -- how far before the middle its hits are drawn: a buddy's body would hide them
+	width: number, -- to auto-fire: a board's is its height, so it stays on the board; a buddy's is a player's
+}
+RangeRules.TARGETS = table.freeze({
+	Board = { height = 3.4, radius = 2.2, front = 0, width = 3.6 },
+	Mini = { height = 1.2, radius = 0.75, front = 0, width = 2 },
+	Dummy = { height = 2.25, radius = 1.6, front = 1, width = 2 },
+}) :: { [string]: Shape }
+
 export type Stats = { shots: number, hits: number, downs: number, dodges: number }
 export type Spot = { centre: Vector3, radius: number }
 export type Test = { startedAt: number, downs: number, over: boolean }
@@ -47,6 +61,11 @@ function RangeRules.nearest(origin: Vector3, direction: Vector3, spots: { Spot }
 		return best, bestDistance
 	end
 	return nil, nil
+end
+
+-- Where to draw the hit of a shot that `nearest` found `distance` studs along it.
+function RangeRules.hitPoint(origin: Vector3, direction: Vector3, distance: number, kind: Kind): Vector3
+	return origin + direction.Unit * (distance - RangeRules.TARGETS[kind].front)
 end
 
 -- Where the strafing dummy is between its two track ends at `t` seconds: 0 at one end, 1 at the other, easing
