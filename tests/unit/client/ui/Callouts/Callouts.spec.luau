@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx) :: any
 local CalloutRules = require(Ui.Callouts.CalloutRules) :: any
 local Callouts = require(Ui.Callouts.Callouts)
 local KillFeed = require(Ui.KillFeed.KillFeed) :: any
@@ -118,5 +119,82 @@ describe("Callouts on a phone (#347)", function()
 		Callouts.call("LeaderDown")
 		Callouts.stop()
 		expect(kept).toBeNil()
+	end)
+end)
+
+describe("Callouts, how a round starts and ends (#28)", function()
+	local realPlay, realQuiet = Sfx.play, Knockouts.quietIn
+	local player: Folder
+	local heard: { string }
+	local QUIET = 0.2
+
+	local function phase(name: string, winner: number?)
+		Callouts.onRoundState({ phase = name, round = 1, endsAt = 0, winner = winner })
+	end
+
+	beforeEach(function()
+		player = Instance.new("Folder")
+		local playerGui = Instance.new("Folder")
+		playerGui.Name = "PlayerGui"
+		playerGui.Parent = player
+		heard = {}
+		Sfx.play = function(name: string): boolean
+			table.insert(heard, name)
+			return true
+		end
+		Knockouts.quietIn = function()
+			return 0
+		end
+		Callouts.start(player)
+		phase("Intermission")
+	end)
+	afterEach(function()
+		Callouts.stop()
+		Sfx.play, Knockouts.quietIn = realPlay, realQuiet
+		player:Destroy()
+	end)
+
+	it("sounds the start and the end, with a winner or without", function()
+		phase("Round")
+		expect(heard).toEqual({ "RoundStart" })
+		phase("Draft", 5)
+		task.wait(0.05)
+		phase("Round")
+		phase("Draft")
+		task.wait(0.05)
+		expect(heard).toEqual({ "RoundStart", "RoundEnd", "RoundStart", "RoundEnd" })
+	end)
+
+	it("ends the round after your own knockout's sounds, never over them", function()
+		Knockouts.quietIn = function()
+			return QUIET
+		end
+		phase("Round")
+		phase("Draft", 5)
+		task.wait(QUIET / 4)
+		expect(heard).toEqual({ "RoundStart" })
+		task.wait(QUIET * 1.5)
+		expect(heard).toEqual({ "RoundStart", "RoundEnd" })
+	end)
+
+	it("leaves the match's end to the awards' fanfare", function()
+		phase("Round")
+		phase("MatchEnd", 5)
+		task.wait(0.05)
+		expect(heard).toEqual({ "RoundStart" })
+	end)
+
+	it("is silent behind the menu, also when it opens while the end waits", function()
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		screen.Enabled = false
+		phase("Round")
+		screen.Enabled = true
+		Knockouts.quietIn = function()
+			return QUIET
+		end
+		phase("Draft", 5)
+		screen.Enabled = false
+		task.wait(QUIET * 1.5)
+		expect(heard).toEqual({})
 	end)
 end)
