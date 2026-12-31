@@ -374,8 +374,8 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			end
 			if cardId == "PaperPlateArmor" and humanoid then
 				CardWearLook.plates(look, humanoid.Health, now)
-			elseif cardId == "HotSpring" and humanoid then
-				CardWearLook.soak(look, root.Position, humanoid.Health, now, dt)
+			elseif cardId == "HotSpring" then
+				CardWearLook.soak(look, root.Position, if humanoid then humanoid.Health else 0, now, dt)
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)

@@ -819,7 +819,7 @@ local STILL, WAIT, BEATS = 0.5, 1, 0.9
 local SETTLES, DRAINS = 0.15, 0.15 -- s: a short stop shows no tub, and how fast one is gone
 function CardWearLook.soak(look: Worn, place: Vector3, health: number, now: number, dt: number)
 	local spot = look.spot
-	if spot == nil or (place - spot).Magnitude > STILL then
+	if spot == nil or health <= 0 or (place - spot).Magnitude > STILL then -- a knocked-out body lies still too
 		look.spot, look.moved = place, now
 	end
 	local full = math.clamp((now - (look.moved or now) - SETTLES) / (WAIT - SETTLES), 0, 1)
