@@ -214,7 +214,7 @@ def star():
 # Paint ------------------------------------------------------------------------------------------------------------------
 
 
-def paint_corn(puffs, size, line=0.028, face=False, hidden=1):
+def paint_corn(puffs, size, line=0.028, face=False, tumbles=False):
     way = square_to_way(size * 2)
     r = reach(way, puffs)
     order = np.argsort(r, -1)
@@ -224,6 +224,9 @@ def paint_corn(puffs, size, line=0.028, face=False, hidden=1):
     point = way * best
     normal = (point - q[..., :3]) / q[..., 3:]
     light = normal @ LIGHT
+    if tumbles:  # it is seen from every side: each puff is cream on top, gold only down in the creases
+        outward = q[..., :3] / np.maximum(np.linalg.norm(q[..., :3], axis=-1, keepdims=True), 1e-9)
+        light = (normal * outward).sum(-1) * 1.2 - 0.12
     c = np.zeros((*light.shape, 3))
     c[:] = CORN
     c[light < -0.05] = CORN_LOW
@@ -311,9 +314,9 @@ def picture():
         img[top : top + part.shape[0], left : left + part.shape[1]] = part
 
     put(HEAP, paint_corn(HEAP_PUFFS, HEAP[2], line=0.03))
-    put(K_A, paint_corn(KERNEL_A, K_A[2]))
+    put(K_A, paint_corn(KERNEL_A, K_A[2], tumbles=True))
     put(K_B, paint_corn(KERNEL_B, K_B[2], face=True))
-    put(K_C, paint_corn(KERNEL_C, K_C[2]))
+    put(K_C, paint_corn(KERNEL_C, K_C[2], tumbles=True))
     put(EYE_L, paint_eye(EYE_L[2], (0.28, 0.5, 0.9), 0.5))
     put(EYE_R, paint_eye(EYE_R[2], (-0.3, 0.12, 0.9), 0.38))
     put(WALL, paint_wall())

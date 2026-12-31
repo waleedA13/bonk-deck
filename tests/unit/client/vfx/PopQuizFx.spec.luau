@@ -154,6 +154,24 @@ describe("PopQuizFx.play", function()
 		expect(smile.CFrame.ZVector.X).toBeGreaterThan(0.8)
 	end)
 
+	it("goes the other way round every second time", function()
+		ready()
+		local sides: { number } = {}
+		for _ = 1, 2 do
+			PopQuizFx.play(body(), EYE)
+			pass(PopQuizLook.POP + 0.2)
+			for _, part in shown() do
+				if part.Name == "KernelB" then
+					table.insert(sides, part.Position.X)
+				end
+			end
+			pass(PopQuizLook.LIFE)
+		end
+		expect(#sides).toBe(2)
+		expect(math.abs(sides[1])).toBeGreaterThan(1)
+		expect(sides[1] + sides[2]).toBeCloseTo(0, 1)
+	end)
+
 	it("uses its parts again, touches nothing, and never has more than three bursts", function()
 		ready()
 		for _ = 1, 5 do

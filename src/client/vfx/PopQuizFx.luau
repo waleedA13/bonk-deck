@@ -45,6 +45,7 @@ type Burst = {
 	frame: CFrame, -- the feet, +Z toward whoever watches
 	from: number, -- `clock` time
 	still: boolean,
+	mirrored: boolean,
 	hidden: boolean,
 	pieces: { [number]: BasePart },
 	star: BasePart?,
@@ -57,6 +58,7 @@ local bursts: { Burst } = {}
 local flash: Highlight? = nil
 local running: RBXScriptConnection? = nil
 local clock = 0 -- seconds, by frames of at most SLOW
+local mirrored = false -- every second burst goes the other way round
 
 local function take(name: string, parent: Instance): BasePart
 	local free = spare[name]
@@ -123,7 +125,7 @@ local function draw(burst: Burst): boolean
 	for i, part in burst.pieces do
 		local pose, size = PopQuizLook.piece(i, if burst.still then PopQuizLook.CLEAREST else t)
 		part.Size = (models :: { [string]: BasePart })[part.Name].Size * math.max(size, 0.01)
-		part.CFrame = burst.frame * pose
+		part.CFrame = burst.frame * (if burst.mirrored then CFrame.new(-2 * pose.X, 0, 0) * pose else pose)
 	end
 	local star = burst.star
 	if star then
@@ -168,11 +170,13 @@ function PopQuizFx.play(model: Model, eye: Vector3?, detail: number?, still: boo
 	end
 	local feet = root.Position - Vector3.yAxis * HIPS
 	local toward = ((eye or feet + Vector3.zAxis) - feet) * Vector3.new(1, 0, 1)
+	mirrored = not mirrored
 	local burst: Burst = {
 		model = model,
 		frame = CFrame.lookAt(feet, feet - (if toward.Magnitude > 0.01 then toward else Vector3.zAxis)),
 		from = clock,
 		still = still == true,
+		mirrored = mirrored,
 		hidden = false,
 		pieces = {},
 		star = if still then nil else take("PopStar", parent or home),

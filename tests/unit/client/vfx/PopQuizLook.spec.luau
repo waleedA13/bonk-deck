@@ -68,6 +68,20 @@ describe("PopQuizLook.piece", function()
 		expect(math.abs(still - big)).toBeLessThan(0.2)
 	end)
 
+	it("the smile stays below a phone's round timer, which hangs over the head", function()
+		for t = PopQuizLook.POP + 0.1, PopQuizLook.LIFE, 0.01 do
+			local pose, size = PopQuizLook.piece(1, t)
+			expect(pose.Y + size / 2).toBeLessThan(5.5)
+		end
+	end)
+
+	it("the giant stays until the others show round it", function()
+		local _, giant = PopQuizLook.piece(1, PopQuizLook.POP - 0.001)
+		local _, still = PopQuizLook.piece(1, PopQuizLook.POP + 0.03)
+		expect(still).toBeCloseTo(giant, 1)
+		expect(PopQuizLook.star(PopQuizLook.POP + 0.02)).never.toBeNil()
+	end)
+
 	it("its crumbs have a light shape of their own, for a phone", function()
 		for i, piece in PopQuizLook.Pieces do
 			expect(piece.mesh == "Crumb").toBe(i > PopQuizLook.BIG)

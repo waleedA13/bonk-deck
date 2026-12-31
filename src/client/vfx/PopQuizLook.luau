@@ -13,9 +13,9 @@ PopQuizLook.CLEAREST = 0.35 -- the moment it stands still at then
 PopQuizLook.BIG, PopQuizLook.SMALL = 10, 8
 PopQuizLook.FLOOR = 0.45 -- a kernel's middle never goes lower
 
-local STAR = 0.21 -- seconds
+local STAR = 0.23 -- seconds
 local GIANT = 4.2 -- studs: no bigger than the body it hides
-local SHRUNK = 0.06 -- seconds the giant takes to be one kernel among the others
+local HOLD, SHRUNK = 0.035, 0.06 -- seconds the giant stays until the others show round it, then takes to be one of them
 local GROW, SHRINK = 0.09, 0.09
 local DRAG, FALL = 2.6, 19
 local GOLDEN = math.rad(137.5) -- from one crumb to the next, so any first few of them are spread all round
@@ -32,18 +32,19 @@ local function pieces(): { Piece }
 	end
 	local list: { Piece } = {}
 	for i = 1, PopQuizLook.BIG do
-		local smiles = i == 1 -- up and in front of the others
+		local smiles = i == 1 -- in front of the others, and out to the side: a phone's round timer hangs over the head
 		-- Ten ways, none straight up: there is the next enemy's head. Every third of them, so a phone's first six are
 		-- spread all round too.
-		local way = math.rad(28 + 304 / 9 * ((i - 1) * 3 % 10) + (if smiles then 0 else rng:NextNumber(-6, 6)))
+		local place = ((i - 1) * 3 + 1) % 10
+		local way = math.rad(28 + 304 / 9 * place + (if smiles then 0 else rng:NextNumber(-6, 6)))
 		local out = Vector3.new(math.sin(way), math.cos(way), 0)
-		local fast = if smiles then 20 else (if i % 2 == 0 then 15 else 11) + rng:NextNumber(-1.5, 1.5)
+		local fast = if smiles then 16 else (if place % 3 == 0 then 15 else 11) + rng:NextNumber(-1.5, 1.5)
 		table.insert(list, {
 			mesh = if smiles then "KernelB" elseif i % 2 == 0 then "KernelA" else "KernelC",
 			size = if smiles then 1.65 else rng:NextNumber(1.2, 1.45),
 			from = MIDDLE + out * 0.9 + Vector3.new(0, 0, if smiles then 1 else 0),
 			-- hardly toward whoever watches: a kernel in the eyes hides the next enemy
-			speed = out * fast + (if smiles then Vector3.zAxis else Vector3.new(0, 3, rng:NextNumber(-6, 1.5))),
+			speed = out * fast + Vector3.new(0, 3, if smiles then 1 else rng:NextNumber(-6, 1.5)),
 			turn = if smiles then Vector3.new(-0.05, 0.1, 0.25) else three() * 6,
 			spin = if smiles then Vector3.new(0, 0, -0.9) else (three() - Vector3.one / 2) * 22,
 		})
@@ -91,9 +92,10 @@ function PopQuizLook.piece(i: number, now: number): (CFrame, number)
 	local over = at.Y - PopQuizLook.FLOOR
 	local y = PopQuizLook.FLOOR + (if over < 0 then -over * HOP else over)
 	local pose = CFrame.new(at.X, y, at.Z) * CFrame.fromOrientation(turn.X, turn.Y, turn.Z)
-	if i == 1 and t < SHRUNK then
+	if i == 1 and t < HOLD + SHRUNK then
 		local from, size = giant(PopQuizLook.POP)
-		return from:Lerp(pose, t / SHRUNK), size + (piece.size - size) * t / SHRUNK
+		local small = math.max(t - HOLD, 0) / SHRUNK
+		return from:Lerp(pose, small), size + (piece.size - size) * small
 	end
 	return pose, piece.size * (if i == 1 then 1 else grown) * left
 end
