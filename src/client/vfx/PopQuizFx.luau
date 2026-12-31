@@ -35,11 +35,13 @@ local HIPS = 3 -- studs from a body's root to the floor
 local BEHIND = 1.2 -- studs the star is behind the body's middle
 local CHEST = 3.95 -- studs
 local FLASH = Color3.fromRGB(255, 244, 196)
+local SLOW = 0.05 -- seconds: the most one frame may move a burst on
+local LINGER = 0.04 -- seconds the flash outlasts the body: a slow frame still draws a body that was just hidden
 
 type Burst = {
 	model: Model,
 	frame: CFrame, -- the feet, +Z toward whoever watches
-	from: number, -- os.clock time
+	from: number, -- `clock` time
 	still: boolean,
 	hidden: boolean,
 	pieces: { [number]: BasePart },
@@ -52,6 +54,7 @@ local spare: { [string]: { BasePart } } = {}
 local bursts: { Burst } = {}
 local flash: Highlight? = nil
 local running: RBXScriptConnection? = nil
+local clock = 0 -- seconds, by frames of at most SLOW
 
 local function take(name: string, parent: Instance): BasePart
 	local free = spare[name]
@@ -100,15 +103,17 @@ local function finish(burst: Burst)
 	unflash(burst.model)
 end
 
-local function draw(burst: Burst, now: number): boolean
-	local t = now - burst.from
+local function draw(burst: Burst): boolean
+	local t = clock - burst.from
 	if t >= (if burst.still then PopQuizLook.CALM else PopQuizLook.LIFE) then
 		return false
 	end
 	if not burst.hidden and (burst.still or t >= PopQuizLook.BODY) then
 		burst.hidden = true
-		unflash(burst.model)
 		hide(burst.model)
+	end
+	if t >= PopQuizLook.BODY + LINGER then
+		unflash(burst.model)
 	end
 	for i, part in burst.pieces do
 		local pose, size = PopQuizLook.piece(i, if burst.still then PopQuizLook.CLEAREST else t)
@@ -129,10 +134,12 @@ local function draw(burst: Burst, now: number): boolean
 	return true
 end
 
--- Draws every burst as it is at `now` (os.clock time). Returns whether any goes on.
-function PopQuizFx.step(now: number): boolean
+-- Draws every burst `dt` seconds on. A knockout can freeze a weak phone for half a second, as long as the whole burst:
+-- such a frame counts as SLOW, or it would swallow the flash and the pop. Returns whether any goes on.
+function PopQuizFx.step(dt: number): boolean
+	clock += math.min(dt, SLOW)
 	for i = #bursts, 1, -1 do
-		if not draw(bursts[i], now) then
+		if not draw(bursts[i]) then
 			finish(bursts[i])
 			table.remove(bursts, i)
 		end
@@ -159,7 +166,7 @@ function PopQuizFx.play(model: Model, eye: Vector3?, detail: number?, still: boo
 	local burst: Burst = {
 		model = model,
 		frame = CFrame.lookAt(feet, feet - (if toward.Magnitude > 0.01 then toward else Vector3.zAxis)),
-		from = os.clock(),
+		from = clock,
 		still = still == true,
 		hidden = false,
 		pieces = {},
@@ -177,11 +184,11 @@ function PopQuizFx.play(model: Model, eye: Vector3?, detail: number?, still: boo
 		flash.Enabled = true
 	end
 	table.insert(bursts, burst)
-	draw(burst, burst.from)
+	draw(burst)
 	-- RenderStepped exists only on a client; specs run on a server and call step()
 	if running == nil and RunService:IsClient() then
-		running = RunService.RenderStepped:Connect(function()
-			if not PopQuizFx.step(os.clock()) and running then
+		running = RunService.RenderStepped:Connect(function(dt)
+			if not PopQuizFx.step(dt) and running then
 				running:Disconnect()
 				running = nil
 			end

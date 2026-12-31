@@ -62,6 +62,15 @@ local function seen(model: Model): number
 	return count
 end
 
+-- `seconds` go by at 50 frames a second. Returns whether any burst goes on.
+local function pass(seconds: number): boolean
+	local on = true
+	for _ = 1, math.round(seconds * 50) do
+		on = PopQuizFx.step(0.02)
+	end
+	return on
+end
+
 afterEach(function()
 	PopQuizFx.stop()
 	for _, thing in made do
@@ -73,23 +82,33 @@ end)
 describe("PopQuizFx.play", function()
 	it("the body turns into popcorn and stays gone", function()
 		ready()
-		local loser, now = body(), os.clock()
+		local loser = body()
 		expect(PopQuizFx.play(loser, EYE)).toBe(true)
-		PopQuizFx.step(now)
 		expect(seen(loser)).toBe(3) -- flashes first
-		PopQuizFx.step(now + PopQuizLook.BODY + 0.05)
+		pass(PopQuizLook.BODY + 0.04)
 		expect(seen(loser)).toBe(0)
 		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
-		expect(PopQuizFx.step(now + PopQuizLook.LIFE + 0.1)).toBe(false)
+		expect(pass(PopQuizLook.LIFE)).toBe(false)
 		expect(#shown()).toBe(0)
 		expect(seen(loser)).toBe(0)
+	end)
+
+	it("a frame the game froze for swallows neither the flash nor the pop", function()
+		ready()
+		local loser = body()
+		PopQuizFx.play(loser, EYE)
+		expect(PopQuizFx.step(0.7)).toBe(true)
+		expect(seen(loser)).toBe(3)
+		expect(PopQuizFx.step(0.7)).toBe(true)
+		expect(seen(loser)).toBe(0)
+		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
 	end)
 
 	it("a hat that loads late is gone too", function()
 		ready()
 		local loser = body()
 		PopQuizFx.play(loser, EYE)
-		PopQuizFx.step(os.clock() + PopQuizLook.BODY + 0.05)
+		pass(PopQuizLook.BODY + 0.04)
 		local hat = Instance.new("Part")
 		hat.Parent = loser
 		task.wait()
@@ -110,14 +129,14 @@ describe("PopQuizFx.play", function()
 	it("shows fewer pieces at a phone's quality", function()
 		ready()
 		PopQuizFx.play(body(), EYE, 0.6)
-		PopQuizFx.step(os.clock() + 0.2)
+		pass(0.2)
 		expect(#shown()).toBe(11) -- 6 big ones and 5 crumbs
 	end)
 
 	it("the smile looks at whoever watches", function()
 		ready()
 		PopQuizFx.play(body(Vector3.new(30, 0, 0)), Vector3.new(60, 8, 0))
-		PopQuizFx.step(os.clock() + 0.2)
+		pass(0.2)
 		local folder = Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance
 		local smile = folder:FindFirstChild("KernelB") :: BasePart
 		expect(smile.CFrame.ZVector.X).toBeGreaterThan(0.8)
@@ -128,13 +147,13 @@ describe("PopQuizFx.play", function()
 		for _ = 1, 5 do
 			PopQuizFx.play(body(), EYE)
 		end
-		PopQuizFx.step(os.clock() + 0.2)
+		pass(0.2)
 		local folder = Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance
 		local parts = #folder:GetChildren()
 		expect(#shown()).toBeLessThanOrEqual(3 * (#PopQuizLook.Pieces + 1))
-		PopQuizFx.step(os.clock() + 5)
+		pass(1)
 		PopQuizFx.play(body(), EYE)
-		PopQuizFx.step(os.clock() + 0.2)
+		pass(0.2)
 		expect(#folder:GetChildren()).toBe(parts)
 		for _, part in shown() do
 			expect(part.Anchored).toBe(true)
@@ -144,17 +163,16 @@ describe("PopQuizFx.play", function()
 
 	it("Reduced Motion: no flash and no burst, the popcorn stands there and goes", function()
 		ready()
-		local loser, now = body(), os.clock()
+		local loser = body()
 		PopQuizFx.play(loser, EYE, 1, true)
-		PopQuizFx.step(now)
 		expect(seen(loser)).toBe(0)
 		local folder = Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance
 		expect(#shown()).toBe(#PopQuizLook.Pieces) -- no star
 		local smile = folder:FindFirstChild("KernelB") :: BasePart
 		local before = smile.CFrame
-		PopQuizFx.step(now + 0.3)
+		pass(0.3)
 		expect(smile.CFrame).toEqual(before)
-		expect(PopQuizFx.step(now + PopQuizLook.CALM + 0.1)).toBe(false)
+		expect(pass(PopQuizLook.CALM)).toBe(false)
 		expect(#shown()).toBe(0)
 	end)
 
@@ -164,7 +182,7 @@ describe("PopQuizFx.play", function()
 		shop.Parent = Workspace
 		table.insert(made, shop)
 		PopQuizFx.play(body(), EYE, 1, false, shop)
-		PopQuizFx.step(os.clock() + 0.2)
+		pass(0.2)
 		expect(#shown(shop)).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
 		expect(#shown()).toBe(0)
 	end)
