@@ -18,10 +18,7 @@ MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, th
 MapVoteModel.TILT = 3 -- degrees each card leans, away from the other
 -- A phone's screen, in px of the safe area. The title and the countdown share the top row, the cards fill the rest.
 MapVoteModel.TITLE_ROW = 36
-local PACK_WIDTH, PACK_CLEAR = 100, 8 -- the OPEN PACK button beside the cards (#25), and what stays free round it
-MapVoteModel.PACK_STRIP = PACK_WIDTH + 2 * PACK_CLEAR
--- A bigger screen, in shares of it: the cards' middles, the box each square card fills, and how far the winner grows.
-MapVoteModel.WIDE = table.freeze({ left = 0.29, right = 0.71, y = 0.6, width = 0.38, height = 0.68, grow = 1.06 })
+local SPARE = 116 -- of the width the cards never fill: it was meant for a pack button (#28), and keeps their size
 local EDGE = 6 -- left of the cards and under them; with FRAME's 2 clear px that makes 8
 local FRAME = 7 -- round each card: its 5 px outline and 2 px clear
 local GAP_MIN, GAP_MAX = 8, 40 -- between the cards, where the VS sits
@@ -41,11 +38,6 @@ export type Vote = {
 }
 
 export type Look = { color: Color3 }
-
-export type Pack = "Open" | "Saved" -- the button opens a waiting pack, or says that it is safe
-
--- In px: the button's middle and width, and how far a bigger screen's cards move left to make room for it.
-export type PackSpot = { x: number, y: number, width: number, shift: number }
 
 export type Layout = { size: number, left: number, right: number, y: number } -- a card's side and the cards' middles
 
@@ -174,51 +166,22 @@ function MapVoteModel.secondsLeft(vote: Vote, now: number): number
 	return math.max(0, math.ceil(vote.endsAt - now))
 end
 
--- The biggest cards a phone's safe `area` holds, in px, or nil on a bigger screen. `beside` keeps that much free at the
--- right: PACK_STRIP while a pack waits. The size always allows for the strip, so the cards only move when it comes.
-function MapVoteModel.layout(area: Vector2, beside: number?): Layout?
+-- The biggest cards a phone's safe `area` holds beside SPARE, in px and centred, or nil on a bigger screen.
+function MapVoteModel.layout(area: Vector2): Layout?
 	if HudModel.scale(area) > HudModel.MIN_SCALE then
 		return nil
 	end
-	local free = area.X - EDGE - MapVoteModel.PACK_STRIP
+	local free = area.X - EDGE - SPARE
 	local room = math.min(area.Y - EDGE - MapVoteModel.TITLE_ROW, (free - GAP_MIN) / 2)
 	local size = math.floor((room - 2 * FRAME) / LEAN)
 	local outer = size * LEAN + 2 * FRAME
 	local gap = math.clamp(free - 2 * outer, GAP_MIN, GAP_MAX)
-	local centre = math.min(area.X / 2, area.X - (beside or 0) - outer - gap / 2)
 	return {
 		size = size,
-		left = centre - (outer + gap) / 2,
-		right = centre + (outer + gap) / 2,
+		left = (area.X - outer - gap) / 2,
+		right = (area.X + outer + gap) / 2,
 		y = (MapVoteModel.TITLE_ROW + area.Y - EDGE) / 2,
 	}
-end
-
--- Where the pack button goes: right beside the cards, as they are while a pack waits.
-function MapVoteModel.packSpot(area: Vector2): PackSpot
-	local layout = MapVoteModel.layout(area, MapVoteModel.PACK_STRIP)
-	if layout then
-		local cardEnds = layout.right + layout.size * LEAN / 2 + FRAME
-		return { x = cardEnds + MapVoteModel.PACK_STRIP / 2, y = layout.y, width = PACK_WIDTH, shift = 0 }
-	end
-	local wide = MapVoteModel.WIDE
-	local size = math.min(wide.width * area.X, wide.height * area.Y)
-	local cardEnds = wide.right * area.X + wide.grow * size * LEAN / 2 + FRAME
-	local shift = math.max(0, cardEnds + MapVoteModel.PACK_STRIP - area.X)
-	local width = math.max(PACK_WIDTH, math.min(area.X - cardEnds - 2 * PACK_CLEAR, size / 4))
-	return { x = cardEnds - shift + PACK_CLEAR + width / 2, y = wide.y * area.Y, width = width, shift = shift }
-end
-
--- What the pack button says while `waiting` packs wait (nil until the server has said) and `openable` of them can still
--- be opened before the fight; nil for no button.
-function MapVoteModel.pack(vote: Vote, waiting: number?, openable: number): Pack?
-	if (waiting or 0) <= 0 then
-		return nil
-	end
-	if openable > 0 and not vote.closed then
-		return "Open"
-	end
-	return "Saved"
 end
 
 function MapVoteModel.look(id: string, slot: number): Look
