@@ -420,6 +420,33 @@ describe("PacksScreen.step", function()
 		expect(tear.flash.ZIndex > tear.machine.flight.ZIndex).toBe(true)
 	end)
 
+	it("lets the hit's light fade in the best card's colour", function()
+		expect(at(1.3, "Reveal").flash.BackgroundColor3).toEqual(Color3.new(1, 1, 1))
+		local fading = at(1.4, "Reveal")
+		local best = assert(fading.slots[3].shown, "the third card is known")
+		expect(fading.flash.Visible).toBe(true)
+		expect(fading.flash.BackgroundColor3).toEqual(UiStyle.rarity(best.tier).color)
+	end)
+
+	it("keeps the backs leaning from where they fell until each one's turn, without a jump", function()
+		local screen = at(0, "Vend")
+		local clock = assert(screen.clock, "a pack is open")
+		local function lean(t: number, i: number): number
+			PacksScreen.step(screen, screen.startedAt + t)
+			return screen.slots[i].back.Rotation
+		end
+		for i = 1, 3 do
+			local fallen = lean(clock.flips[1] - 0.001, i)
+			expect(math.abs(fallen - PacksModel.LEAN[i]) < 0.1).toBe(true)
+			expect(math.abs(lean(clock.flips[i] + 0.001, i) - fallen) < 0.5).toBe(true)
+		end
+		expect(math.abs(lean(clock.flips[3] + 0.3, 3) - -5) < 0.2).toBe(true) -- then the reveal's own lean, nothing added
+		screen.reducedMotion = true
+		for _, t in { clock.flips[1] - 0.001, clock.flips[1] + 0.001, clock.flips[2] + 0.001 } do
+			expect(lean(t, 2)).toBe(0)
+		end
+	end)
+
 	it("forgets on closing which button opened it, so the next opening can't send a gamepad there", function()
 		local screen = build()
 		screen.from = Instance.new("TextButton")
@@ -585,6 +612,31 @@ describe("PacksScreen.step", function()
 		skipped.startedAt -= 0.5
 		PacksScreen.close(skipped)
 		expect(skipped.gui.Enabled).toBe(false)
+	end)
+
+	it("clicks once for a press X or DONE takes, and not for one they ignore", function()
+		local clicks = 0
+		local function click()
+			clicks += 1
+		end
+		local summary = at(1, "Summary")
+		summary.callbacks.click = click
+		PacksScreen.finish(summary)
+		PacksScreen.finish(summary) -- the cards are already leaving
+		expect(clicks).toBe(1)
+
+		local fresh = at(0.1, "Summary")
+		fresh.callbacks.click, fresh.gui.Enabled = click, true
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(1) -- a skip's double press
+		fresh.startedAt -= 0.5
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(2)
+
+		local match = at(1, "Summary")
+		match.callbacks.click, match.match = click, true
+		PacksScreen.finish(match) -- DONE between two matches closes the screen
+		expect(clicks).toBe(3)
 	end)
 
 	it("moves on by one beat a tap: the pack tears, a card comes, a card turns, the summary", function()
