@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local HudModel = require(script.Parent.Parent.HudModel)
 local KillFeed = require(script.Parent.Parent.KillFeed.KillFeed)
 local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
@@ -192,6 +193,8 @@ end
 function Callouts.start(standIn: Instance?)
 	player = standIn or Players.LocalPlayer
 	Knockouts.onCover.Callouts = cover
+	-- Not from the first RoundState: the one sent to a joiner goes to the HUD, so their first round had no words.
+	state.phase = Workspace:GetAttribute("RoundPhase") :: any
 	buildGui()
 end
 
@@ -211,10 +214,28 @@ function Callouts.onKnockout(payload: any, leader: number?)
 	end
 end
 
+-- How a round starts and ends (#28), once each, for everyone in the match. Not behind the menu, which switches the layer
+-- off. The match's end has the awards' fanfare.
+local function sound(event: string)
+	local screen = gui
+	if not (screen and screen.Enabled) then
+		return
+	elseif event == "RoundStart" then
+		Sfx.play("RoundStart")
+	elseif event == "RoundWin" or event == "RoundNoWinner" then
+		task.delay(Knockouts.quietIn(), function()
+			if screen == gui and screen.Enabled then
+				Sfx.play("RoundEnd")
+			end
+		end)
+	end
+end
+
 function Callouts.onRoundState(payload: any)
 	local event = CalloutRules.roundState(state, payload)
 	if event then
 		Callouts.call(event)
+		sound(event)
 	end
 end
 
