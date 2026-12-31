@@ -3,8 +3,9 @@
 -- the inside of their head, and that took their hands and their gun too.
 --   * Viewmodel draws the local player and nobody else. This is a second, much smaller one from the same parts:
 --     ViewmodelArms copies their arms, ViewmodelMath has the kick and the swap. Only the state is here.
---   * It shows what every client is told anyway, no remote of its own: the Player attribute `Weapon` and the shots
---     (ShotFired). A bot has no such attribute: its gun is the one it last shot with, the starter pistol until then.
+--   * It shows what every client is told anyway, no remote of its own: the attribute `Weapon` and the shots (ShotFired).
+--     It is on the Player, and for a bot on its body once the server writes it there (#430). Until then a bot's gun is
+--     the one it last shot with, and before its first shot the starter pistol.
 --   * The small version: arms, gun, a kick per shot and the gun change. No reload, run, muzzle pop or scope (#265).
 --   * The gun hangs in a folder of its own: CardPieceFx.gun takes the first Model under the camera for the gun in your
 --     hands, and would dress this one in your cards.
@@ -40,6 +41,7 @@ local weapon = WeaponConfig.DefaultWeaponId :: string
 local swap = ViewmodelMath.newSwap()
 local kickAt, kickBoosted = -math.huge, false
 local pose, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local shotWith: { [Model]: string } = setmetatable({}, { __mode = "k" }) :: any -- by body, for who has no `Weapon`
 
 -- Takes the hands away and forgets whose they were.
 function SpectateHands.clear()
@@ -109,13 +111,13 @@ function SpectateHands.draw(camera: Camera, clock: number, body: Model?, signals
 		return
 	end
 	local told = signals:GetAttribute("Weapon")
-	local held = if type(told) == "string" then told else WeaponConfig.DefaultWeaponId
+	local held = if type(told) == "string" then told else shotWith[body] or WeaponConfig.DefaultWeaponId
 	if body ~= watched then
 		SpectateHands.clear()
 		watched, weapon = body, held
 	elseif held ~= weapon then
 		weapon = held
-		if signals ~= body then -- a bot's change is known by its shot: too late to swap first
+		if told then -- known by a shot: too late to swap first
 			ViewmodelMath.swapStart(swap, clock)
 		end
 	end
@@ -151,9 +153,7 @@ function SpectateHands.shot(shot: Types.ShotFiredPayload, body: Model?, clock: n
 	if not body or not WeaponConfig.Weapons[shot.weaponId] then
 		return
 	end
-	if shot.attacker < 0 then
-		body:SetAttribute("Weapon", shot.weaponId) -- on this client only: nothing else tells what a bot holds
-	end
+	shotWith[body] = shot.weaponId
 	if body == watched then
 		kickAt, kickBoosted = clock, shot.boosted == true
 	end
