@@ -13,13 +13,6 @@ local MapVoteArt = require(MapVote.MapVoteArt)
 local MapVoteModel = require(MapVote.MapVoteModel)
 local MapVoteScreen = require(MapVote.MapVoteScreen)
 
-local function noop() end
-
--- The pack button of a stand-in screen, hidden as when no pack waits.
-local function packButton(): MapVoteScreen.Pack
-	return MapVoteScreen.newPack(Instance.new("Folder"), noop)
-end
-
 describe("MapVoteScreen.pictures", function()
 	it("lists the frame, the VS burst, the banner, the vote token and every map", function()
 		local found: { [string]: boolean } = {}
@@ -48,8 +41,7 @@ describe("MapVoteScreen.reveal", function()
 	it("calls a tie a tie, and any other result the next map", function()
 		-- A stand-in with no cards: the real ones draw the local player's face, and CI has no local player.
 		local title, sign = Instance.new("TextLabel"), Instance.new("Frame")
-		local screen: any =
-			{ cards = {}, title = title, clock = sign, versus = sign, pack = packButton(), reducedMotion = true }
+		local screen: any = { cards = {}, title = title, clock = sign, versus = sign, reducedMotion = true }
 		local choices = { { id = "CafeteriaClash" }, { id = "GrandmasBackyard" } }
 		local function titleAfter(first: number, second: number): string
 			local vote = assert(MapVoteModel.new({ choices = choices, endsAt = 10 }, 0))
@@ -78,7 +70,6 @@ describe("MapVoteScreen.arrange", function()
 			title = Instance.new("TextLabel"),
 			clock = Instance.new("Frame"),
 			versus = Instance.new("Frame"),
-			pack = packButton(),
 			grow = 0,
 		}
 	end
@@ -152,7 +143,6 @@ describe("MapVoteScreen.follow", function()
 			clock = Instance.new("Frame"),
 			versus = Instance.new("Frame"),
 			stamp = Instance.new("Frame"),
-			pack = packButton(),
 			grow = 0,
 		}
 		screen.stamp.Visible = false
@@ -181,103 +171,6 @@ describe("MapVoteScreen.follow", function()
 		screen.stamp.Visible = true -- NEXT! is up
 		resize(Vector2.new(568, 262))
 		expect(screen.title.Position).toEqual(before)
-	end)
-end)
-
-describe("MapVoteScreen.setPack", function()
-	-- A stand-in, as above, on a screen of this size.
-	local function on(area: Vector2): any
-		local function card(): any
-			return { button = Instance.new("TextButton") }
-		end
-		local screen: any = {
-			gui = { AbsoluteSize = area },
-			cards = { card(), card() },
-			title = Instance.new("TextLabel"),
-			clock = Instance.new("Frame"),
-			versus = Instance.new("Frame"),
-			stamp = Instance.new("Frame"),
-			pack = packButton(),
-			grow = 0,
-			reducedMotion = true,
-		}
-		screen.stamp.Visible = false
-		MapVoteScreen.arrange(screen, area)
-		return screen
-	end
-
-	it("shows how many packs wait, and lets a press through only while one can be opened", function()
-		local screen = on(Vector2.new(705, 280))
-		local pack = screen.pack
-		expect(pack.holder.Visible).toBe(false)
-		MapVoteScreen.setPack(screen, "Open", 120)
-		expect(pack.holder.Visible).toBe(true)
-		expect(pack.words.Text).toBe("OPEN\nPACK")
-		expect(pack.count.Text).toBe("99")
-		expect(pack.button.Interactable and pack.art.Interactable).toBe(true)
-		MapVoteScreen.setPack(screen, "Saved", 1)
-		expect(pack.words.Text).toBe("SAVED IN\nPACKS")
-		expect(pack.count.Text).toBe("1")
-		expect(pack.button.Interactable or pack.art.Interactable).toBe(false)
-		MapVoteScreen.setPack(screen, nil, 0)
-		expect(pack.holder.Visible).toBe(false)
-	end)
-
-	it("moves the cards aside for the button, and back when no pack waits", function()
-		for _, area in { Vector2.new(705, 280), Vector2.new(1024, 718) } do
-			local screen = on(area)
-			local card = screen.cards[2].button
-			local alone = card.Position
-			MapVoteScreen.setPack(screen, "Open", 1)
-			expect(card.Position.X.Scale).toBeLessThan(alone.X.Scale)
-			local holder, spot = screen.pack.holder, MapVoteModel.packSpot(area)
-			expect(holder.Position.X.Scale * area.X).toBeCloseTo(spot.x, 1)
-			expect(holder.Size.X.Scale * area.X).toBeCloseTo(spot.width, 1)
-			MapVoteScreen.setPack(screen, nil, 0)
-			expect(card.Position).toEqual(alone)
-		end
-	end)
-
-	it("leaves the result where it is", function()
-		local screen = on(Vector2.new(705, 280))
-		local before = screen.cards[2].button.Position
-		screen.stamp.Visible = true -- NEXT! is up as the server counts this match's pack
-		MapVoteScreen.setPack(screen, "Saved", 1)
-		expect(screen.pack.holder.Visible).toBe(false)
-		expect(screen.cards[2].button.Position).toEqual(before)
-	end)
-
-	it("leads a gamepad from the second card to the button and back, only while it can be pressed", function()
-		local screen = on(Vector2.new(1920, 1022))
-		local card, button = screen.cards[2].button, screen.pack.button
-		expect(card.NextSelectionRight).toBeNil()
-		MapVoteScreen.setPack(screen, "Open", 1)
-		expect(card.NextSelectionRight).toBe(button)
-		expect(button.NextSelectionLeft).toBe(card)
-		expect(button.Selectable).toBe(true)
-		MapVoteScreen.setPack(screen, "Saved", 1)
-		expect(card.NextSelectionRight).toBeNil()
-		expect(button.Selectable).toBe(false)
-	end)
-
-	it("sways the pack while it can be opened, and holds it still with Reduce Motion", function()
-		for _, reduced in { false, true } do
-			local screen = on(Vector2.new(705, 280))
-			local swaying = false
-			screen.reducedMotion = reduced
-			screen.pack.sway = {
-				Play = function()
-					swaying = true
-				end,
-				Cancel = function()
-					swaying = false
-				end,
-			}
-			MapVoteScreen.setPack(screen, "Open", 1)
-			expect(swaying).toBe(not reduced)
-			MapVoteScreen.setPack(screen, "Saved", 1)
-			expect(swaying).toBe(false)
-		end
 	end)
 end)
 
