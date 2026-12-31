@@ -7,7 +7,10 @@ local Workspace = game:GetService("Workspace")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local Sfx = require(Client.sfx.Sfx) :: any
+local SoundManifest = require(Client.sfx.SoundManifest)
 local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
+local KnockoutRules = require(Client.ui.Knockouts.KnockoutRules)
 local Knockouts = require(Client.ui.Knockouts.Knockouts)
 
 local describe = JestGlobals.describe
@@ -369,5 +372,43 @@ describe("Knockouts.animate", function()
 		Knockouts.animate(frame, PLACE, Vector2.new(470, 80), width, 1)(HOLD + 0.22, HOLD)
 		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
 		expect(frame.Position.X.Offset - PLACE.X / 2 * scale).toBeGreaterThan(width + notch)
+	end)
+end)
+
+describe("Knockouts.ring (#28)", function()
+	local realPlay = Sfx.play
+	local heard: { string }
+
+	beforeEach(function()
+		heard = {}
+		Sfx.play = function(name: string): boolean
+			table.insert(heard, name)
+			return true
+		end
+	end)
+	afterEach(function()
+		Sfx.play = realPlay
+	end)
+
+	-- First: the wait lives on between these, and only a longer one replaces it.
+	it("sounds your own knockout and holds the round's end back until it is over", function()
+		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = {} })
+		expect(heard).toEqual({ "KnockedOut" })
+		expect(Knockouts.quietIn()).toBeGreaterThan(0)
+		expect(Knockouts.quietIn()).toBeLessThanOrEqual(KnockoutRules.CARD_SOUND_SECONDS)
+	end)
+
+	it("holds it back for the whole bell of a knockout you made", function()
+		Knockouts.ring(KnockoutRules.new(), { kind = "Bonk", who = { 2 } })
+		expect(heard).toEqual({ "KnockoutConfirm" })
+		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
+		local bell = assert(SoundManifest.Sounds.KnockoutConfirm.maxLength, "the bell has a length")
+		expect(KnockoutRules.BELL_SOUND_SECONDS).toBeGreaterThanOrEqual(bell)
+	end)
+
+	it("still waits for that bell when you are out right after it", function()
+		Knockouts.ring(KnockoutRules.new(), { kind = "Bonk", who = { 2 } })
+		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = {} })
+		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
 	end)
 end)

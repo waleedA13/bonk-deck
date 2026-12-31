@@ -45,11 +45,16 @@ local function setting(id: string): number
 	return SettingsModel.read(id, if player then player:GetAttribute(SettingsModel.attribute(id)) else nil)
 end
 
+-- A fader's volume from its slider and Master, both 0 to 100. The music's own slider is squared, so it feels even.
+function Sfx.level(bus: string, slider: number, master: number): number
+	local volume = SettingsModel.volume(slider, master)
+	return if bus == "Music" then volume * SettingsModel.volume(slider, 100) else volume
+end
+
 local function applyVolumes()
 	local master = setting("Master")
 	for bus, fader in faders do
-		local volume = SettingsModel.volume(setting(bus), master)
-		fader.Volume = if bus == "Music" then volume ^ 2 else volume -- squared, so the music's slider feels even
+		fader.Volume = Sfx.level(bus, setting(bus), master)
 	end
 	if bodySounds then
 		bodySounds.Volume = faders.Sfx.Volume

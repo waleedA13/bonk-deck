@@ -39,6 +39,7 @@ local RENDER_NAME = "BonkHud"
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
+local CIRCLE_LATE = 0.1 -- s the storm's circle may arrive after the loss of health it caused; a tick is 0.5
 
 type State = {
 	hud: Hud.Hud,
@@ -204,6 +205,26 @@ function HudController.popCard(info: { name: string, tier: string, effect: strin
 	Hud.popCard(current().hud, info, cardId)
 end
 
+-- Your health changed: the storm's sound, if you stand `outside` its circle. If you don't, it asks once more: the first
+-- loss comes just before the circle that caused it (StormUpdate), and would be silent.
+function HudController.lostHealth(before: number, after: number, outside: () -> boolean)
+	local function heard(): boolean
+		return HudModel.stormHurts(before, after, outside()) and Sfx.play("StormHurt")
+	end
+	if not heard() then
+		task.delay(CIRCLE_LATE, heard)
+	end
+end
+
+-- Whether you stand outside the storm's circle of this `radius`.
+local function inStorm(s: State, radius: number?): boolean
+	local centre, root = s.stormCentre, s.rootPart
+	if not (centre and radius and root and root.Parent) then
+		return false
+	end
+	return StormMath.warns(centre, radius, root.Position, Players.LocalPlayer:GetAttribute("Spectating") == true)
+end
+
 local function render(dt: number)
 	local s = state
 	if s == nil then
@@ -230,14 +251,7 @@ local function render(dt: number)
 	end
 
 	-- The red glow: the local player stands outside the safe circle.
-	local centre, radius = s.stormCentre, s.wall.radius
-	local root = s.rootPart
-	local inStorm = false
-	if centre and radius and root and root.Parent then
-		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
-	end
-	Hud.setStormWarning(s.hud, inStorm)
+	Hud.setStormWarning(s.hud, inStorm(s, s.wall.radius))
 end
 
 local function watchCharacter(s: State, character: Model)
@@ -268,8 +282,17 @@ local function watchHealth(s: State, character: Model)
 	end
 	s.humanoid, s.staleBody, s.refreshHealth = humanoid, false, update
 	update()
+	local before = humanoid.Health
+	local function changed(health: number)
+		HudController.lostHealth(before, health, function()
+			-- the server's circle, not the drawn one: that one is still closing in when the first loss comes
+			return inStorm(s, s.stormRadius)
+		end)
+		before = health
+		update()
+	end
 	-- Tracked, not left to the Humanoid: an old character may only be unparented on respawn, not destroyed.
-	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(update))
+	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(changed))
 	table.insert(s.healthConnections, humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(update))
 end
 

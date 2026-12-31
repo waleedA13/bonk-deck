@@ -67,6 +67,13 @@ describe("Sfx.bus", function()
 		expect(Sfx.bus("Sfx").Volume).toBeCloseTo(0.8, 5)
 		expect(Sfx.bus("Music").Volume).toBeCloseTo(0.64, 5) -- squared, so the slider feels even
 	end)
+
+	it("turns the music down with Master as much as the effects (#28)", function()
+		expect(Sfx.level("Sfx", 80, 50)).toBeCloseTo(0.4, 5)
+		expect(Sfx.level("Music", 80, 50)).toBeCloseTo(0.32, 5)
+		expect(Sfx.level("Music", 80, 100)).toBeCloseTo(0.64, 5)
+		expect(Sfx.level("Music", 80, 0)).toBe(0)
+	end)
 end)
 
 -- Roblox makes everybody's steps, jumps and landings as Sounds in their root part, outside the mixer (#28).
