@@ -12,6 +12,8 @@
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout; on you, each
 --                  Curse's card pops up on your HUD too, once your new body is up
 --   AimedCurse  -> the same for a Curse from somebody's hand (#109), on whoever it hit; heard through Curses
+--   ShotFired   -> OtherGuns: everyone else's gun, heard from where they stand; your own turning off a wall (Bouncy
+--                  Bullets). Your own shot comes in through shotFired
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)
@@ -35,6 +37,8 @@ local Curses = require(script.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
+local Spectate = require(script.Parent.Parent.Camera.Spectate)
+local OtherGuns = require(script.Parent.Parent.sfx.OtherGuns)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CurseArt = require(script.Parent.Parent.ui.CurseArt)
 local HudController = require(script.Parent.Parent.ui.HudController)
@@ -251,6 +255,19 @@ function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
+	end
+end
+
+-- Somebody else fired: you hear their gun from where they stand, or as your own while you look out of their eyes.
+function FxController.otherShot(shot: Types.ShotFiredPayload)
+	local me = Players.LocalPlayer
+	local sound = HitFeel.FIRE_SOUND[shot.weaponId]
+	if sound == nil or not CombatFx.validShot(shot) or (me and me:GetAttribute("InMatch") == false) then
+		return -- in the main menu the match behind it is only a picture
+	elseif shot.attacker == Spectate.watched() then
+		Sfx.play(sound)
+	else
+		OtherGuns.play(sound, shot.origin)
 	end
 end
 
@@ -478,6 +495,9 @@ function FxController.start()
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
 			if shot.attacker ~= Players.LocalPlayer.UserId then -- your own shots come through shotFired
 				CardActiveFx.onShot(shot.attacker)
+				FxController.otherShot(shot)
+			elseif shot.bounces then
+				CardActiveFx.onBounces(#shot.bounces)
 			end
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
@@ -515,6 +535,7 @@ function FxController.start()
 	KitchenFx.start()
 	BananaPeelFx.start()
 	Sfx.preload()
+	OtherGuns.start()
 	MelonHead.start()
 	task.spawn(prepare)
 end
@@ -547,6 +568,7 @@ function FxController.stop()
 	CardActiveFx.stop()
 	CardFxModel.clear(cards)
 	Callouts.stop()
+	OtherGuns.stop()
 	Sfx.stop()
 end
 
