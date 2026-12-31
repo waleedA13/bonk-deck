@@ -232,6 +232,14 @@ describe("BotService with hands on", function()
 		expect(#cardsOf(ME)).toBe(FIRST)
 	end)
 
+	it("leaves every bot's character card in its hand (waleedA13, #430)", function()
+		for id in BotService.list() do -- each one has played its other cards by now
+			local card = CharacterCards.forSkin(BotSkins.of(id))
+			assert(card, "every one of our skins has a card")
+			expect(characterOf(id)).toBe(card)
+		end
+	end)
+
 	it("has a bot throw its Curse at the player it fights (#106)", function()
 		local ids = {}
 		for id in BotService.list() do

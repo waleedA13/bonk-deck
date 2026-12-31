@@ -559,7 +559,7 @@ describe("HandRounds bots", function()
 		HandService.give(BOT, { deck = {}, pile = {}, cards = cards, character = characterCard })
 	end
 
-	it("play every Upgrade in the hand, the character card too, and keep Curses", function()
+	it("play every Upgrade in the hand, with their switch on the character card too, and keep Curses", function()
 		bot({ "Zoomies", "ButterFingers", "ThiccSkin", "Zoomies" }, "HotSpring")
 		HandRounds.playAll(BOT, "Tank", NOW)
 		expect(#plays).toBe(4)
