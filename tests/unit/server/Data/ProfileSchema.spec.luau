@@ -44,6 +44,7 @@ describe("ProfileSchema.template", function()
 			packs = 0,
 			packPity = 0,
 			equippedSkin = "",
+			equippedShopItems = {},
 			firstMatchPaid = false,
 		})
 		expect(ProfileSchema.CURRENT).toBe(5)
@@ -153,6 +154,7 @@ describe("ProfileSchema.prepare", function()
 			packs = 3, -- one pack for each level gained before packs existed (#107)
 			packPity = 0,
 			equippedSkin = "", -- no pick yet (#182)
+			equippedShopItems = {},
 			firstMatchPaid = true, -- level 4: a match was paid before (#330)
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
@@ -524,6 +526,55 @@ describe("ProfileSchema equipped skin (#182)", function()
 		for i, value in bad do
 			local raw = { schema = 3, equippedSkin = value }
 			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
+	end)
+end)
+
+describe("ProfileSchema equipped shop items (#450)", function()
+	it("loads a save of every schema so far without the field as nothing equipped, and changes nothing else", function()
+		for schema = 1, 5 do
+			local raw = { schema = schema, level = 3, xp = 5, brainCells = 12, equippedSkin = "CapyBaraBa" }
+			local before = ProfileSchema.copy(raw)
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(`{schema} ok={ok}`).toBe(`{schema} ok=true`)
+			local data = result :: ProfileSchema.PlayerData
+			expect(data.equippedShopItems).toEqual({})
+			expect({ data.level, data.xp, data.brainCells }).toEqual({ 3, 5, 12 })
+			expect(data.equippedSkin).toBe("CapyBaraBa")
+			expect(raw).toEqual(before)
+		end
+	end)
+
+	it("keeps the saved picks as they are, one from a newer version too", function()
+		local picks = { KnockoutEffect = "PopQuiz", FutureSlot = "FutureItem" }
+		local ok, result = ProfileSchema.prepare({ schema = 5, equippedShopItems = picks })
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).equippedShopItems).toEqual(picks)
+	end)
+
+	it("needs no new schema, so a server from before the shop still loads the save and keeps the picks", function()
+		expect(ProfileSchema.CURRENT).toBe(5)
+		local saved = ProfileSchema.template()
+		saved.equippedShopItems.WinCrown = "BigCheese"
+		local ok, result = ProfileSchema.migrate(saved, ProfileSchema.MIGRATIONS :: any)
+		expect(ok).toBe(true)
+		expect((result :: { [string]: any }).equippedShopItems).toEqual({ WinCrown = "BigCheese" })
+	end)
+
+	it("refuses picks that aren't [slot] = item id instead of overwriting them", function()
+		local bad: { any } = {
+			5,
+			"PopQuiz",
+			{ "PopQuiz" },
+			{ KnockoutEffect = 5 },
+			{ KnockoutEffect = "" },
+			{ KnockoutEffect = string.rep("a", 65) },
+			{ [string.rep("a", 65)] = "PopQuiz" },
+			{ KnockoutEffect = "\255" },
+		}
+		for i, value in bad do
+			local ok, _, kind = ProfileSchema.prepare({ schema = 5, equippedShopItems = value })
 			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
 		end
 	end)

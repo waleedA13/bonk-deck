@@ -445,6 +445,25 @@ function DataService.setEquippedSkin(self: DataService, player: Player, id: stri
 	return true
 end
 
+-- The shop items the player picked (#450), [slot] = item id: a copy, or nil when their data isn't loaded. ShopService
+-- decides which of them show.
+function DataService.equippedShopItems(self: DataService, player: Player): { [string]: string }?
+	local profile = self._profiles[player]
+	return if profile then table.clone((profile.Data :: ProfileSchema.PlayerData).equippedShopItems) else nil
+end
+
+-- Saves the item in one slot (#450), nil for none, in the player's active session. Like setEquippedSkin: ShopService
+-- checks ownership first, false and nothing written without an active session or for a name the save can't hold, no
+-- DataStore write of its own, never yields.
+function DataService.setEquippedShopItem(self: DataService, player: Player, slot: string, id: string?): boolean
+	local profile = activeProfile(self, player)
+	if not profile or not ProfileSchema.isShopPick(slot, if id == nil then "none" else id) then
+		return false
+	end
+	(profile.Data :: ProfileSchema.PlayerData).equippedShopItems[slot] = id :: any
+	return true
+end
+
 -- The deck the player plays a match with (#105 calls it at match start): the saved deck in slot 1 if the rules still
 -- accept it, otherwise an Auto Build deck for that match. The saved deck itself is never changed here. A copy; nil
 -- when the player's data isn't loaded.

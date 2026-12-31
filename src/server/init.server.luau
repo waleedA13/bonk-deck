@@ -19,11 +19,13 @@ require(script.CameraLock).start()
 DataRuntime.start()
 -- #182: skin picks (EquipSkin, the OwnedSkins and EquippedSkin attributes); RoundService spawns players through it.
 require(script.Skins.SkinService).start()
+-- #450: the shop. Who owns which item, what is equipped (EquipShopItem) and showing it to everybody.
+require(script.Shop.ShopService).start()
 
 -- Combat (#4): Fire handler, and what each shot hits, on the server.
 require(script.Combat.CombatService).start()
 
--- Practice Range (#24): the range place runs only the above (first person, data, skins, combat) and its own server,
+-- Practice Range (#24): the range place runs only the above (first person, data, skins, shop, combat) and its own server,
 -- never the round loop, draft, bots, maps or hazards below, so nothing there has rounds or pays out.
 local RangeService = require(script.Range.RangeService)
 RangeService.tellClients() -- which place this is: clients read it once, so set it before anything here can wait
