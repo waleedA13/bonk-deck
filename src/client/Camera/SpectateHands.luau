@@ -70,7 +70,8 @@ local function build(body: Model, id: string): Hands?
 	local thin = SKIN_HAND * Viewmodel.ARMS_SIZE / (arms:FindFirstChild("RightHand") :: BasePart).Size.X
 	for _, part in arms:GetChildren() do
 		if thin < 1 and part:IsA("BasePart") then
-			part.Size *= Vector3.new(thin, 1, thin)
+			local sleeve = part:IsA("Part") and part.Shape == Enum.PartType.Cylinder -- runs along X, a limb along Y
+			part.Size *= if sleeve then Vector3.new(1, thin, thin) else Vector3.new(thin, 1, thin)
 		end
 	end
 	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
