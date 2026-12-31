@@ -11,7 +11,8 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local PHONE = 6 -- big kernels at touch quality
-local MIDDLE = Vector2.new(0, 3) -- of the body that was there, in studs from its feet
+-- Of the body that was there, in studs from its feet
+local MIDDLE, HEAD = Vector2.new(0, 3), Vector2.new(0, 4.9)
 
 local function moments(run: (number) -> ())
 	for i = 0, 60 do
@@ -86,7 +87,7 @@ describe("PopQuizLook.piece", function()
 	end)
 
 	it("flies out to all sides as they see it, with a phone's few pieces too", function()
-		for count, most in { [PopQuizLook.BIG] = 60, [PHONE] = 130 } do
+		for count, most in { [PopQuizLook.BIG] = 70, [PHONE] = 130 } do
 			local ways: { number } = {}
 			for i = 1, count do
 				local pose = PopQuizLook.piece(i, PopQuizLook.POP + 0.1)
@@ -101,12 +102,15 @@ describe("PopQuizLook.piece", function()
 		end
 	end)
 
-	it("soon leaves the middle open: whoever stands behind it can be seen", function()
+	it("soon leaves the body's place open, then its head's: whoever stands behind it can be seen", function()
 		for t = PopQuizLook.POP + 0.12, PopQuizLook.LIFE, 0.01 do
 			for i = 1, PopQuizLook.BIG do
 				local pose, size = PopQuizLook.piece(i, t)
-				local off = Vector2.new(pose.X, pose.Y) - MIDDLE
-				expect(off.Magnitude - size / 2).toBeGreaterThan(0.75)
+				local at = Vector2.new(pose.X, pose.Y)
+				expect((at - MIDDLE).Magnitude - size / 2).toBeGreaterThan(0.75)
+				if t > PopQuizLook.POP + 0.16 then
+					expect((at - HEAD).Magnitude - size / 2).toBeGreaterThan(0.4)
+				end
 			end
 		end
 	end)

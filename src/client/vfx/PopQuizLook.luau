@@ -33,8 +33,9 @@ local function pieces(): { Piece }
 	local list: { Piece } = {}
 	for i = 1, PopQuizLook.BIG do
 		local smiles = i == 1 -- up and in front of the others
-		-- Every third of ten ways, so a phone's first six are spread all round too
-		local way = math.rad(if smiles then 12 else 36 * ((i - 1) * 3 % 10) + rng:NextNumber(-8, 8))
+		-- Ten ways, none straight up: there is the next enemy's head. Every third of them, so a phone's first six are
+		-- spread all round too.
+		local way = math.rad(28 + 304 / 9 * ((i - 1) * 3 % 10) + (if smiles then 0 else rng:NextNumber(-6, 6)))
 		local out = Vector3.new(math.sin(way), math.cos(way), 0)
 		local fast = if smiles then 20 else (if i % 2 == 0 then 15 else 11) + rng:NextNumber(-1.5, 1.5)
 		table.insert(list, {
