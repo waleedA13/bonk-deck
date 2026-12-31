@@ -839,12 +839,18 @@ describe("CardWearLook", function()
 			expect(heart(0.5)).never.toBeNil()
 			expect(heart(0.5, true).sx).toBe(heart(0.08, true).sx)
 		end
-		-- In your own view it stays off the crosshair
-		for frame = 0, 60 do
-			local heart = one("HotSpring", "SpringHeart", { own = true, bath = 1, did = frame / 60 })
-			if heart then
-				expect(heart.at).toBe("screen")
-				expect(heart.y - heart.sx / 2).toBeGreaterThan(0.55)
+		-- In your own view it stays off the crosshair, and on a small phone left of the ammo box (0.46 to 0.6 of the width)
+		for _, phone in { true, false } do
+			for frame = 0, 60 do
+				local heart = one("HotSpring", "SpringHeart", { own = true, bath = 1, did = frame / 60, phone = phone })
+				if heart then
+					expect(heart.at).toBe("screen")
+					expect(heart.y - heart.sx / 2).toBeGreaterThan(0.55)
+					if phone then
+						expect(heart.x + heart.sx / 2).toBeLessThan(0.45)
+						expect(heart.x - heart.sx / 2).toBeGreaterThan(0.2) -- and right of the stick
+					end
+				end
 			end
 		end
 	end)
