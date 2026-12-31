@@ -486,8 +486,8 @@ local MINE: { { Plate } } = {
 local THEIRS: { { Plate } } = {
 	{ plate("Torso", 0, 0.2, -1.36, 0.45, { 6, 180, 0 }), plate("Torso", 0, 0.1, 1.12, 0.48, { 6, 0, 0 }) },
 	{
-		plate("LeftShoulder", -0.12, 0.26, 0, 0.47, { -102, 0, 28 }),
-		plate("RightShoulder", 0.12, 0.26, 0, 0.47, { -102, 0, -28 }),
+		plate("LeftShoulder", -0.3, 0.33, -0.1, 0.47, { -131, 57, 0 }),
+		plate("RightShoulder", 0.3, 0.33, -0.1, 0.47, { -131, -57, 0 }),
 	},
 	{ plate("LeftForearm", -0.85, 0, 0, 0.4, { 0, -90, 0 }), plate("RightForearm", 0.85, 0, 0, 0.4, { 0, 90, 0 }) },
 	{ plate("Torso", 0, -0.32, -1.2, 0.36, { 6, 180, 0 }), plate("Torso", 0, -0.72, -1.06, 0.29, { 6, 180, 0 }) },
@@ -551,7 +551,7 @@ local function paperPlates(list: { Piece }, s: State)
 			elseif moves and by > 0 then
 				piece.roll += at(RATTLE, s.did)
 			end
-			if goes and i == left + 1 and k == 1 and not s.phone then
+			if goes and i == left + 1 and k == 1 and s.did > 0.04 and not s.phone then
 				for n = 1, 3 do -- torn bits, no two alike
 					local scrap = put(list, "PlateScrap", "scrap" .. n, spot.on, 0)
 					local across = (if s.own then 0.5 else 0.6) * (1.2 - 0.2 * n) * at(SHRED, s.did)
@@ -608,7 +608,7 @@ local function fingerGuns(list: { Piece }, s: State)
 		mitt.pitch, mitt.ax, mitt.ay = -82, -0.38, 0.15
 	end
 	for side, arm in ARMS do
-		local cuff = put(list, "FoamCuff", arm, arm, 0.82 * grown(s, SLIP))
+		local cuff = put(list, "FoamCuff", arm, arm, (if s.own then 0.82 else 0.74) * grown(s, SLIP))
 		cuff.fit = true
 		cuff.ay = if side == 1 then -0.06 else 0.06
 	end
