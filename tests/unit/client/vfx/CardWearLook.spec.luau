@@ -524,6 +524,8 @@ describe("CardWearLook", function()
 			SpringHeart = 280,
 			SpringSteam = 110,
 			SpringDrop = 24,
+			SpringWave = 192,
+			Pop = 32,
 		}
 		local moments: { any } = {
 			{ did = 99 },
@@ -594,8 +596,17 @@ describe("CardWearLook", function()
 			expect(late[1].roll).toBeCloseTo(rest[1].roll)
 			local gone, going = late[4], early[4]
 			expect(math.abs(gone.roll - going.roll)).toBeGreaterThan(180)
-			expect(math.abs(gone.az - rest[4].az) + math.abs(gone.ax - rest[4].ax)).toBeGreaterThan(1)
+			-- It flies on your screen, whatever the arm does: the left arm's out to the left, big until it is nearly gone
+			expect(gone.level).toBe(true)
+			expect(gone.x).toBeLessThan(-0.3)
 			expect(gone.sx).toBeLessThan(going.sx)
+			local seen = named("PlateTaped", { own = true, left = 3, by = 1, did = 0.24 })[4]
+			expect(seen.sx).toBeGreaterThanOrEqual(0.8 * rest[4].sx)
+			-- A white flash as it tears, a few frames long
+			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.03 })).toBe(1)
+			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.06 })).toBe(0)
+			expect(#named("Pop", { own = true, left = 4, by = -1, did = 0.03 })).toBe(0)
+			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.03, calm = true })).toBe(0)
 			expect(#named("PlateScrap", { own = true, left = 3, by = 1, did = 0.1 })).toBeGreaterThan(0)
 			expect(#named("PlateScrap", { own = true, left = 3, by = 1, did = 0.5 })).toBe(0)
 			expect(#named("PlateScrap", { own = true, left = 4, by = -1, did = 0.1 })).toBe(0) -- healed, nothing breaks
@@ -624,6 +635,29 @@ describe("CardWearLook", function()
 		expect(before).toBe(0)
 	end)
 
+	it("Paper Plate Armor: on others the big plates on the arms go first, the chest and back last", function()
+		local function spots(left: number, more: any?): { [string]: any }
+			local found = {}
+			local moment = more or {}
+			moment.left = left
+			for _, piece in CardWearLook.pieces("PaperPlateArmor", state(moment)) do
+				if piece.name == "PaperPlate" then
+					found[piece.at] = piece
+				end
+			end
+			return found
+		end
+		expect(spots(4).LeftForearm).never.toBeNil()
+		expect(spots(3).LeftForearm).toBeNil()
+		expect(spots(3).LeftShoulder).never.toBeNil()
+		expect(spots(2).LeftShoulder).toBeNil()
+		expect(spots(2).Torso).never.toBeNil()
+		expect(spots(1).Torso).never.toBeNil()
+		-- Seen from across the map: what flies off is bigger than it was
+		local rest = spots(4).LeftForearm
+		expect(spots(3, { by = 1, did = 0.12 }).LeftForearm.sx).toBeGreaterThan(1.3 * rest.sx)
+	end)
+
 	it("Finger Guns: both hands are foam, and every shot snaps the thumb down and kicks the finger up", function()
 		for _, own in { true, false } do
 			local function part(name: string, did: number, calm: boolean?): any
@@ -643,7 +677,8 @@ describe("CardWearLook", function()
 			local function gap(did: number): number -- between the thumb and the finger's hand
 				return math.deg(math.acos(math.clamp(up(part("FoamThumb", did)):Dot(up(part("FoamGun", did))), -1, 1)))
 			end
-			expect(gap(0.035) - gap(99)).toBeGreaterThan(28)
+			expect(gap(0.035) - gap(99)).toBeGreaterThan(60) -- from behind it drops to half its height
+			expect(part("FoamGun", 99).sx).toBeLessThanOrEqual(if own then 0.85 else 1.15) -- your gun stays in sight
 			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
 			expect(apart("FoamThumb", 0.11)).toBeLessThan(2) -- ready again for a gun that fires 30 % faster
 			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)
@@ -707,8 +742,46 @@ describe("CardWearLook", function()
 				return one("HotSpring", "SpringSteam", { own = own, bath = bath })
 			end
 			expect(steam(0)).toBeNil()
-			expect(steam(1).sy).toBeGreaterThan(steam(0.4).sy * 1.5)
+			expect(steam(1) == nil).toBe(own) -- yours would hang over the health bar
+			if not own then
+				expect(steam(1).sy).toBeGreaterThan(steam(0.4).sy * 1.5)
+			end
 			expect(one("HotSpring", "SpringTowel", { own = own }).at).toBe("LeftForearm")
+		end
+	end)
+
+	it("Hot Spring: in your own view the bath rises along the bottom of the screen with the wait", function()
+		local function wave(bath: number, more: { [string]: any }?): any
+			local moment: { [string]: any } = more or { own = true }
+			moment.bath = bath
+			return one("HotSpring", "SpringWave", moment)
+		end
+		expect(wave(0)).toBeNil()
+		expect(wave(1, { own = false })).toBeNil()
+		expect(wave(1).at).toBe("screen")
+		expect(wave(0.05).y).toBeGreaterThan(0.98) -- it comes up from under the edge
+		expect(wave(0.5).y).toBeGreaterThan(wave(1).y + 0.02)
+		expect(wave(1).y).toBeGreaterThan(0.9) -- and never far into the picture
+		expect(wave(1).y).toBeLessThan(0.96)
+		for _, clock in { 1, 2.3, 4.1 } do -- it sloshes, but its ends stay off the widest screen (21:9)
+			local piece = wave(1, { own = true, clock = clock })
+			expect(1.2 * piece.sx - math.abs(piece.x - 0.5) * 2.4).toBeGreaterThan(1.2)
+		end
+		expect(wave(1, { own = true, calm = true, clock = 1 }).x).toBe(0.5)
+		expect(wave(1, { own = true, calm = true, clock = 1 }).y).toBeCloseTo(wave(1, { own = true, calm = true }).y)
+	end)
+
+	it("Hot Spring: on every gun the capybara on your towel looks at you", function()
+		-- Where your eye is from the left forearm (its Y runs to the wrist, its Z is the side you see), as the guns are held
+		local eyes: { [string]: Vector3 } = {
+			StarterPistol = Vector3.new(0, -0.36, 0.93),
+			ChickenBlaster = Vector3.new(0, -0.82, 0.57),
+			NoodleSniper = Vector3.new(0, -0.73, 0.68),
+		}
+		for gun, eye in eyes do
+			local piece = one("HotSpring", "SpringTowel", { own = true, gun = gun })
+			local turn = CFrame.fromEulerAnglesYXZ(math.rad(piece.pitch), math.rad(piece.yaw), math.rad(piece.roll))
+			expect((-turn.LookVector):Dot(eye.Unit)).toBeGreaterThan(0.9)
 		end
 	end)
 

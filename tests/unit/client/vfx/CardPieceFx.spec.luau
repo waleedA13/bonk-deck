@@ -605,7 +605,7 @@ describe("CardPieceFx", function()
 	end)
 
 	it("shows your own Hot Spring without a gun up, and none of it once you are knocked out", function()
-		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringSteam", "SpringHeart" })
+		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringWave", "SpringHeart" })
 		local model, root = body(Vector3.new(10, 0, 0))
 		local humanoid = Instance.new("Humanoid")
 		humanoid.Health = 50
@@ -617,16 +617,14 @@ describe("CardPieceFx", function()
 		end
 		local camera = Workspace.CurrentCamera :: Camera
 		expect((shown().SpringTub[1].Position - root.Position).Magnitude).toBeLessThan(4)
-		expect(#shown().SpringSteam).toBeGreaterThan(0)
-		for _, steam in shown().SpringSteam do -- on your screen, not on the body
-			expect((steam.Position - camera.CFrame.Position).Magnitude).toBeLessThan(3)
-		end
+		expect(#shown().SpringWave).toBe(1) -- on your screen, not on the body
+		expect((shown().SpringWave[1].Position - camera.CFrame.Position).Magnitude).toBeLessThan(3)
 		humanoid.Health = 0
 		for frame = 81, 200 do
 			CardPieceFx.step(now + frame / 60)
 		end
 		expect(shown().SpringTub).toBeNil()
-		expect(shown().SpringSteam).toBeNil()
+		expect(shown().SpringWave).toBeNil()
 	end)
 
 	it("snaps Finger Guns' thumb with its player's own shots, nobody else's", function()
