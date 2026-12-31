@@ -240,6 +240,14 @@ describe("BotService with hands on", function()
 		end
 	end)
 
+	it("deals no bot Bubble Wrap Armor (waleedA13, #430)", function()
+		for id in BotService.list() do
+			local hand = HandService.handOf(id)
+			assert(hand, "every bot holds a hand")
+			expect(table.find(hand.deck, "BubbleWrapArmor")).toBeNil()
+		end
+	end)
+
 	it("has a bot throw its Curse at the player it fights (#106)", function()
 		local ids = {}
 		for id in BotService.list() do
