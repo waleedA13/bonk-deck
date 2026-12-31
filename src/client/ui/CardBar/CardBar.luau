@@ -1,7 +1,8 @@
 --!strict
 -- Draws the hand you hold in a match (#109): the cards stacked in the corner, the selected one lifted with its
--- name and effect, and a key cap for the use key. Every rule is in CardBarModel; the card itself is the draft's
--- drawn card (DraftScreen.card). Motion: UIScale and Position tweens only (phone budget); Reduced Motion skips them.
+-- name and effect, and a key cap for the use key. A phone's rests as a small deck and lifts that card under a tap
+-- (CardBarModel.Shape). Every rule is in CardBarModel; the card itself is the draft's drawn card (DraftScreen.card).
+-- Motion: UIScale and Position tweens only (phone budget); Reduced Motion skips them.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,7 @@ local DraftArt = require(script.Parent.Parent.Draft.DraftArt)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
 local DraftScreen = require(script.Parent.Parent.Draft.DraftScreen)
 local CardBarModel = require(script.Parent.CardBarModel)
+local CurseAim = require(script.Parent.CurseAim)
 
 local CardBar = {}
 
@@ -21,7 +23,11 @@ local Colors = UiStyle.Colors
 local MARGIN = CardBarModel.MARGIN
 local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local READY = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a Curse you ready goes up
+local FOLD = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a phone's cards leave the deck, or go back
+local COUNT_TEXT, BADGE_TEXT = 28, 17 -- px, how many cards you hold: beside the hand, and in a phone's badge
+local VALUE = 15 -- px, a card's number is never lower than this: the smallest text
 local RIM = 4 -- px, the green rim round it
+local PEEK_SHIFT = 5 -- px, a card behind on a phone: its picture moves right, and each next value up
 local BACK, BACK_PHONE = 26, 20 -- px, the arrow on the line of a card that came back
 local UNDER = 60 -- px under the screen's safe edge, where dealt cards come from
 local DEALT = 60 -- px to the right of their places too, so they fly in from the middle
@@ -46,6 +52,7 @@ export type Bar = {
 	keyText: TextLabel,
 	count: TextLabel,
 	shown: string, -- the hand drawn in the stack, to redraw only on a change
+	shape: CardBarModel.Shape?, -- as it was drawn last
 	liftedId: string?,
 	reason: Frame,
 	reasonText: TextLabel,
@@ -75,7 +82,8 @@ local function portrait(card: Instance, inStack: boolean)
 	local image = Instance.new("ImageLabel")
 	image.Name = "Portrait"
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge
+	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge (a phone's resting
+	-- deck shows the right side: no portrait until it opens, it would hide the picture)
 	image.Position = if inStack then UDim2.fromScale(0.16, 0.3) else UDim2.fromScale(0.9, 0.08)
 	image.Size = UDim2.fromScale(PORTRAIT, 1)
 	Instance.new("UIAspectRatioConstraint").Parent = image -- round on a card of any shape
@@ -163,11 +171,11 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	keyText.ZIndex = 3
 
 	-- How many cards you hold: a number in the ink outline.
-	local count = UiKit.number("Count", gui, 28)
+	local count = UiKit.number("Count", gui, COUNT_TEXT)
 	count.AnchorPoint = Vector2.new(0, 0)
-	count.Size = UDim2.fromOffset(40, 30)
-	count.TextXAlignment = Enum.TextXAlignment.Left
 	count.ZIndex = 3
+	count.BackgroundColor3 = Colors.Ink -- a phone's badge
+	Instance.new("UICorner", count).CornerRadius = UDim.new(0.5, 0)
 
 	-- Why a card can't be played, for a moment. In a gui of its own: on a phone it lies over the HUD's played cards.
 	local reasonGui = Instance.new("ScreenGui")
@@ -209,6 +217,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		keyText = keyText,
 		count = count,
 		shown = "",
+		shape = nil,
 		liftedId = nil,
 		reason = reason,
 		reasonText = reasonText,
@@ -278,17 +287,28 @@ local function fly(bar: Bar, hand: CardBarModel.Hand)
 	end
 end
 
--- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `edge`: see
+-- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `edge` and `shape`: see
 -- CardBarModel.layout.
-function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
+function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?, shape: CardBarModel.Shape?)
 	for _, tween in bar.tweens do
 		tween:Cancel()
 	end
 	table.clear(bar.tweens)
 	bar.lifted.Rotation = 0 -- a deal cut short leaves it leaning
+	local deal = bar.deal
+	if deal then
+		local last = CardBarModel.dealStart(#deal.places, #deal.places) + CardBarModel.DEAL_SECONDS
+		if os.clock() > deal.at + last then
+			bar.deal = nil
+		end
+	end
 	local count = #hand.ids -- the model caps it
 	local used = #bar.stack:GetChildren() > count
-	local key = `{bar.blocked}:{handKey(hand)}`
+	local folded, phone = shape == "Folded", CardBarModel.isPhone(bar.gui.AbsoluteSize)
+	local key = `{phone}:{bar.blocked}:{handKey(hand)}`
+	local moves = bar.shape ~= shape and bar.shape ~= nil and key == bar.shown and not (bar.reducedMotion or bar.deal)
+	local rises = bar.shape == "Folded" and not folded
+	bar.shape = shape
 	if key ~= bar.shown then
 		bar.shown = key
 		bar.stack:ClearAllChildren()
@@ -298,14 +318,16 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 			local card = DraftScreen.card(holder, hand.ids[i], info, false)
 			-- its exact value under the picture, so the hand reads without raising each card
 			local value = UiKit.label("Value", card, 18)
-			-- on the left edge: the strip that peeks out from under the next card
 			value.AnchorPoint = Vector2.new(0, 1)
-			value.Position = UDim2.new(0, 2, 0.95, 0)
-			value.TextXAlignment = Enum.TextXAlignment.Left
 			value:SetAttribute("Full", CardBarModel.value(info.effect))
 			value.ZIndex = 5
 			if CardBarModel.isCharacter(hand, i) then
 				portrait(card, true)
+			end
+			if phone and CurseAim.aims(hand.ids[i]) then -- the green skull is lost on its green card that small
+				local skull = card:FindFirstChild("Badge") :: ImageLabel
+				skull.BackgroundColor3, skull.BackgroundTransparency = Colors.Ink, 0
+				Instance.new("UICorner", skull).CornerRadius = UDim.new(0.5, 0)
 			end
 			if bar.blocked then
 				shade(card)
@@ -321,38 +343,60 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 		return
 	end
 	local selected = hand.selected
-	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize, edge)
-	-- the pile's left end: its first card behind the selected one
-	local left = if count > 1 then places[if selected == 1 then 2 else 1].position.X else lifted.position.X
-	-- how much of each card behind shows before the next one covers it
-	local strip = if count > 1 then math.min(size.X, (lifted.position.X - left) / (count - 1)) else size.X
+	local size, places, lifted, pile = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize, edge, shape)
 	for i, place in places do
 		local holder = bar.stack:FindFirstChild(`Card{i}`)
 		if holder and holder:IsA("TextButton") then
-			holder.Position = UDim2.fromOffset(MARGIN + place.position.X, place.position.Y)
-			holder.Size = UDim2.fromOffset(size.X, size.Y)
-			holder.Rotation = place.rotation
-			holder.Visible = i ~= selected -- its bigger copy stands in for it
+			local goal = {
+				Position = UDim2.fromOffset(MARGIN + place.position.X, place.position.Y),
+				Rotation = place.rotation,
+				Size = UDim2.fromOffset(size.X, size.Y),
+			}
+			if moves and i ~= selected then
+				local tween = TweenService:Create(holder, FOLD, goal)
+				tween:Play()
+				table.insert(bar.tweens, tween)
+			else
+				holder.Position, holder.Rotation, holder.Size = goal.Position, goal.Rotation, goal.Size
+			end
+			holder.ZIndex = place.order
+			holder.Visible = folded or i ~= selected -- its bigger copy stands in for it
 			local value = holder:FindFirstChild("Value", true)
 			if value and value:IsA("TextLabel") then
+				-- on the strip that peeks out from under the next card: its left, or its right in a phone's resting deck
+				local peek = place.peek
+				local strip = peek or pile.strip
+				local up = (count - place.order - 1) * PEEK_SHIFT -- or two numbers side by side read as one
 				value.Text = CardBarModel.stripValue(value:GetAttribute("Full") :: string, strip)
-				value.Size = UDim2.new(0, strip - CardBarModel.VALUE_PAD, 0.24, 0)
+				value.Size = UDim2.fromOffset(strip - CardBarModel.VALUE_PAD, math.max(0.24 * size.Y, VALUE))
+				value.Position = if peek then UDim2.new(1, -strip, 0.95, -up) else UDim2.new(0, 2, 0.95, 0)
+				value.TextXAlignment = if peek then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+				local picture = holder:FindFirstChild("Art", true) :: ImageLabel
+				picture.Position = UDim2.fromOffset(if peek then PEEK_SHIFT else 0, 0)
 			end
 		end
 	end
+	bar.lifted.Visible = not folded
 	bar.count.Text = tostring(count)
-	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
-	-- just above the pile's back corner
-	bar.count.Position = UDim2.fromOffset(MARGIN + left, places[1].position.Y - CardBarModel.COUNT_UP)
+	bar.count.Visible = count > 1 and pile.count ~= nil -- one card needs no count, and it would sit on the card
+	if pile.count then
+		bar.count.Position = UDim2.fromOffset(MARGIN + pile.count.X, pile.count.Y)
+		bar.count.BackgroundTransparency = if phone then 0 else 1
+		bar.count.TextSize = if phone then BADGE_TEXT else COUNT_TEXT
+		bar.count.TextXAlignment = if phone then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
+		bar.count.Size = if phone
+			then UDim2.fromOffset(CardBarModel.BADGE + (if count > 9 then 6 else 0), CardBarModel.BADGE)
+			else UDim2.fromOffset(40, CardBarModel.COUNT_HEIGHT)
+	end
 	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
-	local back = if bar.gui.AbsoluteSize.Y < DraftModel.HAND_MIN_HEIGHT then BACK_PHONE else BACK
+	local back = if phone then BACK_PHONE else BACK
 	bar.reasonBack.Size = UDim2.fromOffset(back, back)
 	local id = hand.ids[selected]
 	local stamp = `{id}#{selected}#{hand.character}`
-	local up, aside = if hand.armed then lifted.rise else 0, if hand.armed then lifted.aside else 0
-	local position = UDim2.fromOffset(MARGIN + lifted.position.X - aside, lifted.position.Y - up)
+	local up = if hand.armed then lifted.rise else 0
+	local position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y - up)
 	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not (bar.reducedMotion or bar.deal) then
 		local tween = TweenService:Create(bar.lifted, READY, { Position = position })
 		tween:Play()
@@ -367,6 +411,10 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 		UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + KEY / 2, lifted.position.Y + KEY + 8)
 	local info = DraftModel.cardInfo(id, {})
 	info.effect = CardBarModel.line(info.effect or "", bar.gui.AbsoluteSize)
+	local function pop()
+		bar.liftScale.Scale = 0.8
+		TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
+	end
 	if stamp ~= bar.liftedId then
 		bar.liftedId = stamp
 		bar.reason.Visible = false -- it was about the card before
@@ -385,8 +433,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 			local function stand()
 				if card.Parent then
 					card.Visible = true
-					bar.liftScale.Scale = 0.8
-					TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
+					pop()
 				end
 			end
 			if used then
@@ -396,6 +443,8 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 				stand()
 			end
 		end
+	elseif rises and not bar.reducedMotion then
+		pop()
 	end
 	local raised = bar.lifted:FindFirstChild("Card")
 	if raised and raised:IsA("Frame") then -- again on every redraw: the window may have changed size
