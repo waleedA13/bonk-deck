@@ -23,6 +23,7 @@ jest.mock(Client.Weapons.CombatInput, function()
 end)
 
 local combat: InputContext = (require(Client.Weapons.CombatInput) :: any).context
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PacksController = require(Client.ui.Packs.PacksController)
 local PacksScreen = require(Client.ui.Packs.PacksScreen)
@@ -281,6 +282,23 @@ describe("a pack between two matches", function()
 		expect(playerGui:FindFirstChild("PacksWarm")).never.toBeNil()
 		PacksController.warm(false)
 		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil()
+	end)
+
+	it("goes on in the main menu while a new match starts behind it", function()
+		window("MainMenu")
+		PacksController.open()
+		screen.callbacks.vend()
+		expect(sent).toBe(1)
+		for _, name in { "MatchEnd", "Intermission", "Draft", "Round", "RoundEnd" } do
+			phase(name, 1)
+			PacksController.frame()
+			expect(screen.gui.Enabled).toBe(true)
+		end
+		local card = { cardId = Cards.all()[1].id, level = 1, new = true, brainCells = 0 }
+		PacksController.onPackResult({ ok = true, cards = { card, card, card }, packs = 1 })
+		expect(screen.phase).toBe("Open")
+		expect(screen.packs).toBe(1)
+		expect(bound or screen.match or screen.late).toBe(false)
 	end)
 
 	it("is not the menu's pack screen", function()
