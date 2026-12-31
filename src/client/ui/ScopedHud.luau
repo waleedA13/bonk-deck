@@ -19,7 +19,7 @@ local Crosshair = require(script.Parent.Crosshair)
 
 local ScopedHud = {}
 
--- `was`: what it was a frame ago. `aiming`: the aim button is on.
+-- `was`: what it was a frame ago. `aiming`: the Scope action is down.
 function ScopedHud.on(playerGui: Instance, input: Enum.PreferredInput, was: boolean, aiming: boolean): boolean
 	return input == Enum.PreferredInput.Touch and (Crosshair.covered(playerGui, Crosshair.SCOPE) or (was and aiming))
 end
@@ -27,7 +27,7 @@ end
 -- Calls `changed` each time that turns on or off, a frame after the ring.
 function ScopedHud.watch(changed: (on: boolean) -> ()): RBXScriptConnection
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local aim = CombatInput.get().Scope -- a swap, a knockout and a round's start and end lift it (TouchControls)
+	local aim = CombatInput.get().Scope -- the aim button lifts it on a swap, a knockout and a round's start and end
 	local combat = aim.Parent :: InputContext
 	local was = false
 	return RunService.Heartbeat:Connect(function()

@@ -1,7 +1,7 @@
 --!strict
 -- The HUD on touch while you look through the sniper's scope (#312): nothing of it in the glass, measured against the ring
--- the game draws, off the buttons, and as before without the ring. No spec covers that WeaponBar, HudController and
--- KillFeed follow `watch`: look at it in Studio.
+-- the game draws, off the buttons, and as before without the ring. No spec covers `watch` (it reads the Scope
+-- action) or that WeaponBar, HudController and KillFeed follow it: aim, shoot and reload on a simulated phone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 

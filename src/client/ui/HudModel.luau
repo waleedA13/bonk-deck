@@ -215,7 +215,7 @@ end
 local SHORTEST_BAR = 2 * HudModel.HP_TAG + 3 * HP_GAP + 2 * HudModel.HP_BORDER + HudModel.HP_SHADOW
 
 -- The room between the left margin and a scope's glass, less a margin, in design px. The glass is round, so up where the
--- bar is there is room for the shortest one on every phone and tablet (not in a window taller than wide).
+-- bar is there is room for the shortest one on every phone and tablet, but not on a nearly square screen (a foldable).
 function HudModel.beside(safeArea: Vector2, glass: number): number
 	return math.max(math.floor(glass / HudModel.scale(safeArea)) - 2 * HudModel.Sizes.Margin, SHORTEST_BAR)
 end
