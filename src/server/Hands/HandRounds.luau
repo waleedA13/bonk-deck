@@ -17,7 +17,8 @@
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round, and throw their Curses at
--- whoever they fight, a short wait apart (#106). They play their character card only with BotConfig.CharacterCards on.
+-- whoever they fight, a short wait apart (#106). They play their character card only with BotConfig.CharacterCards on,
+-- and leave the cards of BotConfig.SkipCards alone (#430).
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
 local Players = game:GetService("Players")
@@ -52,8 +53,12 @@ export type Deps = {
 local HandRounds = {}
 
 local starters: { [string]: Types.OwnedCard } = {}
+local botStarters: { [string]: Types.OwnedCard } = {} -- without BotConfig.SkipCards
 for _, cardId in Config.Deck.StarterCards do
 	starters[cardId] = { level = 1, dupes = 0 }
+	if not BotConfig.SkipCards[cardId] then
+		botStarters[cardId] = starters[cardId]
+	end
 end
 
 -- What a real server runs on. The player list comes in, for the spec.
@@ -67,7 +72,8 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 		deckOf = function(id)
 			local player = playerOf(id)
 			-- bots, and a player whose save isn't loaded, play an Auto Build deck of starter cards
-			return (player and DataRuntime.deckFor(player)) or AutoBuild.build(starters, "balanced", rng) or {}
+			local owned = if player == nil and id <= BotConfig.FirstId then botStarters else starters
+			return (player and DataRuntime.deckFor(player)) or AutoBuild.build(owned, "balanced", rng) or {}
 		end,
 		characterOf = function(id)
 			local player = playerOf(id)
@@ -210,9 +216,9 @@ local function waitToThrow(id: number, now: number)
 	throwAt[id] = now + deps.rng:NextNumber(BotConfig.Curse.DelayMin, BotConfig.Curse.DelayMax)
 end
 
--- A bot's body is in: it plays every Upgrade it holds, its theme's first, the character card only with
--- BotConfig.CharacterCards on. One weapon card a round, since a second would only throw the first away; the other
--- stays in the hand.
+-- A bot's body is in: it plays every Upgrade it holds, its theme's first (BotDraft.choose leaves BotConfig.SkipCards
+-- out), the character card only with BotConfig.CharacterCards on. One weapon card a round, since a second would only
+-- throw the first away; the other stays in the hand.
 function HandRounds.playAll(id: number, theme: BotDraft.Theme, now: number)
 	local hand = HandService.handOf(id)
 	if hand == nil then
