@@ -80,17 +80,18 @@ describe("Roblox's own character sounds", function()
 		return if group then group.Volume else 1
 	end
 
-	it("follow the effects' slider, those of a body that was there first and of one that comes later", function()
+	it("are as loud as the effects' fader, those of a body that was there first and of one that comes later", function()
 		local first, later = Instance.new("Sound"), Instance.new("Sound")
 		first.Parent = Workspace
 		Sfx.preload()
 		later.Parent = Workspace
+		local fader = Sfx.bus("Sfx").Volume
 		task.wait() -- Workspace can tell of it a moment later
 		local levels = { level(first), level(later) }
 		first:Destroy()
 		later:Destroy()
-		expect(levels[1]).toBeCloseTo(0.8, 5)
-		expect(levels[2]).toBeCloseTo(0.8, 5)
+		expect(levels[1]).toBeCloseTo(fader, 5)
+		expect(levels[2]).toBeCloseTo(fader, 5)
 	end)
 end)
 

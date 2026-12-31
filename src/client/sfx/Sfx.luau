@@ -6,6 +6,7 @@
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
 -- Roblox makes everybody's steps, jumps and landings itself, as classic Sounds in their bodies: a SoundGroup puts those
 -- under the effects' slider too.
+-- shortcut: only while SoundService.CharacterSoundsUseNewApi is off; on, they are AudioPlayers and need a fader.
 -- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
 
 local Players = game:GetService("Players")
