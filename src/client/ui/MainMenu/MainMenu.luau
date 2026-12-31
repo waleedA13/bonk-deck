@@ -3,7 +3,8 @@
 -- PLAY) and a hanging sign per open mode, with the logo, the player badge and SETTINGS in the top corners. A sign only
 -- plays its show under a pointer. PLAY starts the only open mode; with more it slides to the mode picker: a lunch tray
 -- for each, with a picture of its place and its own PLAY; two stand either side of the cook.
--- PACKS (#111) is no page: it opens over the one you are on. Packs are earned, never sold.
+-- PACKS (#111) is no page: it opens over the one you are on. Packs are earned, never sold. With the shop switched on
+-- (ShopModel.ON_HOME) a SHOP page takes its place, and the earned packs wait there.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
 -- DisplayOrder 20) holds the counter, clear on Home and the mode picker and washed in its own wall colour behind the full
@@ -24,6 +25,7 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuPages = require(script.Parent.MenuPages)
 local MenuTitle = require(script.Parent.MenuTitle)
+local ShopModel = require(script.Parent.Parent.Shop.ShopModel)
 
 local MainMenu = {}
 
@@ -32,12 +34,13 @@ local Paint = UiStyle.Menu.Paint -- every colour of the menu's buttons and trays
 
 export type Cue = "Hover" | "Press"
 
-export type PageName = "Home" | "Modes" | "Deck" | "Skins"
+export type PageName = "Home" | "Modes" | "Deck" | "Skins" | "Shop"
 
 export type Callbacks = {
 	play: (modeId: string) -> (),
 	skins: () -> (), -- the Characters page opened
 	packs: ((from: GuiButton) -> ())?, -- PACKS pressed: the controller opens the pack screen (#111)
+	shop: ((on: boolean) -> ())?, -- the shop page came up, or went
 	settings: () -> (), -- SETTINGS pressed: the controller opens the shared Settings window (#18)
 	skinPicked: ((id: string) -> ())?,
 	sound: ((cue: Cue) -> ())?, -- the sound hook: the controller plays MenuPress and MenuHover (#181)
@@ -90,6 +93,10 @@ export type Menu = {
 	deckBody: Frame, -- the DECK page's body: DeckBuilder draws into it (#110)
 	deckSoon: { UIScale }, -- the pop of each SOON tag on DECK; empty once the page can be opened
 	deckFirst: (() -> GuiObject?)?, -- where a gamepad starts on the DECK page, set by whoever draws it
+	shopBody: Frame?, -- the SHOP page's body, which ShopPage draws into; nil while the shop is switched off
+	shopFirst: (() -> GuiObject?)?, -- as deckFirst
+	shopPops: { UIScale }, -- what pops in on the SHOP page
+	sceneX: { home: number, shop: number }, -- px: the counter's middle; on SHOP the cook moves over MY PACKS
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
@@ -165,7 +172,8 @@ local BLOCK_RADIUS = UDim.new(0, 10)
 local GREY: UiStyle.Paint = { face = Colors.Disabled, lip = Colors.Ink } -- a page icon that can't be used yet
 
 -- Settings and Packs are no pages: their tabs open a screen over the menu.
-local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" } } = {
+type Tab = { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" }
+local TABS: { Tab } = {
 	{ icon = "Home", page = "Home" },
 	{ icon = "Play", page = "Modes" },
 	{ icon = "Cards", page = "Deck" },
@@ -173,6 +181,7 @@ local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" } } 
 	{ icon = "Settings", page = "Settings" },
 	{ icon = "Packs", page = "Packs" },
 }
+local SHOP_TAB: Tab = { icon = "Store", page = "Shop" } -- instead of the last one, while the shop is on
 local TAB_GAP = 14
 local LOAD_WAIT = 6 -- s at most behind the plain wall while the lunch counter's pictures load
 local STAGE_HOVER = 1.05 -- a tray's hover: the usual 1.1 would cover its neighbour
@@ -373,7 +382,14 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 end
 
 -- `modes` are the open ones (MenuModel.openModes). `deckSoon`: matches don't use the deck yet, so DECK is shut.
-function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Callbacks, deckSoon: boolean?): Menu
+-- `shop`: SHOP stands where PACKS does.
+function MainMenu.new(
+	parent: Instance,
+	modes: { MenuModel.Mode },
+	callbacks: Callbacks,
+	deckSoon: boolean?,
+	shop: boolean?
+): Menu
 	local edgeGui = Instance.new("ScreenGui")
 	edgeGui.Name = "MainMenuEdge"
 	edgeGui.ResetOnSpawn = false
@@ -563,6 +579,10 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		deckBody = nil :: any,
 		deckSoon = {},
 		deckFirst = nil,
+		shopBody = nil,
+		shopFirst = nil,
+		shopPops = {},
+		sceneX = { home = 0, shop = 0 },
 		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
@@ -610,9 +630,13 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		MainMenu.showPage(menu, "Skins")
 		callbacks.skins()
 	end)
-	local packs = LunchScene.tray(scene, stage, "Packs", "PACKS")
+	local packs = LunchScene.tray(scene, stage, "Packs", if shop then "SHOP" else "PACKS")
 	onStage("Packs", packs, function()
-		MainMenu.openPacks(menu, packs.button)
+		if shop then
+			MainMenu.showPage(menu, "Shop")
+		else
+			MainMenu.openPacks(menu, packs.button)
+		end
 	end)
 	local countFace, packBadge = UiKit.sticker("Count", packs.body, Colors.Danger, UDim.new(0.5, 0))
 	packBadge.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -718,6 +742,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	MainMenu.setSkin(menu, nil)
 	menu.parts = parts
 	menu.deckBody = sidePage("Deck", "DECK")
+	if shop then
+		menu.shopBody = sidePage("Shop", "SHOP")
+	end
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,
 	-- bigger entry, so colour is not the only sign.
@@ -725,7 +752,8 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	tabs.AnchorPoint = Vector2.new(1, 0)
 	tabs.Visible = false
 	menu.tabs = tabs
-	for i, entry in TABS do
+	for i, usual in TABS do
+		local entry = if shop and usual.page == "Packs" then SHOP_TAB else usual
 		local holder = empty(entry.icon, tabs)
 		holder.AnchorPoint = Vector2.new(0.5, 0.5)
 		holder.Position = UDim2.fromScale((i - 0.5) / #TABS, 0.5)
@@ -890,7 +918,10 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	local compact = MenuModel.compact(safeArea)
 	local layout = MenuModel.layout(compact)
 	local unit, centre = MenuModel.stage(safeArea)
-	LunchScene.fit(menu.scene, centre + (offset or Vector2.zero), unit)
+	local middle = centre + (offset or Vector2.zero)
+	menu.sceneX = { home = middle.X, shop = middle.X + ShopModel.layout(safeArea / s, layout).cook * s }
+	local x = if menu.page == "Shop" then menu.sceneX.shop else menu.sceneX.home
+	LunchScene.fit(menu.scene, Vector2.new(x, middle.Y), unit)
 	LunchScene.placeTrays(menu.scene, MenuModel.trays(safeArea))
 	menu.stage.Position = UDim2.fromScale(0.5, 0.5) -- `centre`, without rounding it to a pixel twice
 	menu.stage.Size = UDim2.fromOffset(16 * unit / s, 9 * unit / s)
@@ -929,7 +960,7 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	menu.tabs.Position = UDim2.new(1, -margin, 0, layout.tabsY)
 	-- BACK top-left on every page, level with the tabs; the deck page (#110) keeps it in its bottom row.
 	local backSize = UDim2.fromOffset(layout.back.size.X, layout.back.size.Y)
-	for _, back in { menu.back, menu.sideBacks.Skins } do
+	for _, back in { menu.back, menu.sideBacks.Skins, menu.sideBacks.Shop } do -- the last is nil without a shop
 		back.holder.AnchorPoint = Vector2.zero
 		back.holder.Position = UDim2.fromOffset(margin, layout.tabsY + (tab - layout.back.size.Y) / 2)
 		back.holder.Size = backSize
@@ -938,12 +969,14 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	menu.sideBacks.Deck.holder.Size = backSize
 	-- A page title goes from BACK to the tabs at most.
 	local left = margin + layout.back.size.X + 16
-	local heading = menu.modes:FindFirstChild("Title") :: TextLabel
 	local width = math.clamp(menu.design.X - margin - tabsWidth - 16 - left, 0, layout.title.size.X)
-	heading.AnchorPoint = Vector2.zero
-	heading.Position = UDim2.fromOffset(left, layout.tabsY + (tab - layout.title.size.Y) / 2)
-	heading.Size = UDim2.fromOffset(width, layout.title.size.Y)
-	heading.TextXAlignment = Enum.TextXAlignment.Left
+	for _, page in { menu.modes, menu.pages.Shop } do -- the last is nil without a shop
+		local heading = page:FindFirstChild("Title") :: TextLabel
+		heading.AnchorPoint = Vector2.zero
+		heading.Position = UDim2.fromOffset(left, layout.tabsY + (tab - layout.title.size.Y) / 2)
+		heading.Size = UDim2.fromOffset(width, layout.title.size.Y)
+		heading.TextXAlignment = Enum.TextXAlignment.Left
+	end
 	-- The deck page's title stays where #110 has it: the middle on PC, the left edge on a phone and wherever the
 	-- tabs leave no room for it, such as an iPad.
 	local deckTitle = menu.pages.Deck:FindFirstChild("Title") :: TextLabel
@@ -964,6 +997,10 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	skinsBody.Size = UDim2.fromScale(1, 1)
 	menu.deckBody.Position = UDim2.fromScale(0.5, 0) -- the deck builder places its own parts on the whole page
 	menu.deckBody.Size = UDim2.fromScale(1, 1)
+	if menu.shopBody then -- as the deck's: ShopPage places its own parts
+		menu.shopBody.Position = UDim2.fromScale(0.5, 0)
+		menu.shopBody.Size = UDim2.fromScale(1, 1)
+	end
 	MainMenu.layoutCards(menu)
 end
 
@@ -1020,7 +1057,7 @@ function MainMenu.setCard(menu: Menu, info: UiKit.CardInfo?)
 end
 
 -- How see-through the wall-coloured layer over the counter is: the cards and characters stand out, the kitchen stays.
-local WASH: { [PageName]: number } = { Home = 1, Modes = 1, Deck = 0.25, Skins = 0.25 }
+local WASH: { [PageName]: number } = { Home = 1, Modes = 1, Deck = 0.25, Skins = 0.25, Shop = 1 }
 local OFF_LEFT, OFF_RIGHT, CENTRE = UDim2.fromScale(-1, 0), UDim2.fromScale(1, 0), UDim2.fromScale(0, 0)
 
 local WORD_WAIT = 0.15 -- s into a pop: the picture is past 95 % of its size
@@ -1134,6 +1171,14 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	end)
 	MenuMotion.to(new, "SlideIn", { Position = CENTRE })
 	MenuMotion.to(menu.catcher, "SlideIn", { BackgroundTransparency = WASH[name] })
+	if name == "Shop" or oldName == "Shop" then
+		local x = if name == "Shop" then menu.sceneX.shop else menu.sceneX.home
+		local counter = menu.scene.stage
+		MenuMotion.to(counter, "SlideIn", { Position = UDim2.fromOffset(x, counter.Position.Y.Offset) })
+		if menu.callbacks.shop then
+			menu.callbacks.shop(name == "Shop")
+		end
+	end
 	followSelection(menu)
 	if name == "Modes" then
 		local scales = {}
@@ -1141,6 +1186,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 			scales[i] = card.scale
 		end
 		popIn(scales, 0.06)
+	elseif name == "Shop" then
+		popIn(menu.shopPops, 0.06)
 	end
 end
 
@@ -1185,6 +1232,8 @@ function MainMenu.firstButton(menu: Menu): GuiObject
 		return menu.sideBacks.Skins.button -- every tile is still SOON
 	elseif menu.page == "Deck" then
 		return (menu.deckFirst and menu.deckFirst()) or menu.sideBacks.Deck.button
+	elseif menu.page == "Shop" then
+		return (menu.shopFirst and menu.shopFirst()) or menu.sideBacks.Shop.button
 	end
 	return menu.slabs.Play.button
 end
@@ -1254,6 +1303,9 @@ function MainMenu.setVisible(menu: Menu, visible: boolean)
 	menu.gui.Enabled = visible
 	menu.edgeGui.Enabled = visible
 	menu.skinStage.idle(visible and menu.page == "Skins" and not MenuMotion.reduced)
+	if menu.callbacks.shop and menu.page == "Shop" then
+		menu.callbacks.shop(visible)
+	end
 	for _, tween in menu.loops do
 		if visible and not MenuMotion.reduced then
 			tween:Play()

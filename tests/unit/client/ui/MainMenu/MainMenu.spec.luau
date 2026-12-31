@@ -678,6 +678,27 @@ describe("MainMenu", function()
 		skins:Destroy()
 	end)
 
+	it("shows no shop until it is switched on, and then in the place of PACKS", function()
+		expect(menu.shopBody).toBeNil()
+		expect(menu.tabFaces.Shop).toBeNil()
+		expect(menu.pages.Shop).toBeNil()
+		local open = MainMenu.new(parent, MenuModel.openModes(MenuModel.MODES, {}), menu.callbacks, false, true)
+		expect(open.tabFaces.Packs).toBeNil()
+		expect(open.scene.buttons.Packs.label.Text).toBe("SHOP")
+		MainMenu.setPacks(open, 2)
+		expect(open.packBadge.Visible).toBe(true) -- earned packs still show on the way to them
+		for _, size in { Vector2.new(568, 240), Vector2.new(705, 280), Vector2.new(1920, 1022) } do
+			MainMenu.applyScale(open, size)
+			MainMenu.showPage(open, "Shop")
+			expect(open.pages.Shop.Visible).toBe(true)
+			expect(MainMenu.firstButton(open)).toBe(open.sideBacks.Shop.button)
+			MainMenu.showHome(open)
+			expect(open.pages.Shop.Visible).toBe(false)
+		end
+		expect(opened).toEqual({})
+		MainMenu.destroy(open)
+	end)
+
 	it("keeps the logo, badge and SETTINGS clear of the hanging boards on every screen", function()
 		for _, size in { Vector2.new(705, 280), Vector2.new(844, 390), Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
 			MainMenu.applyScale(menu, size)

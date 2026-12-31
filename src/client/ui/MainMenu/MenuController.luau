@@ -26,6 +26,10 @@ local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
+local ShopController = require(script.Parent.Parent.Shop.ShopController)
+local ShopModel = require(script.Parent.Parent.Shop.ShopModel)
+local ShopPage = require(script.Parent.Parent.Shop.ShopPage)
+local ShopStore = require(script.Parent.Parent.Shop.ShopStore)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
@@ -44,6 +48,7 @@ export type Hooks = {
 
 local hooks: Hooks = {}
 local menu: MainMenu.Menu? = nil
+local shop: ShopController.Shop? = nil -- only while ShopModel.ON_HOME
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
@@ -413,6 +418,14 @@ function MenuController.start()
 			end
 		end,
 		packs = PacksController.open,
+		shop = function(on: boolean)
+			if shop then
+				ShopPage.idle(shop.page, on)
+				if on then
+					ShopController.opened(shop)
+				end
+			end
+		end,
 		settings = function()
 			if hooks.settings then
 				hooks.settings()
@@ -445,10 +458,25 @@ function MenuController.start()
 				MenuController.cue(cue)
 			end
 		end,
-	}, not Config.Hands.Enabled) -- the draft doesn't use the deck: DECK opens by itself with hands
+	}, not Config.Hands.Enabled, ShopModel.ON_HOME) -- the draft doesn't use the deck: DECK opens by itself with hands
 	menu = m
 	DeckBuilderController.start(m.deckBody, m.parts)
 	m.deckFirst = DeckBuilderController.firstButton
+	local shopBody = m.shopBody
+	if shopBody then
+		local new = ShopController.start(shopBody, m.parts, ShopStore.live(), ShopModel.PASSES, {
+			openPacks = PacksController.open,
+			play = function()
+				MainMenu.play(m)
+			end,
+			followPacks = PacksController.followCount,
+		})
+		shop = new
+		m.shopPops = new.page.pops
+		m.shopFirst = function()
+			return ShopPage.firstButton(new.page)
+		end
+	end
 	menuButton = newMenuButton(m.gui.Parent :: Instance)
 	local box: LeaveBox.LeaveBox
 	box = LeaveBox.new(m.gui.Parent :: Instance, function(open: boolean)
@@ -474,6 +502,9 @@ function MenuController.start()
 
 	local function fit()
 		MainMenu.applyScale(m, m.gui.AbsoluteSize, m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition)
+		if shop then
+			ShopPage.fit(shop.page, m.design, MenuModel.layout(m.compact == true), m.scale.Scale)
+		end
 	end
 	fit()
 	for _, gui in { m.gui, m.edgeGui } do
@@ -701,6 +732,10 @@ function MenuController.stop()
 	snapBack = nil
 	if menu then
 		DeckBuilderController.stop()
+		if shop then
+			ShopController.stop(shop)
+			shop = nil
+		end
 		MainMenu.destroy(menu)
 		menu = nil
 		MenuSounds.stop()
