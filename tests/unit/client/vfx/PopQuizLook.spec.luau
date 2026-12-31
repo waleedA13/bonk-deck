@@ -60,6 +60,14 @@ describe("PopQuizLook.piece", function()
 		end
 	)
 
+	it("the giant goes over into the flying kernel without a jerk", function()
+		local before, big = PopQuizLook.piece(1, PopQuizLook.POP - 0.001)
+		local after, still = PopQuizLook.piece(1, PopQuizLook.POP + 0.001)
+		expect((after.Position - before.Position).Magnitude).toBeLessThan(0.2)
+		expect(after.XVector:Dot(before.XVector)).toBeGreaterThan(0.99)
+		expect(math.abs(still - big)).toBeLessThan(0.2)
+	end)
+
 	it("its crumbs have a light shape of their own, for a phone", function()
 		for i, piece in PopQuizLook.Pieces do
 			expect(piece.mesh == "Crumb").toBe(i > PopQuizLook.BIG)

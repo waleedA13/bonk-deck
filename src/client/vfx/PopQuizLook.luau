@@ -88,15 +88,14 @@ function PopQuizLook.piece(i: number, now: number): (CFrame, number)
 	local turn = piece.turn + piece.spin * t
 	local grown = math.min(t / GROW, 1) + 0.28 * math.sin(math.pi * math.min(t / 0.16, 1))
 	local left = math.clamp((PopQuizLook.LIFE - now) / SHRINK, 0, 1)
-	if i == 1 then
-		local pose, size = giant(PopQuizLook.POP)
-		local small = math.min(t / SHRUNK, 1)
-		at = pose.Position:Lerp(at, small)
-		grown = (size + (piece.size - size) * small) / piece.size
-	end
 	local over = at.Y - PopQuizLook.FLOOR
 	local y = PopQuizLook.FLOOR + (if over < 0 then -over * HOP else over)
-	return CFrame.new(at.X, y, at.Z) * CFrame.fromOrientation(turn.X, turn.Y, turn.Z), piece.size * grown * left
+	local pose = CFrame.new(at.X, y, at.Z) * CFrame.fromOrientation(turn.X, turn.Y, turn.Z)
+	if i == 1 and t < SHRUNK then
+		local from, size = giant(PopQuizLook.POP)
+		return from:Lerp(pose, t / SHRUNK), size + (piece.size - size) * t / SHRUNK
+	end
+	return pose, piece.size * (if i == 1 then 1 else grown) * left
 end
 
 -- How far the burst behind the body reaches, in studs; nil once it is over.
