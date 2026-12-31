@@ -110,10 +110,10 @@ local SCREENS: { [string]: { half: number, top: number, bottom: number } } = {
 	["PC, 1920 x 1080"] = { half = 1014, top = -61, bottom = 1080 },
 }
 
-describe("the torn pack's frame", function()
-	it("covers the whole screen, or it cuts off what flies out of the stage", function()
+describe("the frames of what flies out of the stage", function()
+	it("cover the whole screen, or they cut it off", function()
 		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
-		for _, frame in { machine.flight, machine.burst } do
+		for _, frame in { machine.loose, machine.burst } do
 			local size = frame.Size
 			for _, screen in SCREENS do
 				expect(size.X.Offset / 2 >= screen.half).toBe(true)
@@ -123,16 +123,22 @@ describe("the torn pack's frame", function()
 		end
 	end)
 
-	it("draws at the machine's scale all the same, or the pack would change size as it leaves the tray", function()
+	it("draw at the machine's scale all the same, or the strip would change size as it comes off", function()
 		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
 		local function pxPerStud(frame: ViewportFrame): number
 			local camera = frame.CurrentCamera :: Camera
 			local studs = 2 * camera.CFrame.Position.Z * math.tan(math.rad(camera.FieldOfView / 2))
 			return frame.Size.Y.Offset / studs
 		end
-		for _, frame in { machine.flight, machine.burst } do
+		for _, frame in { machine.flight, machine.loose, machine.burst } do
 			expect(math.abs(pxPerStud(frame) - pxPerStud(machine.view)) < 0.01).toBe(true)
 		end
+	end)
+end)
+
+describe("the pack's frame", function()
+	it("stays as big as the stage: a bigger one may draw the pack less sharp", function()
+		expect(PacksMachine.new(Instance.new("Frame"), 1, 2).flight.Size).toEqual(UDim2.fromOffset(1920, 1080))
 	end)
 end)
 
@@ -141,7 +147,7 @@ describe("the torn-off strip", function()
 	local function at(rows: { PacksTiming.Row }, t: number): Vector2?
 		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
 		PacksMachine.draw(machine, PacksTimeline.sample(rows, t, 0), Color3.new(), 0, false)
-		if not machine.flight.Visible or machine.strip.part.Transparency == 1 then
+		if not (machine.strip.part.Parent :: ViewportFrame).Visible or machine.strip.part.Transparency == 1 then
 			return nil
 		end
 		local place = machine.strip.part.Position
@@ -168,11 +174,17 @@ describe("the torn-off strip", function()
 		local poses = PacksTimeline.sample(PacksTiming.VendMid, 2.2, 0)
 		expect(poses.PackFly).toBeNil()
 		PacksMachine.draw(machine, poses, Color3.new(), 0, false)
-		for _, part in machine.flight:GetChildren() do
-			if part:IsA("BasePart") then
-				expect(part.Transparency).toBe(if part.Name == "Strip" then 0 else 1)
-			end
-		end
+		expect(machine.flight.Visible).toBe(false)
+		expect(machine.loose.Visible).toBe(true)
+		expect(machine.strip.part.Parent).toBe(machine.loose)
+	end)
+
+	it("is back on its pack for the next one", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		PacksMachine.draw(machine, PacksTimeline.sample(PacksTiming.VendMid, 2.2, 0), Color3.new(), 0, false)
+		PacksMachine.draw(machine, PacksTimeline.sample(PacksTiming.VendMid, 1.2, 0), Color3.new(), 0, false)
+		expect(machine.loose.Visible).toBe(false)
+		expect(machine.strip.part.Parent).toBe(machine.flight)
 	end)
 
 	it("comes off without a jump", function()

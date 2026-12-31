@@ -1,7 +1,8 @@
 --!strict
--- The pack screen's 3D half (#111): the vending machine in a ViewportFrame that fills the 1920 x 1080 stage, and the
--- pack that flies out of it in one that covers the whole screen. It tears open in the middle of the screen. Flat lit,
--- because the drawing carries its own light; the shards of a Goated reveal are lit from one side, so their facets show.
+-- The pack screen's 3D half (#111): the vending machine and the pack that flies out of it, each in a ViewportFrame that
+-- fills the 1920 x 1080 stage. It tears open in the middle of the screen, and its torn-off strip flies on in a frame that
+-- covers the whole screen. Flat lit, because the drawing carries its own light; the shards of a Goated reveal are lit
+-- from one side, so their facets show.
 -- PacksScreen passes the timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
 local PacksArt = require(script.Parent.PacksArt)
@@ -18,6 +19,7 @@ type Shard = { top: BasePart, tip: BasePart }
 export type Machine = {
 	view: ViewportFrame,
 	flight: ViewportFrame,
+	loose: ViewportFrame, -- the strip, once it is torn off
 	pieces: { [string]: Piece },
 	hanging: { Piece },
 	dropped: { Piece }, -- the pack and its outline, in the tray
@@ -30,7 +32,9 @@ export type Machine = {
 
 local STAGE = Vector2.new(1920, 1080)
 local PX = 146 -- design px per stud, where the machine stands. Its own frame cuts off a bigger one
-local WIDE = Vector2.new(1.75, 1.5) -- stages. A phone or a tablet shows more than the stage, and a frame cuts off the rest
+-- In stages, for what flies out of the stage: a phone or a tablet shows more than that, and a frame cuts off the rest. Not
+-- for the pack: a bigger frame may be drawn less sharp.
+local WIDE = Vector2.new(1.75, 1.5)
 local FEET = Vector2.new(490, 963)
 local FOV = 15 -- narrow, so the machine keeps its drawn shape off centre
 local FACING = math.rad(29) -- shows the stickered side, as on the approved sheet
@@ -117,7 +121,9 @@ local function shard(parent: Instance): Shard
 end
 
 function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): Machine
-	local main, flight = view("Machine", stage, machineZ, Vector2.one), view("Flight", stage, flightZ, WIDE)
+	local main, flight = view("Machine", stage, machineZ, Vector2.one), view("Flight", stage, flightZ, Vector2.one)
+	local loose = view("Loose", stage, flightZ, WIDE)
+	loose.Visible = false
 	local pieces: { [string]: Piece } = {}
 	for name, art in PacksArt.Machine :: any do
 		pieces[name] = piece(name, main, art)
@@ -145,6 +151,7 @@ function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): M
 	return {
 		view = main,
 		flight = flight,
+		loose = loose,
 		burst = burst,
 		shards = shards,
 		pieces = pieces,
@@ -224,7 +231,9 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 	local fly: Pose?, strip: Pose? = poses.PackFly, poses.Strip
 	-- Past 46 px the strip is torn off and flies away. Reduced motion: it is just gone.
 	local off = strip ~= nil and strip.x > 46
-	machine.flight.Visible = fly ~= nil or (off and not reducedMotion)
+	machine.flight.Visible = fly ~= nil
+	machine.loose.Visible = off and not reducedMotion
+	machine.strip.part.Parent = if off then machine.loose else machine.flight
 	machine.strip.part.Transparency = if strip and not (reducedMotion and off) then 0 else 1
 	local hold, scale = CFrame.new(world(TORN.X, TORN.Y)), Vector3.one * HELD -- the strip hangs on this
 	local torn = strip ~= nil or poses.Spread1 ~= nil
