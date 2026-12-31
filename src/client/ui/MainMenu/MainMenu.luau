@@ -214,7 +214,7 @@ local function slab(
 	button = UiKit.button("Button", holder, text, kind, function()
 		pressed(menu, button, quiet)
 		onPress()
-	end)
+	end, true)
 	button.Size = UDim2.fromScale(1, 1)
 	-- Every menu button is the same white block with ink words, a shine along the top (it shows on the coloured ones)
 	-- and an ice blue lip along the bottom. Yellow marks only what is chosen or open, and a page's main action.

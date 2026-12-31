@@ -24,7 +24,6 @@ local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
-local MenuSounds = require(script.Parent.MenuSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local ShopController = require(script.Parent.Parent.Shop.ShopController)
 local ShopModel = require(script.Parent.Parent.Shop.ShopModel)
@@ -34,6 +33,7 @@ local SettingsController = require(script.Parent.Parent.Settings.SettingsControl
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Music = require(script.Parent.Parent.Parent.sfx.Music)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 
 local MenuController = {}
@@ -176,7 +176,10 @@ local function topBarButton(
 	end
 	show()
 	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(show))
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		MenuController.cue("Press")
+		onPress()
+	end)
 end
 
 -- Opens LEAVE THE MATCH? over whatever the match shows (the draft and the map vote too). Not over the menu itself.
@@ -313,27 +316,20 @@ function MenuController.cue(cue: MainMenu.Cue)
 	Sfx.play(`Menu{cue}`)
 end
 
--- The menu follows the settings SettingsController (#18) keeps as Player attributes: its theme the music and master
--- volumes, the hero card Meme Mode.
-local function followSettings(m: MainMenu.Menu)
-	local player = Players.LocalPlayer
-	local function get(id: string): number
-		return SettingsController.get(id)
-	end
+-- The hero card follows Meme Mode, which SettingsController (#18) keeps as a Player attribute.
+local function followMemeMode(m: MainMenu.Menu)
 	local function update()
-		MenuSounds.setMusicVolume(SettingsModel.volume(get("Music"), get("Master")))
-		MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+		MainMenu.setMemeMode(m, SettingsController.get("MemeMode") ~= 0)
 	end
 	update()
-	for _, id in { "Music", "Master", "MemeMode" } do
-		table.insert(connections, player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(update))
-	end
+	local changed = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute("MemeMode"))
+	table.insert(connections, changed:Connect(update))
 end
 
 -- The theme plays while the menu shows, whatever opened or closed it.
 function MenuController.followTheme(gui: ScreenGui)
 	local function update()
-		MenuSounds.setTheme(gui.Enabled)
+		Music.set("menu", gui.Enabled)
 	end
 	update()
 	table.insert(connections, gui:GetPropertyChangedSignal("Enabled"):Connect(update))
@@ -494,8 +490,7 @@ function MenuController.start()
 		box.close()
 		return not m.gui.Enabled
 	end, MenuController.open)
-	MenuSounds.start()
-	followSettings(m)
+	followMemeMode(m)
 	MenuController.followTheme(m.gui)
 	MenuController.followNewModes(m, player)
 	followSkin(m)
@@ -738,7 +733,7 @@ function MenuController.stop()
 		end
 		MainMenu.destroy(menu)
 		menu = nil
-		MenuSounds.stop()
+		Music.set("menu", false)
 		aimBackdrop(false)
 		setHudVisible(true)
 	end
