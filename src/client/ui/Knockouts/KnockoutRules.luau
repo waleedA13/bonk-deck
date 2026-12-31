@@ -15,6 +15,9 @@ KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leave
 KnockoutRules.BELL_VOLUME = 0.7 -- x its level in SoundManifest: under every sting, so a streak is the bigger sound
 KnockoutRules.BELL_GAP = 0.3 -- s without a second bell: one launcher shot can bonk two, that would only be louder
 KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its second, louder ring (0.2 to 0.3 s) is over
+-- s until your last knockout's own sounds are over (#28): the round nearly always ends on one, and its end waits.
+KnockoutRules.BELL_SOUND_SECONDS = 1.35 -- the bell (1.2) and the longest sting (0.95, after its delay)
+KnockoutRules.CARD_SOUND_SECONDS = 0.85 -- when you are the one who is out: the tray's last bounce (0.65 s), and a breath
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
