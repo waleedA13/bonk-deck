@@ -57,6 +57,17 @@ describe("Sfx.preload", function()
 	end)
 end)
 
+describe("Sfx.bus", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	it("gives the effects and the music a fader each, at their sliders' defaults", function()
+		expect(Sfx.bus("Sfx").Volume).toBeCloseTo(0.8, 5)
+		expect(Sfx.bus("Music").Volume).toBeCloseTo(0.64, 5) -- squared, so the slider feels even
+	end)
+end)
+
 -- Hits in a row climb (#315), and random pitch would hide a semitone.
 describe("Sfx.play at a speed", function()
 	afterEach(function()
