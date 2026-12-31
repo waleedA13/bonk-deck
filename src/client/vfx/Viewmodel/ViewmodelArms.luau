@@ -5,6 +5,7 @@
 --   * Built in the weapon's own units around its grip (the weapon model's pivot: barrel -Z, up +Y).
 --   * The right hand's GripAttachment sits on POSE.Right.grip and the left one's on POSE.Left.grip; each forearm and
 --     upper arm hangs off the hand through the rig's wrist and elbow attachments, bent by `wrist` and `elbow`.
+--   * A plain round sleeve goes on from each elbow (#443): the arms end in the picture, the sleeves run out of it.
 --   * No joints, constraints, scripts or layered-clothing wraps; anchored, out of physics, queries and shadows.
 --   * A Humanoid in the model makes the classic Shirt draw on the arms; it shows no name or health and runs no
 --     state machine.
@@ -15,6 +16,7 @@ local ViewmodelArms = {}
 -- `lean`: see ViewmodelCard.blend.
 export type Side = { grip: CFrame, wrist: CFrame, elbow: CFrame, lean: number? }
 export type Pose = { Right: Side, Left: Side }
+export type Arm = { hand: BasePart, lower: BasePart, upper: BasePart, sleeve: BasePart }
 
 ViewmodelArms.PARTS = table.freeze({
 	"RightHand",
@@ -24,6 +26,24 @@ ViewmodelArms.PARTS = table.freeze({
 	"LeftLowerArm",
 	"LeftUpperArm",
 })
+
+-- How far a sleeve goes, times the way from elbow to shoulder: then its end stays off the screen up to a field of view
+-- of 110, also while the gun swaps or reloads or a card is thrown. The upper arm itself can't be drawn longer: the
+-- skins' own sleeves have a slanted, uneven edge at the elbow, and stretched it tears (#443).
+ViewmodelArms.SLEEVE_LENGTH = 8
+ViewmodelArms.SLEEVE_WIDTH = 0.85 -- times the upper arm's depth: about as wide as the skin's own sleeve
+
+-- The colour of each skin's sleeve at the shoulder, read off its texture. A skin that isn't here gets Rook's.
+local sleeves: { [string]: Color3 } = {
+	SirYapsalot = Color3.fromRGB(41, 37, 49),
+	CapyBaraBa = Color3.fromRGB(217, 133, 60),
+	LilRizzler = Color3.fromRGB(243, 221, 195),
+	Gilt = Color3.fromRGB(41, 37, 50),
+	Rook = Color3.fromRGB(37, 35, 51),
+	Iris = Color3.fromRGB(102, 54, 160),
+	Forge = Color3.fromRGB(41, 36, 49),
+}
+ViewmodelArms.SLEEVES = table.freeze(sleeves)
 
 local function deg(pitch: number, yaw: number, roll: number): CFrame
 	return CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
@@ -111,10 +131,51 @@ function ViewmodelArms.chain(
 	return lowerAt, upperAt
 end
 
+-- From the elbow to the shoulder, in the upper arm's own axes.
+local function along(upper: BasePart, side: string): (Vector3, Vector3)
+	local elbow = attachment(upper, side .. "ElbowRigAttachment").Position
+	local way = attachment(upper, side .. "ShoulderRigAttachment").Position - elbow
+	return elbow, if way.Magnitude > 1e-3 then way else Vector3.yAxis * upper.Size.Y / 2
+end
+
+-- Puts an arm's parts where they go, and its sleeve with them: from the elbow along the upper arm.
+function ViewmodelArms.place(arm: Arm, side: string, handAt: CFrame, lowerAt: CFrame, upperAt: CFrame)
+	arm.hand.CFrame, arm.lower.CFrame, arm.upper.CFrame = handAt, lowerAt, upperAt
+	local elbow, way = along(arm.upper, side)
+	local depth: Vector3 = Vector3.zAxis
+	arm.sleeve.CFrame = upperAt
+		* CFrame.fromMatrix(elbow + way.Unit * arm.sleeve.Size.X / 2, way.Unit, depth:Cross(way).Unit)
+end
+
+-- Our skins are textured; a plain body (a bot's, or somebody's avatar) has only its parts' colours.
+local function isSkin(upper: BasePart): boolean
+	return upper:FindFirstChildOfClass("SurfaceAppearance") ~= nil
+end
+
+local function sleeveFor(character: Model, upper: BasePart, side: string): Part
+	local _, way = along(upper, side)
+	local sleeve = Instance.new("Part")
+	sleeve.Name = side .. "Sleeve"
+	sleeve.Shape = Enum.PartType.Cylinder
+	sleeve.Size = Vector3.new(
+		way.Magnitude * ViewmodelArms.SLEEVE_LENGTH,
+		upper.Size.Z * ViewmodelArms.SLEEVE_WIDTH,
+		upper.Size.Z * ViewmodelArms.SLEEVE_WIDTH
+	)
+	sleeve.Material = Enum.Material.Plaster -- matt, as the skins are: plastic shines like a pipe
+	-- A skin's colours are in its texture; its part's own Color says nothing. A body somebody wears has that player's
+	-- name, so SkinService writes the skin's id on it.
+	local skin = (character:GetAttribute("SkinId") :: string?) or character.Name
+	sleeve.Color = if isSkin(upper) then ViewmodelArms.SLEEVES[skin] or ViewmodelArms.SLEEVES.Rook else upper.Color
+	strip(sleeve)
+	return sleeve
+end
+
 -- Hand on its grip, then forearm and upper arm through the wrist and elbow attachments.
-local function pose(hand: BasePart, lower: BasePart, upper: BasePart, side: string, at: Side)
-	hand.CFrame = at.grip * ViewmodelArms.grip(hand, side):Inverse()
-	lower.CFrame, upper.CFrame = ViewmodelArms.chain(hand, lower, upper, side, hand.CFrame, at.wrist, at.elbow)
+local function pose(arm: Arm, side: string, at: Side)
+	local handAt = at.grip * ViewmodelArms.grip(arm.hand, side):Inverse()
+	local lowerAt, upperAt = ViewmodelArms.chain(arm.hand, arm.lower, arm.upper, side, handAt, at.wrist, at.elbow)
+	ViewmodelArms.place(arm, side, handAt, lowerAt, upperAt)
 end
 
 -- Copies `character`'s arms, `size` times their own size, posed by `at` and pivoted at the grip (the origin).
@@ -144,7 +205,16 @@ function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
 	model:ScaleTo(size) -- before posing: the grips stay in the weapon's units, only the arms grow
 	for _, side in { "Right", "Left" } do
 		local hand, lower, upper = copies[side .. "Hand"], copies[side .. "LowerArm"], copies[side .. "UpperArm"]
-		pose(hand, lower, upper, side, if side == "Right" then at.Right else at.Left)
+		local sleeve = sleeveFor(character, upper, side)
+		pose(
+			{ hand = hand, lower = lower, upper = upper, sleeve = sleeve },
+			side,
+			if side == "Right" then at.Right else at.Left
+		)
+		sleeve.Parent = model
+		if not isSkin(upper) then
+			upper.Transparency = 1 -- a stock shoulder sits to the side, so its cut end would stick out beside the sleeve
+		end
 	end
 	local shirt = character:FindFirstChildOfClass("Shirt")
 	if shirt then
