@@ -25,7 +25,6 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuPages = require(script.Parent.MenuPages)
 local MenuTitle = require(script.Parent.MenuTitle)
-local ShopModel = require(script.Parent.Parent.Shop.ShopModel)
 
 local MainMenu = {}
 
@@ -96,7 +95,6 @@ export type Menu = {
 	shopBody: Frame?, -- the SHOP page's body, which ShopPage draws into; nil while the shop is switched off
 	shopFirst: (() -> GuiObject?)?, -- as deckFirst
 	shopPops: { UIScale }, -- what pops in on the SHOP page
-	sceneX: { home: number, shop: number }, -- px: the counter's middle; on SHOP the cook moves over MY PACKS
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
@@ -582,7 +580,6 @@ function MainMenu.new(
 		shopBody = nil,
 		shopFirst = nil,
 		shopPops = {},
-		sceneX = { home = 0, shop = 0 },
 		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
@@ -918,10 +915,7 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	local compact = MenuModel.compact(safeArea)
 	local layout = MenuModel.layout(compact)
 	local unit, centre = MenuModel.stage(safeArea)
-	local middle = centre + (offset or Vector2.zero)
-	menu.sceneX = { home = middle.X, shop = middle.X + ShopModel.layout(safeArea / s, layout).cook * s }
-	local x = if menu.page == "Shop" then menu.sceneX.shop else menu.sceneX.home
-	LunchScene.fit(menu.scene, Vector2.new(x, middle.Y), unit)
+	LunchScene.fit(menu.scene, centre + (offset or Vector2.zero), unit)
 	LunchScene.placeTrays(menu.scene, MenuModel.trays(safeArea))
 	menu.stage.Position = UDim2.fromScale(0.5, 0.5) -- `centre`, without rounding it to a pixel twice
 	menu.stage.Size = UDim2.fromOffset(16 * unit / s, 9 * unit / s)
@@ -1171,13 +1165,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	end)
 	MenuMotion.to(new, "SlideIn", { Position = CENTRE })
 	MenuMotion.to(menu.catcher, "SlideIn", { BackgroundTransparency = WASH[name] })
-	if name == "Shop" or oldName == "Shop" then
-		local x = if name == "Shop" then menu.sceneX.shop else menu.sceneX.home
-		local counter = menu.scene.stage
-		MenuMotion.to(counter, "SlideIn", { Position = UDim2.fromOffset(x, counter.Position.Y.Offset) })
-		if menu.callbacks.shop then
-			menu.callbacks.shop(name == "Shop")
-		end
+	if menu.callbacks.shop and (name == "Shop" or oldName == "Shop") then
+		menu.callbacks.shop(name == "Shop")
 	end
 	followSelection(menu)
 	if name == "Modes" then

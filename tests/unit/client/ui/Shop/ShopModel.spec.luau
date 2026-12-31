@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local HudModel = require(Client.ui.HudModel)
@@ -21,25 +22,26 @@ describe("ShopModel.state", function()
 	end
 
 	it("is SOON without a pass, or while the pass is not for sale", function()
-		expect(state({ owned = false })).toBe("Soon")
-		expect(state({ passId = 1, owned = false, product = { name = "Pop Quiz" } })).toBe("Soon")
+		expect(state({ owned = "NotOwned" })).toBe("Soon")
+		expect(state({ passId = 1, owned = "NotOwned", product = { name = "Pop Quiz" } })).toBe("Soon")
 	end)
 
 	it("sells only when both Roblox has named the price and the server has said it isn't owned", function()
 		expect(state({ passId = 1 })).toBe("Loading")
-		expect(state({ passId = 1, owned = false })).toBe("Loading")
+		expect(state({ passId = 1, owned = "NotOwned" })).toBe("Loading")
 		expect(state({ passId = 1, product = product })).toBe("Loading") -- the server hasn't said: never sell it twice
-		expect(state({ passId = 1, product = product, owned = false })).toBe("Buy")
+		expect(state({ passId = 1, product = product, owned = "Unknown" })).toBe("Loading") -- nor while it is asking
+		expect(state({ passId = 1, product = product, owned = "NotOwned" })).toBe("Buy")
 	end)
 
 	it("shows what is owned whatever Roblox says about the price", function()
-		expect(state({ passId = 1, owned = true, failed = true })).toBe("Equip")
-		expect(state({ passId = 1, owned = true, worn = true, asking = true })).toBe("Equipped")
-		expect(state({ owned = true })).toBe("Equip") -- a pass taken off the list later stays usable
+		expect(state({ passId = 1, owned = "Owned", failed = true })).toBe("Equip")
+		expect(state({ passId = 1, owned = "Owned", worn = true, asking = true })).toBe("Equipped")
+		expect(state({ owned = "Owned" })).toBe("Equip") -- a pass taken off the list later stays usable
 	end)
 
 	it("waits while Roblox's own window is open, and says how it went", function()
-		local facts = { passId = 1, product = product, owned = false }
+		local facts = { passId = 1, product = product, owned = "NotOwned" }
 		local function with(more: { [string]: any }): string
 			local all: { [string]: any } = table.clone(facts) :: any
 			for key, value in more do
@@ -56,17 +58,18 @@ describe("ShopModel.state", function()
 end)
 
 describe("ShopModel.ITEMS", function()
-	it("has the three items James named, each in a colour the menu has, and no pass id made up", function()
+	it("has the shared list's items in its order, each in a colour the menu has", function()
 		local names = {}
 		for i, item in ShopModel.ITEMS do
 			names[i] = item.name
+			expect(item.id).toBe(ShopItems.List[i].id)
 			expect(UiStyle.Menu.Paint[item.color]).never.toBeNil()
 		end
 		expect(names).toEqual({ "POP QUIZ", "BIG CHEESE", "TOASTED" })
-		expect(ShopModel.PASSES).toEqual({})
+		expect(#ShopModel.ITEMS).toBe(#ShopItems.List)
 	end)
 
-	it("leaves PACKS on the home screen until the switch is turned", function()
+	it("keeps the shop off the home screen until the switch is turned", function()
 		expect(ShopModel.ON_HOME).toBe(false)
 	end)
 end)
@@ -98,9 +101,9 @@ describe("ShopModel.layout", function()
 		expect(inner.position.Y + inner.size.Y).toBeLessThanOrEqual(size.Y + 0.01)
 	end
 
-	it("keeps every locker and the packs box on the page, under the page icons, 8 px apart", function()
+	it("keeps every locker on the page, under the page icons, 8 px apart", function()
 		each(function(at, s, page, tabsEnd)
-			local boxes = { at.lockers[1].box, at.lockers[2].box, at.lockers[3].box, at.packs.box }
+			local boxes = { at.lockers[1].box, at.lockers[2].box, at.lockers[3].box }
 			for i, box in boxes do
 				inside(box, page)
 				expect(box.position.Y).toBeGreaterThanOrEqual(tabsEnd)
@@ -138,14 +141,6 @@ describe("ShopModel.layout", function()
 					expect(locker.line.position.Y + locker.line.size.Y).toBeLessThanOrEqual(locker.buy.position.Y)
 				end
 			end
-			local packs = at.packs
-			for _, piece in { packs.title, packs.line, packs.open, packs.icon } do
-				inside(piece, packs.box.size)
-			end
-			expect(packs.open.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(packs.title.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
-			expect(packs.line.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
-			expect(packs.line.position.Y + packs.line.size.Y).toBeLessThanOrEqual(packs.open.position.Y + 0.01)
 		end)
 	end)
 
@@ -156,13 +151,6 @@ describe("ShopModel.layout", function()
 					expect(locker.line).never.toBeNil()
 				end
 			end
-		end)
-	end)
-
-	it("puts the cook's middle over the packs box", function()
-		each(function(at, _s, page)
-			local box = at.packs.box
-			expect(at.cook).toBeCloseTo(box.position.X + box.size.X / 2 - page.X / 2, 3)
 		end)
 	end)
 end)

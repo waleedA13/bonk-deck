@@ -5,6 +5,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuModel = require(script.Parent.Parent.MainMenu.MenuModel)
 
@@ -14,29 +15,41 @@ local ShopModel = {}
 -- earned wait in its MY PACKS box. Off, the menu is what it was and shows no shop.
 ShopModel.ON_HOME = false
 
--- Each item's Game Pass id, by item id. An item with none here shows SOON.
-ShopModel.PASSES = {} :: { [string]: number }
-
 export type Item = {
-	id: string, -- also its picture's name (ShopArt) and what the server knows it by
+	id: Types.ShopItemId, -- as in the shared list (Shop.ShopItems); also its picture's name (ShopArt)
 	name: string, -- until Roblox sends the pass's own
 	line: string, -- what it does
 	color: string, -- a UiStyle.Menu.Paint name
 }
 
 ShopModel.ITEMS = table.freeze({
-	table.freeze({ id = "PopQuiz", name = "POP QUIZ", line = "Popcorn burst on KO!", color = "Pink" }),
-	table.freeze({ id = "BigCheese", name = "BIG CHEESE", line = "Crown when you win", color = "Blue" }),
-	table.freeze({ id = "Toasted", name = "TOASTED", line = "Your face in toast", color = "Teal" }),
+	table.freeze({
+		id = "PopQuiz",
+		name = "POP QUIZ",
+		line = "Popcorn burst on KO!",
+		color = "Pink",
+	}),
+	table.freeze({
+		id = "BigCheese",
+		name = "BIG CHEESE",
+		line = "Crown when you win",
+		color = "Blue",
+	}),
+	table.freeze({
+		id = "Toasted",
+		name = "TOASTED",
+		line = "Your face in toast",
+		color = "Teal",
+	}),
 }) :: { Item }
 
 export type Product = { name: string, price: number? } -- no price: the pass is not for sale
 
 -- What is known about an item. `owned` and `worn` are the server's word; nil means it hasn't said yet.
 export type Facts = {
-	passId: number?,
+	passId: number?, -- none: not for sale yet
 	product: Product?,
-	owned: boolean?,
+	owned: Types.ShopOwnership?,
 	worn: boolean?,
 	failed: boolean?, -- Roblox couldn't say the price, or open its window
 	asking: boolean?, -- Roblox's own purchase window is up
@@ -49,7 +62,7 @@ export type State = "Soon" | "Loading" | "Buy" | "Bought" | "Cancelled" | "Faile
 -- BUY needs both Roblox's price and the server's "not owned": nobody pays for what they have, or for something the
 -- server can't hand out.
 function ShopModel.state(facts: Facts): State
-	if facts.owned then
+	if facts.owned == "Owned" then
 		return if facts.worn then "Equipped" else "Equip"
 	elseif facts.bought then
 		return "Bought"
@@ -61,7 +74,7 @@ function ShopModel.state(facts: Facts): State
 		return "Failed"
 	elseif facts.cancelled then
 		return "Cancelled"
-	elseif not facts.product or facts.owned == nil then
+	elseif not facts.product or facts.owned ~= "NotOwned" then
 		return "Loading"
 	end
 	return if facts.product.price then "Buy" else "Soon"
@@ -81,17 +94,15 @@ export type Locker = {
 
 export type Layout = {
 	lockers: { Locker }, -- as ITEMS: the first is the big one
-	packs: { box: Rect, icon: Rect, title: Rect, line: Rect, open: Rect, wide: Rect }, -- `wide`: OPEN with no pack beside it
-	cook: number, -- how far the cook stands right of the page's middle, so he shows over MY PACKS
 }
 
 local function rect(x: number, y: number, w: number, h: number): Rect
 	return { position = Vector2.new(x, y), size = Vector2.new(w, h) }
 end
 
--- The picked drawing's columns: the big locker, the two small ones, MY PACKS, and the gaps between them.
-local BIG, SMALL, PACKS, GAP = 212, 249, 188, 17
-local WIDTH = BIG + SMALL + PACKS + 2 * GAP
+-- The picked drawing's columns: the big locker, the two small ones, and the gap between them.
+local BIG, SMALL, GAP = 212, 249, 17
+local WIDTH = BIG + SMALL + GAP
 local MAX_WIDTH = 1360 -- the menu stops growing on a big monitor, so the row stops too
 local TALLEST = 1 / 1.9 -- of the row's width, or an iPad's lockers are mostly empty
 local TOUCH = UiStyle.MinTouch / 0.75 + 1 -- 0.75: HudModel.scale's least
@@ -154,24 +165,7 @@ function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
 		}
 	end
 
-	local packsX, packsW = smallX + (SMALL + GAP) * k, PACKS * k
-	local open = math.max(TOUCH, packsW * 0.22)
-	local title, earned = math.max(WORD * 1.3, packsW * 0.115), math.max(WORD, packsW * 0.09)
-	local packsH = open + title + earned + 3 * pad + 6
-	local wordsX = packsW * 0.33
-	local openY = packsH - pad * 2 - open
-	return {
-		lockers = { big, small(1), small(2) },
-		packs = {
-			box = rect(packsX, y + height - packsH, packsW, packsH),
-			icon = rect(packsW * 0.02, packsH * 0.08, packsW * 0.29, packsH * 0.84),
-			title = rect(wordsX, pad, packsW - wordsX - pad, title),
-			line = rect(wordsX, pad + title, packsW - wordsX - pad, earned),
-			open = rect(wordsX, openY, packsW - wordsX - pad * 2, open),
-			wide = rect(pad * 2, openY, packsW - pad * 4, open),
-		},
-		cook = packsX + packsW / 2 - page.X / 2,
-	}
+	return { lockers = { big, small(1), small(2) } }
 end
 
 return ShopModel

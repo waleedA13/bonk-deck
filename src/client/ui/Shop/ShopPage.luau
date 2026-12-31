@@ -1,6 +1,6 @@
 --!strict
--- The shop page, "School Lockers": the first item in a big locker, two in small ones, and MY PACKS, the packs a player
--- earned, under the cook. It draws what ShopController tells it and decides nothing. Sizes: ShopModel.layout.
+-- The shop page, "School Lockers": the first item in a big locker, two in small ones. It draws what ShopController
+-- tells it and decides nothing. Sizes: ShopModel.layout.
 -- Only a locker's button asks for a purchase; a tap on the locker just makes its picture jump.
 -- No label here is ever hidden, only emptied: the menu hides and shows words while a page pops in.
 -- Spec: tests/unit/client/ui/Shop/ShopController.spec.luau
@@ -43,17 +43,6 @@ export type Locker = {
 
 export type Page = {
 	lockers: { [string]: Locker },
-	packs: {
-		holder: Frame,
-		icon: ImageLabel,
-		badge: Frame,
-		count: TextLabel,
-		title: TextLabel,
-		line: TextLabel,
-		open: Slab,
-		word: TextLabel,
-		waiting: number?,
-	},
 	pops: { UIScale }, -- what the menu pops in as the page opens, in order
 	loop: Tween?,
 	at: ShopModel.Layout?,
@@ -205,12 +194,7 @@ local function newLocker(
 		art:FindFirstChild("Pop") :: UIScale
 end
 
-function ShopPage.new(
-	body: Frame,
-	parts: MenuPages.Parts,
-	onPress: (id: string) -> (),
-	onPacks: (from: TextButton) -> ()
-): Page
+function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string) -> ()): Page
 	local lockers, pops = {}, {}
 	local bigArt: UIScale
 	for i, item in ShopModel.ITEMS do
@@ -222,63 +206,8 @@ function ShopPage.new(
 		end
 	end
 
-	local holder = box("Packs", body)
-	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	local pop = Instance.new("UIScale")
-	pop.Parent = holder
-	table.insert(pops, pop)
 	table.insert(pops, bigArt) -- the popcorn lands last
-	local radius = UDim.new(0, 14)
-	local shadow = box("Shadow", holder, Colors.Ink)
-	shadow.Position = UDim2.fromOffset(5, 7)
-	shadow.Size = UDim2.fromScale(1, 1)
-	parts.corner(shadow, radius)
-	local face = box("Face", holder, UiStyle.Menu.Panel)
-	face.Size = UDim2.fromScale(1, 1)
-	parts.corner(face, radius)
-	parts.inkStroke(face, UiStyle.Outline.CardFrame)
-	local icon = MenuIcons.add(holder, "Packs")
-	icon.SizeConstraint = Enum.SizeConstraint.RelativeXY
-	icon.Rotation = -6
-	local countFace, badge = UiKit.sticker("Count", icon, Colors.Danger, UDim.new(0.5, 0))
-	badge.AnchorPoint = Vector2.new(0.5, 0.5)
-	badge.Position = UDim2.fromScale(0.86, 0.14)
-	badge.Size = UDim2.fromScale(0.56, 0.56)
-	badge.SizeConstraint = Enum.SizeConstraint.RelativeXX
-	badge.Rotation = 6
-	local count = UiKit.label("Number", countFace, 100)
-	count.Size = UDim2.fromScale(1, 1)
-	local title, line = UiKit.label("Title", holder, 100), UiKit.label("Line", holder, 100)
-	title.Text = "MY PACKS"
-	inkWord(title)
-	inkWord(line)
-	local open: Slab
-	open = parts.slab("Open", holder, "", "Secondary", function()
-		onPacks(open.button)
-	end, 1.05)
-	local word = UiKit.label("Word", open.button, 100)
-	word.Size = UDim2.fromScale(0.94, 1)
-	word.Position = UDim2.fromScale(0.03, 0)
-
-	local page: Page = {
-		lockers = lockers,
-		packs = {
-			holder = holder,
-			icon = icon,
-			badge = badge,
-			count = count,
-			title = title,
-			line = line,
-			open = open,
-			word = word,
-			waiting = nil,
-		},
-		pops = pops,
-		loop = nil,
-		at = nil,
-		scale = 1,
-	}
-	ShopPage.setPacks(page, nil)
+	local page: Page = { lockers = lockers, pops = pops, loop = nil, at = nil, scale = 1 }
 	return page
 end
 
@@ -300,15 +229,6 @@ local function fitLocker(page: Page, locker: Locker, at: ShopModel.Locker)
 	fitWord(page, locker.line, at.name.size.X * 1.25) -- small letters are narrower
 	fitWord(page, locker.price, at.buy.size.X * locker.price.Size.X.Scale)
 	fitWord(page, locker.word, at.buy.size.X * locker.word.Size.X.Scale)
-end
-
-local function fitPacks(page: Page, at: ShopModel.Layout)
-	local packs, spots = page.packs, at.packs
-	local none = packs.waiting == 0
-	put(packs.open.holder, if none then spots.wide else spots.open)
-	fitWord(page, packs.title, spots.title.size.X)
-	fitWord(page, packs.line, spots.line.size.X)
-	fitWord(page, packs.word, packs.open.holder.Size.X.Offset * packs.word.Size.X.Scale)
 end
 
 -- `scale` is the menu's UIScale: a text limit counts real px.
@@ -340,11 +260,6 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 		(locker.line:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = line ~= nil
 		fitLocker(page, locker, spots)
 	end
-	put(page.packs.holder, at.packs.box)
-	put(page.packs.icon, at.packs.icon)
-	put(page.packs.title, at.packs.title)
-	put(page.packs.line, at.packs.line)
-	fitPacks(page, at)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)
@@ -374,21 +289,6 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	end
 end
 
--- How many earned packs wait, from the server; nil: it hasn't said yet.
-function ShopPage.setPacks(page: Page, waiting: number?)
-	local packs = page.packs
-	packs.waiting = waiting
-	local count = waiting or 0
-	packs.badge.Visible = count > 0
-	packs.count.Text = tostring(math.min(count, 99))
-	packs.line.Text = if waiting == 0 then "NONE YET" else "EARNED"
-	packs.word.Text = if waiting == 0 then "PLAY A MATCH" else "OPEN"
-	dress(packs.open.button, if waiting then Paint.Green else nil, waiting ~= nil)
-	if page.at then
-		fitPacks(page, page.at)
-	end
-end
-
 -- The popcorn breathes while the page shows.
 function ShopPage.idle(page: Page, on: boolean)
 	if on and not page.loop and not MenuMotion.reduced then
@@ -411,7 +311,7 @@ function ShopPage.firstButton(page: Page): GuiObject?
 			return locker.buy.button
 		end
 	end
-	return if page.packs.waiting then page.packs.open.button else nil
+	return nil
 end
 
 return ShopPage

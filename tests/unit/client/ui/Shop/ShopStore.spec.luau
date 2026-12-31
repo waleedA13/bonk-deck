@@ -1,9 +1,10 @@
 --!strict
--- How the shop reads what the server and Roblox send it.
+-- How the shop reads what Roblox sends it, and which passes it sells.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local ShopStore = require(StarterPlayer.StarterPlayerScripts.Client.ui.Shop.ShopStore)
 
 local describe = JestGlobals.describe
@@ -11,11 +12,11 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 describe("ShopStore", function()
-	it("reads the server's list of ids, and tells an empty list from no word yet", function()
-		expect(ShopStore.ids("PopQuiz,Toasted")).toEqual({ PopQuiz = true, Toasted = true })
-		expect(ShopStore.ids("")).toEqual({})
-		expect(ShopStore.ids(nil)).toBeNil()
-		expect(ShopStore.ids(5)).toBeNil()
+	it("sells exactly the passes the shared list has for this experience", function()
+		local passes = ShopStore.live().passes
+		for _, item in ShopItems.List do
+			expect(passes[item.id]).toBe(ShopItems.passId(item, game.GameId))
+		end
 	end)
 
 	it("takes a price only from a pass that is for sale", function()

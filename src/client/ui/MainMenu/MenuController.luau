@@ -460,13 +460,7 @@ function MenuController.start()
 	m.deckFirst = DeckBuilderController.firstButton
 	local shopBody = m.shopBody
 	if shopBody then
-		local new = ShopController.start(shopBody, m.parts, ShopStore.live(), ShopModel.PASSES, {
-			openPacks = PacksController.open,
-			play = function()
-				MainMenu.play(m)
-			end,
-			followPacks = PacksController.followCount,
-		})
+		local new = ShopController.start(shopBody, m.parts, ShopStore.live())
 		shop = new
 		m.shopPops = new.page.pops
 		m.shopFirst = function()

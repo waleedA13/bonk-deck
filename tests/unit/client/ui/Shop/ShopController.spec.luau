@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local MainMenu = require(Client.ui.MainMenu.MainMenu)
@@ -25,16 +26,14 @@ describe("ShopController", function()
 	local menu: MainMenu.Menu
 	local shop: ShopController.Shop
 	local products: { [number]: ShopModel.Product }
-	local mine: ShopStore.Mine?
 	local prompted: { number }
 	local worn: { string }
 	local opens: boolean
-	local changed: () -> ()
+	local told: (state: Types.ShopStatePayload) -> ()
 	local closed: (passId: number, bought: boolean) -> ()
-	local packs: (count: number?) -> ()
-	local asked: { string }
 
 	local store: ShopStore.Store = {
+		passes = {},
 		product = function(passId)
 			return products[passId]
 		end,
@@ -42,33 +41,31 @@ describe("ShopController", function()
 			table.insert(prompted, passId)
 			return opens
 		end,
-		mine = function()
-			return mine
-		end,
-		wear = function(id, on)
+		equip = function(id, on)
 			table.insert(worn, `{id} {on}`)
 		end,
-		follow = function(onChanged, onClosed)
-			changed, closed = onChanged, onClosed
+		follow = function(onState, onClosed)
+			told, closed = onState, onClosed
 			return function() end
 		end,
 	}
 
-	local function start(passes: { [string]: number })
-		shop = ShopController.start(menu.shopBody :: Frame, menu.parts, store, passes, {
-			openPacks = function()
-				table.insert(asked, "packs")
-			end,
-			play = function()
-				table.insert(asked, "play")
-			end,
-			followPacks = function(set)
-				packs = set
-				set(nil)
-			end,
+	-- What the server says: Pop Quiz as given, the other two not owned.
+	local function serverSays(popQuiz: Types.ShopOwnership, equipped: { [Types.ShopSlot]: Types.ShopItemId }?)
+		told({
+			ownership = { PopQuiz = popQuiz, BigCheese = "NotOwned", Toasted = "NotOwned" },
+			equipped = equipped or {},
 		})
+	end
+
+	local function start(passes: { [string]: number }, silent: boolean?)
+		store.passes = passes
+		shop = ShopController.start(menu.shopBody :: Frame, menu.parts, store)
 		ShopPage.fit(shop.page, Vector2.new(940, 373), MenuModel.layout(true), 0.75)
 		ShopController.opened(shop)
+		if not silent then
+			serverSays("NotOwned")
+		end
 	end
 
 	local function says(id: string): string
@@ -78,8 +75,7 @@ describe("ShopController", function()
 	beforeEach(function()
 		MenuMotion.reduced = true
 		products = { [11] = { name = "Pop Quiz", price = 49 } }
-		mine = { owned = {}, worn = {} }
-		prompted, worn, asked, opens = {}, {}, {}, true
+		prompted, worn, opens = {}, {}, true
 		parent = Instance.new("Folder")
 		menu = MainMenu.new(parent, MenuModel.openModes(MenuModel.MODES, {}), {
 			play = function() end,
@@ -127,18 +123,26 @@ describe("ShopController", function()
 		expect(says("PopQuiz")).toBe("UNLOCKING")
 		ShopController.press(shop, "PopQuiz") -- paid: never a second window
 		expect(prompted).toEqual({ 11 })
-		mine = { owned = { PopQuiz = true }, worn = {} }
-		changed()
+		serverSays("Unknown") -- it is asking Roblox
+		expect(says("PopQuiz")).toBe("UNLOCKING")
+		serverSays("Owned")
 		expect(says("PopQuiz")).toBe("EQUIP")
 		ShopController.press(shop, "PopQuiz")
 		expect(worn).toEqual({ "PopQuiz true" })
 		expect(says("PopQuiz")).toBe("EQUIP") -- until the server agrees
-		mine = { owned = { PopQuiz = true }, worn = { PopQuiz = true } }
-		changed()
+		serverSays("Owned", { KnockoutEffect = "PopQuiz" })
 		expect(says("PopQuiz")).toBe("EQUIPPED")
 		expect(shop.page.lockers.PopQuiz.tick.Visible).toBe(true)
 		ShopController.press(shop, "PopQuiz")
 		expect(worn).toEqual({ "PopQuiz true", "PopQuiz false" })
+	end)
+
+	it("goes by the server's answer after a purchase, also when Roblox never confirms it", function()
+		start({ PopQuiz = 11 })
+		ShopController.press(shop, "PopQuiz")
+		closed(11, true)
+		serverSays("NotOwned")
+		expect(says("PopQuiz")).toBe("BUY")
 	end)
 
 	it("says CANCELLED when the window closes without a purchase, and can be bought again", function()
@@ -163,8 +167,10 @@ describe("ShopController", function()
 	end)
 
 	it("never sells before the server has said what is owned", function()
-		mine = nil
-		start({ PopQuiz = 11 })
+		start({ PopQuiz = 11 }, true)
+		expect(says("PopQuiz")).toBe("LOADING")
+		ShopController.press(shop, "PopQuiz")
+		serverSays("Unknown") -- it has no answer from Roblox yet
 		expect(says("PopQuiz")).toBe("LOADING")
 		ShopController.press(shop, "PopQuiz")
 		expect(prompted).toEqual({})
@@ -177,21 +183,6 @@ describe("ShopController", function()
 		ShopController.press(shop, "PopQuiz")
 		ShopController.opened(shop)
 		expect(says("PopQuiz")).toBe("BUY")
-	end)
-
-	it("opens earned packs, or sends a player without any to a match", function()
-		start({})
-		local box = shop.page.packs
-		expect(box.line.Text).toBe("EARNED")
-		expect(box.open.button.Interactable).toBe(false) -- the server hasn't said how many
-		packs(3)
-		expect({ box.word.Text, box.count.Text }).toEqual({ "OPEN", "3" })
-		ShopController.pressPacks(shop)
-		packs(0)
-		expect(box.word.Text).toBe("PLAY A MATCH")
-		expect(box.badge.Visible).toBe(false)
-		ShopController.pressPacks(shop)
-		expect(asked).toEqual({ "packs", "play" })
 	end)
 
 	it("starts a gamepad on the first button that does something", function()
