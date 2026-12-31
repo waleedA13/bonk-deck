@@ -177,11 +177,16 @@ local function topBarButton(
 	end)
 end
 
--- Opens LEAVE THE MATCH? over whatever the match shows (the draft and the map vote too). Not over the menu itself.
+-- MENU or M: LEAVE THE MATCH? over whatever the match shows, or straight to the menu once the match is over. Not over
+-- the menu itself.
 local function askToLeave()
 	if menu and leaveBox and not menu.gui.Enabled then
 		SettingsController.close() -- one window at a time; before the box, because closing it turns combat on
-		leaveBox.open()
+		if MenuModel.asksToLeave(Workspace:GetAttribute("RoundPhase")) then
+			leaveBox.open()
+		else
+			MenuController.open()
+		end
 	end
 end
 

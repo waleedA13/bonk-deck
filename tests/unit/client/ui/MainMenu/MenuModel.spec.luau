@@ -316,3 +316,13 @@ describe("MenuModel.signs", function()
 		end
 	end)
 end)
+
+describe("MenuModel.asksToLeave", function()
+	it("asks while there is a match to lose, and no more once it is over", function()
+		for _, phase in { "Intermission", "Round", "Draft" } do
+			expect(MenuModel.asksToLeave(phase)).toBe(true)
+		end
+		expect(MenuModel.asksToLeave(nil)).toBe(true) -- the server has not said yet
+		expect(MenuModel.asksToLeave("MatchEnd")).toBe(false) -- the cards are gone and the XP is paid
+	end)
+end)
