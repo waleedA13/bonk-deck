@@ -2,6 +2,7 @@
 -- Spectator camera rules (#19): when it runs, who can be watched, next and previous, and the eye view.
 local StarterPlayer = game:GetService("StarterPlayer")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local SpectateRules = require(StarterPlayer.StarterPlayerScripts.Client.Camera.SpectateRules)
@@ -13,13 +14,42 @@ local expect = JestGlobals.expect
 local ME = 1001
 
 describe("SpectateRules.tag", function()
-	it("says you wait for a seat while the match is full", function()
-		expect(SpectateRules.tag(true).text).toBe("WAITING TO JOIN")
+	it("says when you play if you joined while a round runs, in a free seat or one a bot gives up (#28)", function()
+		expect(SpectateRules.tag(false, false, false).text).toBe("YOU PLAY NEXT ROUND!")
+		expect(SpectateRules.tag(nil, false, false).text).toBe("YOU PLAY NEXT ROUND!") -- the attribute is not there yet
+		expect(SpectateRules.tag(true, false, true).text).toBe("YOU PLAY NEXT ROUND!")
 	end)
 
-	it("says SPECTATING for everyone else", function()
-		expect(SpectateRules.tag(false).text).toBe("SPECTATING")
-		expect(SpectateRules.tag(nil).text).toBe("SPECTATING") -- the attribute is not there yet
+	it("promises nothing while no bot can make room", function()
+		expect(SpectateRules.tag(true, false, false).text).toBe("WAITING TO JOIN")
+	end)
+
+	it("counts on a bot's seat only while there are more bots than rounds that can have made one a winner", function()
+		expect(SpectateRules.seatComes(5, 1, 1)).toBe(true)
+		expect(SpectateRules.seatComes(5, 4, 1)).toBe(true)
+		expect(SpectateRules.seatComes(5, 5, 1)).toBe(false) -- each may have won one: they keep their seats
+		expect(SpectateRules.seatComes(5, 4, 2)).toBe(false) -- one seat, two waiting
+		expect(SpectateRules.seatComes(0, 1, 1)).toBe(false) -- six players
+	end)
+
+	it("says SPECTATING once you have played", function()
+		expect(SpectateRules.tag(false, true, true).text).toBe("SPECTATING")
+	end)
+
+	it("is wide enough for its words", function()
+		for _, tag in
+			{
+				SpectateRules.tag(false, false, false),
+				SpectateRules.tag(true, false, false),
+				SpectateRules.tag(false, true, false),
+			}
+		do
+			local words = TextService:GetTextSize(tag.text, 15, Enum.Font.FredokaOne, Vector2.new(1e4, 1e4)).X
+			local air = tag.width - words
+			expect(`{tag.text}: {words} px in {tag.width}, {air >= 8 and air <= 40}`).toBe(
+				`{tag.text}: {words} px in {tag.width}, true`
+			)
+		end
 	end)
 end)
 

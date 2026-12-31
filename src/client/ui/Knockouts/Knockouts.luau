@@ -523,13 +523,26 @@ local function leave()
 	end
 end
 
--- The bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the card or the menu took
--- its place in between.
-local function ring(state: KnockoutRules.State, streak: number?)
+local quietAt = 0 -- os.clock() when your last knockout's sounds are over
+
+-- Seconds until then, for a sound that must not play over them.
+function Knockouts.quietIn(): number
+	return math.max(quietAt - os.clock(), 0)
+end
+
+-- The card's sound; or the bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the
+-- card or the menu took its place in between.
+function Knockouts.ring(state: KnockoutRules.State, show: KnockoutRules.Show)
+	if show.kind == "Card" then
+		quietAt = math.max(quietAt, os.clock() + KnockoutRules.CARD_SOUND_SECONDS) -- your bell may still ring
+		Sfx.play("KnockedOut")
+		return
+	end
+	quietAt = os.clock() + KnockoutRules.BELL_SOUND_SECONDS
 	if KnockoutRules.bell(state, os.clock()) then
 		Sfx.play("KnockoutConfirm", KnockoutRules.BELL_VOLUME)
 	end
-	local mine, sting = showing, KnockoutRules.sting(streak)
+	local mine, sting = showing, KnockoutRules.sting(show.streak)
 	if sting then
 		task.delay(KnockoutRules.STING_DELAY, function()
 			if showing == mine then
@@ -637,9 +650,7 @@ function Knockouts.start()
 			-- Rules first, so a knockout behind the menu still counts for a double.
 			if show and not behindMenu() then
 				slam(screen, show)
-				if show.kind ~= "Card" then
-					ring(state, show.streak)
-				end
+				Knockouts.ring(state, show)
 			end
 		end)
 	end)

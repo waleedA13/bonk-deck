@@ -1,6 +1,7 @@
 --!strict
--- Sounds for five moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and
--- the storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28.
+-- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
+-- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
+-- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
@@ -18,6 +19,18 @@ local function clip(
 ): SoundRecipe.Sound
 	local sound = SoundRecipe.clip(takes, speed, length, delay)
 	sound.source = string.gsub(sound.source, "2026%-12%-23", "2026-12-28")
+	return sound
+end
+
+-- The same for #28's.
+local function clip28(
+	takes: { { number } },
+	speed: number | { number },
+	length: number,
+	delay: number?
+): SoundRecipe.Sound
+	local sound = SoundRecipe.clip(takes, speed, length, delay)
+	sound.source = string.gsub(sound.source, "2026%-12%-23 %(#181%)", "2026-12-30 (#28)")
 	return sound
 end
 
@@ -96,6 +109,54 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	-- a long whoosh with a low roll on its loudest point, 0.87 s in; once a round, so the biggest of the five
 	StormStart = stack(clip({ { 9125805758, 1.1, 0.55 } }, 0.9, 1.35), true, {
 		clip({ { 9116329927, 0.36, 0.08 } }, 0.8, 1.1, 0.72),
+	}),
+	-- something small and wet lands
+	BananaPlop = stack(clip28({ { 9113663566, 0.35, 0.095 } }, 0.8, 0.12), true, {
+		clip28({ { 9113537810, 0.22, 0.034 } }, 0.9, 0.093),
+	}),
+	-- the peel zips out from under a foot, air, and a small bounce at the end; on average your own is as loud as your own
+	-- shot (Foam Popper), somebody else's (HitFeel.OTHER_VOLUME) still softer than the match music
+	BananaSlip = stack(clip28({ { 9113836375, 1.8, 0.35 } }, 1.25, 0.227), true, {
+		clip28({ { 9120972321, 1, 0.036 } }, 1.3, 0.26, 0.03),
+		clip28({ { 9113863640, 0.6, 0 } }, 1.7, 0.161, 0.1),
+	}),
+	-- twice a second while you stand in the storm, so short and the quietest here: a hiss and a dull knock
+	StormHurt = stack(
+		clip28(
+			{ { 9117892017, 0.13, 0.05 }, { 9117892017, 0.13, 0.11 }, { 9117892017, 0.13, 0.17 } },
+			{ 1.1, 1.25 },
+			0.1
+		),
+		false,
+		{
+			clip28(
+				{ { 9120880314, 1.43, 0.003 }, { 9120880067, 1.36, 0.003 }, { 9120880810, 0.85, 0.004 } },
+				0.8,
+				0.14
+			),
+		}
+	),
+	-- you go down: a low thump and a sinking boink, then your tray hits the floor as the card slams in, and bounces twice
+	KnockedOut = stack(clip28({ { 9113535217, 0.9, 0.028 } }, 0.8, 0.15), true, {
+		clip28({ { 9113854234, 0.8, 0.01 } }, 0.7, 0.217),
+		clip28({ { 9116546067, 0.3, 0 } }, 0.8, 0.2, 0.09),
+		clip28({ { 9116546067, 0.135, 0 } }, 0.95, 0.15, 0.36),
+		clip28({ { 9116546067, 0.067, 0 } }, 1.1, 0.12, 0.53),
+	}),
+	-- Drums only, no notes: these two are heard over the match's music, which is in another key than our chimes.
+	-- ba-da-BONK: two taps, each higher, then the big hollow one with a tray under it
+	RoundStart = stack(clip28({ { 9125514525, 0.25, 0 } }, 1.15, 0.2), true, {
+		clip28({ { 9125514525, 0.32, 0 } }, 1.35, 0.2, 0.11),
+		clip28({ { 9125514525, 0.38, 0 } }, 0.9, 0.323, 0.22),
+		clip28({ { 9114578351, 0.3, 0 } }, 0.85, 0.223, 0.22),
+		clip28({ { 9113535217, 0.38, 0.028 } }, 1, 0.15, 0.22),
+		clip28({ { 9116546067, 0.11, 0 } }, 0.9, 0.09, 0.22),
+	}),
+	-- ba-dum-tss: the drummer's comment on a joke, two drums down and a cymbal
+	RoundEnd = stack(clip28({ { 9125514525, 0.4, 0 } }, 1.05, 0.25), true, {
+		clip28({ { 9125514525, 0.5, 0 } }, 0.8, 0.323, 0.17),
+		clip28({ { 9125514525, 0.2, 0 } }, 1.5, 0.15, 0.42),
+		clip28({ { 9114024181, 0.4, 0.001 } }, 1.15, 0.9, 0.42),
 	}),
 }
 
