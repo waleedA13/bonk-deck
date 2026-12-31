@@ -38,6 +38,7 @@ local PICKS: { [string]: string } = {
 	RoundEnd = "9125514525 9125514525 9125514525 9114024181",
 	ShopBell = "9114058992 9114058992",
 	BigCheese = "9116546067 9114447920 9118058012",
+	ShopBought = "9117841863 9125482360 9114058992 9114058992 9114058992",
 }
 local ISSUE_28 = {
 	BananaPlop = true,
@@ -47,7 +48,7 @@ local ISSUE_28 = {
 	RoundStart = true,
 	RoundEnd = true,
 }
-local ISSUE_451 = { ShopBell = true, BigCheese = true }
+local ISSUE_451 = { ShopBell = true, BigCheese = true, ShopBought = true }
 
 -- When a sound is over at the latest, in s from its start.
 local function seconds(name: string): number
@@ -105,6 +106,19 @@ describe("MomentSounds", function()
 		local parts = SoundManifest.parts(MomentSounds.BigCheese)
 		expect(parts[2].delay).toBeCloseTo(0.01)
 		expect(parts[3].delay).toBeCloseTo(0.08)
+	end)
+
+	it("pops the bought item up, hits as YOURS! lands, and the counter bell climbs after it (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.ShopBought)
+		expect(parts[2].delay).toBeCloseTo(0.41)
+		for i = 3, 5 do
+			expect(parts[i].delay or 0).toBeGreaterThan(parts[i - 1].delay or math.huge)
+		end
+		for i = 4, 5 do
+			expect((parts[i].pitch or { 0 })[1]).toBeGreaterThan((parts[i - 1].pitch or { math.huge })[1])
+		end
+		local last = parts[5]
+		expect((last.delay or 0) + (last.maxLength or math.huge) / (last.pitch or { 1 })[1]).toBeLessThan(1.2)
 	end)
 
 	-- WeaponSounds times a reload's parts by the real reload, so none of them may bring its own fixed time.
