@@ -690,6 +690,8 @@ describe("CardWearLook", function()
 			CardWearLook.soak(look, spot, 50, clock, 1 / 60)
 		end
 		expect(look.bath).toBe(0)
+		expect(stand(1.1, 50)).toBeCloseTo(1)
+		expect(stand(1.5, 0)).toBe(0) -- knocked out: that body lies still until the next round
 		for _, own in { true, false } do
 			local function tub(bath: number): any
 				return one("HotSpring", "SpringTub", { own = own, bath = bath })

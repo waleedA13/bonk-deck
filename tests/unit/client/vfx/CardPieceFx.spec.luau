@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardActiveFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardActiveFx)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 
@@ -601,6 +602,52 @@ describe("CardPieceFx", function()
 		end
 		expect(shown().SpringTub).toBeNil()
 		expect(shown().SpringHeart).toBeNil()
+	end)
+
+	it("shows your own Hot Spring without a gun up, and none of it once you are knocked out", function()
+		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringSteam", "SpringHeart" })
+		local model, root = body(Vector3.new(10, 0, 0))
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = 50
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "HotSpring", true, 0)
+		local now = os.clock()
+		for frame = 1, 80 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		local camera = Workspace.CurrentCamera :: Camera
+		expect((shown().SpringTub[1].Position - root.Position).Magnitude).toBeLessThan(4)
+		expect(#shown().SpringSteam).toBeGreaterThan(0)
+		for _, steam in shown().SpringSteam do -- on your screen, not on the body
+			expect((steam.Position - camera.CFrame.Position).Magnitude).toBeLessThan(3)
+		end
+		humanoid.Health = 0
+		for frame = 81, 200 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		expect(shown().SpringTub).toBeNil()
+		expect(shown().SpringSteam).toBeNil()
+	end)
+
+	it("snaps Finger Guns' thumb with its player's own shots, nobody else's", function()
+		models({ "FoamGun", "FoamThumb", "FoamMitt", "FoamCuff", "FoamBang" })
+		local model = body(Vector3.zero)
+		for _, name in { "LeftHand", "RightHand" } do
+			local hand = Instance.new("Part")
+			hand.Name = name
+			hand.Anchored = true
+			hand.CFrame = CFrame.new(0, 3, 0)
+			hand.Parent = model
+		end
+		CardPieceFx.wear(BOT, "FingerGuns", false, 0)
+		CardPieceFx.step(os.clock() + 0.02)
+		CardActiveFx.onShot(BOT - 1)
+		CardPieceFx.step(os.clock() + 0.02)
+		expect(#shown().FoamGun).toBe(1)
+		expect(shown().FoamBang).toBeNil()
+		CardActiveFx.onShot(BOT)
+		CardPieceFx.step(os.clock() + 0.02)
+		expect(#shown().FoamBang).toBeGreaterThan(0)
 	end)
 
 	it("puts the sauce on a skin's own chest and back, and on its cape when it has one", function()
