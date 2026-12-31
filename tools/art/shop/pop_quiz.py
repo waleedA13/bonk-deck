@@ -352,6 +352,6 @@ def write_glb(path, p, n, t, f):
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     picture().save(OUT / "PopQuiz.png", optimize=True)
-    for name, made in (("PopBucket", bucket()), ("KernelA", kernel(KERNEL_A, K_A)), ("KernelB", kernel(KERNEL_B, K_B)), ("KernelC", kernel(KERNEL_C, K_C)), ("Crumb", kernel(KERNEL_A, K_A, 3)), ("PopStar", star())):
+    for name, made in (("PopBucket", bucket()), ("KernelA", kernel(KERNEL_A, K_A)), ("KernelB", kernel(KERNEL_B, K_B)), ("KernelC", kernel(KERNEL_C, K_C)), ("Crumb", kernel(KERNEL_A, K_A, 4)), ("PopStar", star())):
         write_glb(OUT / f"{name}.glb", *made)
         print(f"{name}: {len(made[3])} triangles, size {np.round(np.ptp(made[0], axis=0), 2)}")
