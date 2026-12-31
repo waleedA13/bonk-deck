@@ -1,5 +1,6 @@
 --!strict
--- The sounds for five moments that were silent (#181): shakoifish-dotcom's picks of 2026-12-28, id by id.
+-- The sounds for moments that were silent: shakoifish-dotcom's picks of 2026-12-28 (#181), and of 2026-12-30 for the
+-- banana peel (#28), id by id.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -26,6 +27,8 @@ local PICKS: { [string]: string } = {
 	NoodleReloadReady = "9119713923",
 	BonkedYou = "9117969687/9117969717/9117969878 9120880314/9120880067/9120880810 9113535217",
 	StormStart = "9125805758 9116329927",
+	BananaPlop = "9113663566 9113537810",
+	BananaSlip = "9113836375 9120972321 9113863640",
 }
 
 describe("MomentSounds", function()
@@ -34,9 +37,10 @@ describe("MomentSounds", function()
 		for name, sound in MomentSounds do
 			expect(SoundManifest.Sounds[name]).toBe(sound)
 			local layers: { string } = {}
+			local day = if string.find(name, "Banana") then "2026-12-30 (#28)" else "2026-12-28 (#181)"
 			for i, part in SoundManifest.parts(sound) do
 				layers[i] = string.gsub(table.concat(part.ids, "/"), "rbxassetid://", "")
-				expect(string.find(part.source, "by shakoifish-dotcom 2026-12-28", 1, true) ~= nil).toBe(true)
+				expect(string.find(part.source, `by shakoifish-dotcom {day}`, 1, true) ~= nil).toBe(true)
 			end
 			ids[name] = table.concat(layers, " ")
 		end

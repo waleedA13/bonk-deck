@@ -33,12 +33,10 @@ local CurseFx = {}
 
 CurseFx.FOLDER_NAME = "BonkCurseFx"
 CurseFx.ICON_NAME = "BonkButterIcon"
-CurseFx.BUTTER_GLYPH = "🧈" -- shown until Images.ButterIcon has an id
--- Uploaded texture ids (Astra textures in the vault note, uploaded to the group). Empty: the built-in look
--- (ringed discs, the emoji) is used instead, so nothing breaks before the upload.
+-- Our own art, uploaded to the group (third_party/LICENSES.md)
 CurseFx.Images = {
-	SplatSheet = "", -- sauce_splat_sheet.png: 2x2 sheet of 256 px splats, white with their own Ink outline, tinted here
-	ButterIcon = "", -- butter_slow_icon.png
+	SplatSheet = "rbxassetid://104316575143990", -- 2x2 sheet of 256 px splats, white with a thick Ink outline of their own, tinted here
+	ButterIcon = "rbxassetid://105685552327788", -- white with an Ink outline, tinted here
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
@@ -103,38 +101,15 @@ local function root(): Folder
 		surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal
 		surface.LightInfluence = 1
 		surface.CanvasSize = Vector2.new(256, 256)
-		if CurseFx.Images.SplatSheet ~= "" then
-			local image = Instance.new("ImageLabel")
-			image.Name = "Splat"
-			image.BackgroundTransparency = 1
-			image.Size = UDim2.fromScale(1, 1)
-			image.Image = CurseFx.Images.SplatSheet
-			image.ImageRectSize = Vector2.new(256, 256)
-			image.ImageColor3 = UiStyle.Colors.Curse
-			image.ImageTransparency = 1
-			image.Parent = surface
-		else
-			-- A curse-green disc with an Ink stroke round it: the ring rides on the same pooled part (#145), and
-			-- the two never overlap, so they fade evenly.
-			local fill = Instance.new("Frame")
-			fill.Name = "Fill"
-			fill.BorderSizePixel = 0
-			fill.BackgroundColor3 = UiStyle.Colors.Curse
-			fill.BackgroundTransparency = 1
-			fill.AnchorPoint = Vector2.new(0.5, 0.5)
-			fill.Position = UDim2.fromScale(0.5, 0.5)
-			fill.Size = UDim2.fromScale(1 - CurseModel.SPLAT_EDGE, 1 - CurseModel.SPLAT_EDGE)
-			local round = Instance.new("UICorner")
-			round.CornerRadius = UDim.new(0.5, 0)
-			round.Parent = fill
-			local edge = Instance.new("UIStroke")
-			edge.Name = "Edge"
-			edge.Color = UiStyle.Colors.Ink
-			edge.Thickness = surface.CanvasSize.X * CurseModel.SPLAT_EDGE / 2 -- out to the canvas edge
-			edge.Transparency = 1
-			edge.Parent = fill
-			fill.Parent = surface
-		end
+		local image = Instance.new("ImageLabel")
+		image.Name = "Splat"
+		image.BackgroundTransparency = 1
+		image.Size = UDim2.fromScale(1, 1)
+		image.Image = CurseFx.Images.SplatSheet
+		image.ImageRectSize = Vector2.new(256, 256)
+		image.ImageColor3 = UiStyle.Colors.Curse
+		image.ImageTransparency = 1
+		image.Parent = surface
 		surface.Parent = part
 		part.Parent = created
 		splats[i] = part
@@ -199,18 +174,13 @@ local function wear(id: number, cardId: string, on: boolean, delay: number?)
 	end
 end
 
+local function pictureOf(splat: BasePart): ImageLabel
+	return splat:FindFirstChildWhichIsA("ImageLabel", true) :: ImageLabel
+end
+
 -- Fades a puddle's picture out from how it is now.
 local function fadeOut(part: BasePart, info: TweenInfo)
-	for _, piece in part:GetDescendants() do
-		local fade = if piece:IsA("ImageLabel")
-			then "ImageTransparency"
-			elseif piece:IsA("Frame") then "BackgroundTransparency"
-			elseif piece:IsA("UIStroke") then "Transparency"
-			else nil
-		if fade then
-			TweenService:Create(piece, info, { [fade] = 1 }):Play()
-		end
-	end
+	TweenService:Create(pictureOf(part), info, { ImageTransparency = 1 }):Play()
 end
 
 -- Lays the next pooled splat of `character` on the floor under `position`. False when there is none within reach. Called
@@ -244,16 +214,9 @@ function CurseFx.dropSplat(position: Vector3, character: Model): boolean
 		false,
 		CurseModel.SPLAT_LIFE * 0.5
 	)
-	for _, piece in part:GetDescendants() do
-		if piece:IsA("ImageLabel") then
-			piece.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
-			piece.ImageTransparency = 0
-		elseif piece:IsA("Frame") then
-			piece.BackgroundTransparency = 0
-		elseif piece:IsA("UIStroke") then
-			piece.Transparency = 0
-		end
-	end
+	local picture = pictureOf(part)
+	picture.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
+	picture.ImageTransparency = 0
 	fadeOut(part, tweenInfo)
 	return true
 end
@@ -280,6 +243,11 @@ local function setDrip(v: Victim, character: Model?)
 		emitter.Rate = CurseFx.DRIP_RATE
 		emitter.Lifetime = NumberRange.new(0.4, 0.6)
 		emitter.Color = ColorSequence.new(UiStyle.Colors.Curse)
+		emitter.Texture = CurseFx.Images.SplatSheet
+		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
+		emitter.FlipbookFramerate = NumberRange.new(0) -- each drop keeps the one splat it began with
+		emitter.FlipbookStartRandom = true
+		emitter.FlipbookMode = Enum.ParticleFlipbookMode.Loop
 		emitter.LightInfluence = 0.5
 		emitter.Size = NumberSequence.new(0.35, 0.15)
 		emitter.Speed = NumberRange.new(1, 3)
@@ -304,19 +272,10 @@ local function card(parent: Instance, size: number): Frame
 	stroke.Color = UiStyle.Colors.Ink
 	stroke.Thickness = 3
 	stroke.Parent = frame
-	local glyph: GuiObject
-	if CurseFx.Images.ButterIcon ~= "" then
-		local image = Instance.new("ImageLabel")
-		image.Image = CurseFx.Images.ButterIcon
-		image.ScaleType = Enum.ScaleType.Fit
-		image.ImageColor3 = UiStyle.World.ButterWall -- the art is white for tinting: butter yellow, not grey metal
-		glyph = image
-	else
-		local text = Instance.new("TextLabel")
-		text.Text = CurseFx.BUTTER_GLYPH
-		text.TextScaled = true
-		glyph = text
-	end
+	local glyph = Instance.new("ImageLabel")
+	glyph.Image = CurseFx.Images.ButterIcon
+	glyph.ScaleType = Enum.ScaleType.Fit
+	glyph.ImageColor3 = UiStyle.World.ButterWall -- the art is white for tinting: butter yellow, not grey metal
 	glyph.Name = "Glyph"
 	glyph.BackgroundTransparency = 1
 	glyph.Size = UDim2.fromScale(1, 0.7)
