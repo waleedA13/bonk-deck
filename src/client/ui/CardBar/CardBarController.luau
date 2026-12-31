@@ -154,8 +154,10 @@ function CardBarController.setBlocked(reason: string?)
 	if s and s.blocked ~= reason then
 		s.blocked = reason
 		s.bar.blocked = reason ~= nil
-		if reason == nil then
-			wake(s) -- the round starts for you: a new player sees the cards while they can be played (#28)
+		-- The round starts for you: a new player sees the cards while they can be played (#28). The raised card comes up
+		-- under a finger that was about to open the deck, so it doesn't listen at once.
+		if reason == nil and wake(s) then
+			s.hand.usedAt = os.clock()
 		end
 		redraw(s)
 	end

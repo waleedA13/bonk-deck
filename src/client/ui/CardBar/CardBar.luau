@@ -155,7 +155,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 
 	local hint = UiKit.label("Hint", lifted, HINT_TEXT)
 	hint.AnchorPoint = Vector2.new(0.5, 1)
-	hint.Size = UDim2.new(1, 2 * MARGIN, 0, HINT)
+	hint.Size = UDim2.new(1, 0, 0, HINT)
 	hint.TextYAlignment = Enum.TextYAlignment.Bottom
 	hint.TextColor3 = Colors.Action
 	hint.Text = "Tap to play"

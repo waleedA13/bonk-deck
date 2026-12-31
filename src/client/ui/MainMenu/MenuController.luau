@@ -3,7 +3,8 @@
 -- `play(modeId)` for the match loop (#13) or warm-up (#24), `skins` for the picker (#30), `settings` for #18.
 -- Until a hook is set, PLAY just closes the menu into the map, and SKINS and SETTINGS show "SOON".
 -- Brain Cells (#21) and the last-picked card arrive through setBrainCells and setCard; the menu never guesses.
--- From a match, MENU in the top bar or M opens LeaveBox, and the Settings window has BACK TO MENU: two steps each.
+-- From a match, MENU in the top bar or M opens LeaveBox, and the Settings window has BACK TO MENU: two steps each. Once
+-- the match is over, MENU and M go straight to the menu.
 -- Preview: in Studio, set the Workspace attribute `MenuPreview = true` to see every piece filled with sample
 -- values. A live server never runs it.
 
