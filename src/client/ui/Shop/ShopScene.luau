@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
 local MenuMotion = require(script.Parent.Parent.MainMenu.MenuMotion)
 local UiKit = require(script.Parent.Parent.UiKit)
@@ -623,8 +624,14 @@ function ShopScene.run(scene: Scene, on: boolean)
 	local t = ShopScene.start(scene)
 	scene.started, scene.pickedAt = os.clock() - t, 0
 	ShopScene.step(scene, t, false)
+	local rings = t < HIT -- the opening, once a visit
 	scene.runner = RunService.RenderStepped:Connect(function()
-		frame(scene, os.clock() - scene.started, false)
+		local now = os.clock() - scene.started
+		if rings and now >= HIT then
+			rings = false
+			Sfx.play("ShopBell") -- the frame his hand lands on the bell
+		end
+		frame(scene, now, false)
 	end)
 end
 
