@@ -4,7 +4,8 @@
 -- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30, the
 -- shop's three (#451) from 2026-12-31.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
--- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
+-- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46. The shop's were measured through a
+-- stand-in with Sfx's fader: the bell at 0.59, the crown at 0.54.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
 
 local SoundRecipe = require(script.Parent.SoundRecipe)
@@ -153,7 +154,7 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 		clip28({ { 9125514525, 0.2, 0 } }, 1.5, 0.15, 0.42),
 		clip28({ { 9114024181, 0.4, 0.001 } }, 1.15, 0.9, 0.42),
 	}),
-	-- Capy's hand on the counter's bell: ding-ding, where the knockout bell rings once
+	-- Capy's hand on the counter's bell: ding-ding. KnockoutConfirm rings twice too, but lower, and its first ring is quiet
 	ShopBell = stack(clip451({ { 9114058992, 5.56, 0.067 } }, 1, 0.14), true, {
 		clip451({ { 9114058992, 6.94, 0.067 } }, 1.06, 0.954, 0.15),
 	}),
