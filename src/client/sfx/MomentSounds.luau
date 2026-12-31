@@ -1,6 +1,7 @@
 --!strict
 -- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
--- storm's start; and the banana peel's two (#28). Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28.
+-- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
+-- banana peel's two (#28) are from 2026-12-30.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
