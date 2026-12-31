@@ -25,6 +25,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Callouts = require(script.Parent.Callouts.Callouts)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
@@ -229,15 +230,17 @@ local function render(dt: number)
 		StormWall.step(s.wall, dt)
 	end
 
-	-- The red glow: the local player stands outside the safe circle.
+	-- The red glow, and what to do about it: the local player stands outside the safe circle.
 	local centre, radius = s.stormCentre, s.wall.radius
 	local root = s.rootPart
-	local inStorm = false
+	local inStorm, alive = false, false
 	if centre and radius and root and root.Parent then
 		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
 		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
+		alive = Players.LocalPlayer:GetAttribute("InRound") == true and s.humanoid ~= nil and s.humanoid.Health > 0
 	end
 	Hud.setStormWarning(s.hud, inStorm)
+	Callouts.storm(inStorm, alive)
 end
 
 local function watchCharacter(s: State, character: Model)
