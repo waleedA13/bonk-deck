@@ -48,6 +48,7 @@ describe("Callouts on a phone (#347)", function()
 	end)
 	afterEach(function()
 		Callouts.stop()
+		Sfx.stop() -- a round's start is heard for real, and another spec would find this mixer
 		CalloutRules.place, CalloutRules.seconds, CalloutRules.crosshair = real.place, real.seconds, real.crosshair
 		KillFeed.keep = realKeep
 		player:Destroy()
