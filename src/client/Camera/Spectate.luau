@@ -384,7 +384,7 @@ local function build()
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Position = UDim2.new(1, -6, 0, -12) -- wholly above the plate, so it never covers the name
 	tag.Rotation = -4
-	tag.ZIndex = 2
+	tag.ZIndex = 3 -- over the headshot: on a phone the longest words reach it
 	tagText = UiKit.label("Spectating", tagFace, 15)
 	tagText.Size = UDim2.fromScale(1, 1)
 	table.insert(connections, localPlayer:GetAttributeChangedSignal("MatchQueued"):Connect(showTag))
