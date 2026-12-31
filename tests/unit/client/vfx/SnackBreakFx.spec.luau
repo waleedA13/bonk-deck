@@ -5,11 +5,17 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local jest = JestGlobals.jest
 local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
 local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Client = StarterPlayer.StarterPlayerScripts.Client
+jest.mock(Client.sfx.Sfx, function()
+	return { play = jest.fn() }
+end)
+local play = (require(Client.sfx.Sfx) :: any).play
 local CardBarModel = require(Client.ui.CardBar.CardBarModel)
+local HudModel = require(Client.ui.HudModel)
 local CardFxModel = require(Client.vfx.CardFxModel)
 local SnackBreakFx = require(Client.vfx.SnackBreakFx)
 
@@ -79,8 +85,15 @@ local function names(found: { [string]: BasePart }): string
 end
 
 -- A frame at `now`, seen by whoever has the id `mine`. Returns whether your own biscuit was bitten in it.
-local function frame(now: number, mine: number?, calm: boolean?, eye: Vector3?): boolean
-	return SnackBreakFx.step(now, { eye = eye or EYE, mine = mine, screen = screen, calm = calm == true, few = false })
+local function frame(now: number, mine: number?, calm: boolean?, eye: Vector3?, watching: boolean?): boolean
+	return SnackBreakFx.step(now, {
+		eye = eye or EYE,
+		mine = mine,
+		screen = screen,
+		calm = calm == true,
+		few = false,
+		watching = watching,
+	})
 end
 
 beforeEach(function()
@@ -139,6 +152,26 @@ describe("SnackBreakFx, somebody else", function()
 		expect((world().Heart.Position - before).Magnitude).toBeLessThan(0.3)
 		frame(2.9, nil, false, back)
 		expect((world().Heart.Position - before).Magnitude).toBeGreaterThan(0.6)
+	end)
+
+	it("never tells where somebody hides: nothing shows while a wall is between you", function()
+		local other = body(A, SPOT, 40)
+		frame(0)
+		heal(other, 1.5)
+		frame(1)
+		frame(1.9)
+		expect(names(world())).toBe("Bitten Heart")
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(3, 12, 1)
+		wall.Position = SPOT + Vector3.new(0, 0, -6)
+		wall.Parent = Workspace
+		table.insert(made, wall)
+		frame(1.92)
+		expect(names(world())).toBe("")
+		wall.CanCollide = false -- you see through foam
+		frame(1.94)
+		expect(names(world())).toBe("Bitten Heart")
 	end)
 
 	it("is gone in the frame the healing stops, or they are knocked out", function()
@@ -231,6 +264,22 @@ describe("SnackBreakFx, your own", function()
 		expect(names(world())).toBe("")
 	end)
 
+	it("crunches with your own bite, not with that of whoever you watch", function()
+		for _, watching in { false, true } do
+			play.mockClear()
+			local me = body(A, SPOT, 40)
+			frame(0, A, false, nil, watching)
+			heal(me, 1.5)
+			frame(1, A, false, nil, watching)
+			expect(#play.mock.calls).toBe(0)
+			heal(me, 1.5)
+			expect(frame(1.5, A, false, nil, watching)).toBe(true)
+			expect(#play.mock.calls).toBe(if watching then 0 else 1)
+			me:Destroy()
+			frame(1.6, A)
+		end
+	end)
+
 	it("goes away by its size: a see-through part turns grey in a ViewportFrame", function()
 		local me = body(A, SPOT, 40)
 		frame(0, A)
@@ -245,14 +294,16 @@ describe("SnackBreakFx, your own", function()
 		expect(shown(screen).Bitten.Size.X).toBeLessThan(whole / 2)
 	end)
 
-	it("starts where the widest hand of cards ends; on a phone the cards are up at the side", function()
-		for _, size in { Vector2.new(1264, 592), Vector2.new(1920, 1080), Vector2.new(1180, 820) } do
+	it("starts where a full hand of cards ends; on a phone the cards are up at the side", function()
+		local screens =
+			{ Vector2.new(1264, 592), Vector2.new(1920, 1080), Vector2.new(1180, 820), Vector2.new(1024, 768) }
+		for _, size in screens do
 			for _, touch in { false, true } do
 				local at = SnackBreakFx.place(size, touch)
-				expect(at.X * size.X - SnackBreakFx.OWN * size.Y / 2).toBeGreaterThanOrEqual(
-					CardBarModel.PC_RIGHT * size.X
-				)
-				expect(at.X).toBeLessThan(0.62)
+				local _, _, card = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size, touch)
+				local left = at.X * size.X - SnackBreakFx.OWN * size.Y / 2
+				expect(left).toBeGreaterThan(CardBarModel.MARGIN + card.position.X + card.size.X)
+				expect(at.X).toBeLessThan(0.78)
 			end
 		end
 		expect(SnackBreakFx.place(Vector2.new(844, 390), true).X).toBeLessThan(0.4)

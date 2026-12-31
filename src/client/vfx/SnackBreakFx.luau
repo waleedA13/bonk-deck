@@ -3,7 +3,8 @@
 -- pops out, a new one every second. You, or whoever you look out of: one flash of green round the screen, then the
 -- biscuit at the bottom edge, bitten on the very frame your health comes.
 --   * Looks only: the server's `Healing` (a player's own, a bot's on its model) says when, and only for holders of the
---     card: another card heals too. All of it is gone in the frame it stops.
+--     card: another card heals too. All of it is gone in the frame it stops, and behind a wall: it never tells where
+--     somebody hides.
 --   * No models yet, or they can't load: nothing shows, the card works the same.
 --   * CardActiveFx says who holds it. Nothing runs while nobody does.
 -- SnackBreakLook holds the times and places. The models: tools/art/cards/snack_break.py
@@ -21,6 +22,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local Spectate = require(script.Parent.Parent.Camera.Spectate)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardBarModel = require(script.Parent.Parent.ui.CardBar.CardBarModel)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CardFxModel = require(script.Parent.CardFxModel)
 local MeshArt = require(script.Parent.MeshArt)
 local ScreenEdge = require(script.Parent.ScreenEdge)
@@ -64,6 +66,7 @@ export type View = {
 	screen: Instance?,
 	calm: boolean,
 	few: boolean, -- a phone: no crumbs from others
+	watching: boolean?, -- through somebody else's eyes: their bites are silent
 }
 type Snack = {
 	health: number,
@@ -146,13 +149,15 @@ local function takePlate()
 	end
 end
 
--- The middle of your own biscuit, in shares of the screen: right beside the widest hand of cards. A phone's cards are up
--- at the side: there it is between the stick and the weapons.
+-- The middle of your own biscuit, in shares of the screen: right beside a full hand of cards. A phone's cards are up at
+-- the side: there it is between the stick and the weapons.
 function SnackBreakFx.place(size: Vector2, touch: boolean): Vector2
-	if touch and CardBarModel.isPhone(size) then
-		return Vector2.new(0.31, 0.89)
+	if CardBarModel.isPhone(size) then
+		return Vector2.new(if touch then 0.31 else 0.535, 0.89)
 	end
-	return Vector2.new(CardBarModel.PC_RIGHT + 0.55 * SnackBreakFx.OWN * size.Y / size.X, 0.89)
+	local _, _, card = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size, touch)
+	local hand = CardBarModel.MARGIN + card.position.X + card.size.X
+	return Vector2.new((hand + 0.55 * SnackBreakFx.OWN * size.Y) / size.X, 0.89)
 end
 
 -- One picture at the bottom edge.
@@ -221,7 +226,15 @@ local function follow(snack: Snack, healing: boolean, humanoid: Humanoid?, now: 
 	return false
 end
 
-local function drawOther(snack: Snack, body: Model, root: BasePart, now: number, view: View, home: Folder)
+local function drawOther(
+	snack: Snack,
+	body: Model,
+	root: BasePart,
+	now: number,
+	view: View,
+	home: Folder,
+	sight: RaycastParams
+)
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	-- Not round and round with a body that slipped on a banana
 	if
@@ -238,8 +251,11 @@ local function drawOther(snack: Snack, body: Model, root: BasePart, now: number,
 	local at = root.Position + snack.facing * (BESIDE - Vector3.xAxis * out)
 	local frame = CFrame.lookAt(at, at * 2 - view.eye) -- its front, +Z, to you
 	local t = now - (snack.from :: number) - SnackBreakLook.WAIT
-	local pieces = if view.calm
-		then STILL
+	local head = body:FindFirstChild("Head")
+	local face = (if head and head:IsA("BasePart") then head else root).Position
+	local pieces = if Workspace:Raycast(view.eye, face - view.eye, sight)
+		then {}
+		elseif view.calm then STILL
 		elseif t < 0 then {}
 		else SnackBreakLook.pieces(t % SnackBreakLook.LOOP, SnackBreakLook.HIP / wide, view.few or distance > FAR)
 	local round = t // SnackBreakLook.LOOP
@@ -263,6 +279,7 @@ end
 function SnackBreakFx.step(now: number, view: View): boolean
 	local bots = Fighters.bots()
 	local bite, own = false, false
+	local sight: RaycastParams? = nil
 	for id, snack in snacks do
 		local player = Players:GetPlayerByUserId(id)
 		local body = if player then player.Character else bots[id]
@@ -276,7 +293,7 @@ function SnackBreakFx.step(now: number, view: View): boolean
 		local before = snack.from
 		local bitten = follow(snack, healing, humanoid, now)
 		local mine = id == view.mine
-		if mine and before == nil and snack.from then
+		if mine and before == nil and snack.from and models then
 			flash = { of = id, from = now }
 		elseif mine and snack.from == nil then
 			flash = nil
@@ -300,7 +317,9 @@ function SnackBreakFx.step(now: number, view: View): boolean
 			own, bite = true, bitten
 		end
 		if not mine and snack.from and not snack.short and body and root and root:IsA("BasePart") then
-			drawOther(snack, body, root, now, view, home)
+			local ray = sight or Fighters.sight()
+			sight = ray
+			drawOther(snack, body, root, now, view, home, ray)
 		else
 			clear(snack.parts)
 		end
@@ -309,6 +328,9 @@ function SnackBreakFx.step(now: number, view: View): boolean
 		takePlate()
 	end
 	drawEdge(now, view)
+	if bite and not view.watching then
+		Sfx.play("SnackBite")
+	end
 	return bite
 end
 
@@ -318,16 +340,14 @@ local function run()
 		return
 	end
 	local watched = Spectate.watched()
-	local bite = SnackBreakFx.step(os.clock(), {
+	SnackBreakFx.step(os.clock(), {
 		eye = camera.CFrame.Position,
 		mine = watched or me.UserId,
 		screen = me:FindFirstChildOfClass("PlayerGui"),
 		calm = GuiService.ReducedMotionEnabled,
 		few = UserInputService.PreferredInput == Enum.PreferredInput.Touch,
+		watching = watched ~= nil,
 	})
-	if bite and watched == nil then
-		Sfx.play("SnackBite")
-	end
 end
 
 -- `makeModel` and `drawOnce`: only for the spec.
@@ -363,7 +383,7 @@ function SnackBreakFx.refresh(cards: CardFxModel.State)
 				stepAt = 0,
 				up = 0,
 				facing = CFrame.identity,
-				round = -1,
+				round = -2, -- none yet: the wait before the first is -1
 				side = 1,
 				parts = {},
 			}

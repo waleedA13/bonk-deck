@@ -38,12 +38,13 @@ end
 function MeshArt.load(arts: { [string]: Art }, makeModel: Make?, drawOnce: DrawOnce?): { [string]: BasePart }?
 	local build: Make = makeModel or make
 	local draw: DrawOnce = drawOnce or drawFirst
+	local why: any
 	for try = 1, MeshArt.TRIES do
 		if try > 1 then
 			task.wait(MeshArt.RETRY)
 		end
 		local models: { [string]: BasePart }, all = {}, {}
-		local ok = pcall(function()
+		local ok, problem = pcall(function()
 			for name, art in arts do
 				local part = build(art)
 				part.Name = name
@@ -59,8 +60,9 @@ function MeshArt.load(arts: { [string]: Art }, makeModel: Make?, drawOnce: DrawO
 			draw(all)
 			return models
 		end
+		why = problem
 	end
-	warn("[MeshArt] these models did not load, so their effect stays off:", (next(arts)))
+	warn("[MeshArt] models did not load, so their effect stays off:", why)
 	return nil
 end
 

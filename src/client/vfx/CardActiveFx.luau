@@ -2,9 +2,10 @@
 -- When a held card does its work (#138), as moments and not auras: Moon Shoes on jump and landing, Triple Jump on the
 -- air jump, Vampire Fangs on your hits, Rocket Noodles on your hits from far enough away, Thicc Skin when you are hit,
 -- Spam Clicker on shots, Snack Break as it starts to heal, Bouncy Bullets off a wall, Gravity Is Optional as it slows
--- a fall and stops (these three have a sound but no look yet, #207; Snack Break's is in SnackBreakFx). The solid look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed and
--- Bubble Wrap Armor's the shield by themselves), and your own cards' sounds play (CardFxModel.SOUNDS): others' are not
--- heard, Sfx has no place in the world. Bots (#22) too.
+-- a fall and stops (the last two have a sound but no look yet, #207; Snack Break's look is in SnackBreakFx). The solid
+-- look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed and Bubble Wrap Armor's the shield
+-- by themselves), and your own cards' sounds play (CardFxModel.SOUNDS): others' are not heard, Sfx has no place in the
+-- world. Bots (#22) too.
 -- Every client reads every holder's motion from the root's velocity, since other players' Humanoid states don't
 -- replicate and air jumps send no event. Nothing here waits on or changes gameplay.
 -- One Heartbeat connection while a motion card is held, none otherwise.
