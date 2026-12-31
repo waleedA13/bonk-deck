@@ -50,7 +50,7 @@ end)
 
 describe("Music", function()
 	local fade = Music.FADE
-	local SECONDS = 0.4
+	local SECONDS = fade.Time / 2
 
 	local function loop(name: string): AudioPlayer
 		return Sfx.bus("Music"):FindFirstChild(name) :: AudioPlayer
