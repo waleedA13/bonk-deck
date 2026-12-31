@@ -602,8 +602,15 @@ describe("CardWearLook", function()
 			expect(gone.sx).toBeLessThan(going.sx)
 			local seen = named("PlateTaped", { own = true, left = 3, by = 1, did = 0.24 })[4]
 			expect(seen.sx).toBeGreaterThanOrEqual(0.8 * rest[4].sx)
+			-- On the guns held out by the barrel the left arm is by the crosshair: there the plate goes down, not up
+			local up: { [string]: number } = {}
+			for _, gun in { "StarterPistol", "ChickenBlaster" } do
+				up[gun] = named("PlateTaped", { own = true, left = 3, by = 1, did = 0.15, gun = gun })[4].y
+			end
+			expect(up.StarterPistol).toBeGreaterThan(0.1)
+			expect(up.ChickenBlaster).toBeLessThan(0)
 			-- A white flash as it tears, a few frames long
-			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.03 })).toBe(1)
+			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.03 })).toBe(2) -- white on ink
 			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.06 })).toBe(0)
 			expect(#named("Pop", { own = true, left = 4, by = -1, did = 0.03 })).toBe(0)
 			expect(#named("Pop", { own = true, left = 3, by = 1, did = 0.03, calm = true })).toBe(0)

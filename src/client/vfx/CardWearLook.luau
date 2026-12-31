@@ -470,49 +470,66 @@ local function nod(piece: Piece, degrees: number)
 	piece.pitch, piece.yaw, piece.roll = math.deg(pitch), math.deg(yaw), math.deg(roll)
 end
 
--- Paper Plate Armor: its 40 extra health are four plates, one for every ten. The last of the list goes first: on your own
--- arms the ones by the wrist, on others the chest's small ones, then arms, shoulders, and the big ones with it.
+-- Paper Plate Armor: its 40 extra health are four plates, one for every ten. The last of the list goes first: on others
+-- the big ones that show from afar, arms, then shoulders, belly, and the chest and back with it; on your own arms the one
+-- you see best on every gun stays to the end.
 local PLATES, EXTRA = 4, 40
 type Plate = { on: string, x: number, y: number, z: number, size: number, pitch: number, yaw: number, roll: number }
 local function plate(on: string, x: number, y: number, z: number, size: number, turn: { number }): Plate
 	return { on = on, x = x, y = y, z = z, size = size, pitch = turn[1], yaw = turn[2], roll = turn[3] }
 end
 local MINE: { { Plate } } = {
-	{ plate("RightForearm", 0.42, -1.06, 0.91, 0.345, { -8, 25, -6 }) },
-	{ plate("LeftForearm", -0.42, -0.87, 0.91, 0.35, { -8, -25, 6 }) },
 	{ plate("RightForearm", 0.46, 0.06, 1, 0.305, { -8, 25, 8 }) },
+	{ plate("LeftForearm", -0.42, -0.87, 0.91, 0.35, { -8, -25, 6 }) },
+	{ plate("RightForearm", 0.42, -1.06, 0.91, 0.345, { -8, 25, -6 }) },
 	{ plate("LeftForearm", -0.46, 0.26, 1, 0.32, { -8, -25, -8 }) },
 }
 local THEIRS: { { Plate } } = {
 	{ plate("Torso", 0, 0.2, -1.36, 0.45, { 6, 180, 0 }), plate("Torso", 0, 0.1, 1.12, 0.48, { 6, 0, 0 }) },
+	{ plate("Torso", 0, -0.32, -1.2, 0.36, { 6, 180, 0 }), plate("Torso", 0, -0.72, -1.06, 0.29, { 6, 180, 0 }) },
 	{
 		plate("LeftShoulder", -0.3, 0.33, -0.1, 0.47, { -131, 57, 0 }),
 		plate("RightShoulder", 0.3, 0.33, -0.1, 0.47, { -131, -57, 0 }),
 	},
 	{ plate("LeftForearm", -0.85, 0, 0, 0.4, { 0, -90, 0 }), plate("RightForearm", 0.85, 0, 0, 0.4, { 0, 90, 0 }) },
-	{ plate("Torso", 0, -0.32, -1.2, 0.36, { 6, 180, 0 }), plate("Torso", 0, -0.72, -1.06, 0.29, { 6, 180, 0 }) },
 }
 local AIR = 0.36 -- s a lost plate is seen
 local SPIN = 420 -- degrees in that time
+local TEAR = 0.05 -- s of the white flash
 local RATTLE: Curve = { { 0, 0 }, { 0.03, 7 }, { 0.07, -6 }, { 0.12, 0 } }
+local GOING: Curve = { { 0, 1 }, { 0.06, 1.15 }, { 0.25, 0.85 }, { 0.36, 0.15 } } -- big until it is nearly gone
 local SHRED: Curve = { { 0, 0.4 }, { 0.05, 1 }, { 0.24, 0.8 }, { 0.36, 0.1 } }
 
 -- Puts a plate, or what is left of it, in its spot. A shoulder's stays level while the arm swings, and that joint has no
 -- size to count in: there it is studs.
-local function lay(piece: Piece, spot: Plate, x: number, y: number, z: number)
+local function lay(piece: Piece, spot: Plate)
 	piece.level = string.match(spot.on, "Shoulder$") ~= nil
 	if piece.level then
-		piece.x, piece.y, piece.z = spot.x + x * 0.5, spot.y + y * 0.5, spot.z + z * 0.5
+		piece.x, piece.y, piece.z = spot.x, spot.y, spot.z
 	else
-		piece.ax, piece.ay, piece.az = spot.x + x, spot.y + y, spot.z + z
+		piece.ax, piece.ay, piece.az = spot.x, spot.y, spot.z
 	end
 	piece.pitch, piece.yaw, piece.roll = spot.pitch, spot.yaw, spot.roll
 end
 
--- How far a lost plate has flown: the way it faces and `aside`, up a little and down again
-local function flown(spot: Plate, part: number, aside: number): (number, number, number)
-	local yaw = math.rad(spot.yaw)
-	return (2.2 * math.sin(yaw) + aside) * part, 2.4 * part - 3.4 * part * part, 2.2 * math.cos(yaw) * part
+-- How far up a plate off your left arm goes: on the guns held out by the barrel that arm is up by the crosshair already.
+local LIFT: { [string]: number } = { StarterPistol = 0.8, ChickenBlaster = -0.1, NoodleSniper = 0.3 }
+
+-- A lost plate flies level, whatever its arm does, `part` of its way: yours out to its own side of the screen with its
+-- face to you, up a little and down again; off others the way it faced. In studs.
+local function fling(piece: Piece, spot: Plate, s: State, part: number, aside: number)
+	lay(piece, spot)
+	piece.level = true
+	if s.own then
+		local lift = if spot.on == "LeftForearm" then LIFT[s.gun or "StarterPistol"] or LIFT.StarterPistol else 0.8
+		piece.x, piece.y, piece.z = 0.42 * aside * part, (lift - part) * part, 0.1 * part
+		piece.pitch, piece.yaw = 0, 0
+	else
+		local yaw = math.rad(spot.yaw)
+		piece.x += (1.1 * math.sin(yaw) + 0.5 * aside) * part
+		piece.y += (1.3 - 1.8 * part) * part
+		piece.z += 1.1 * math.cos(yaw) * part
+	end
 end
 
 local function paperPlates(list: { Piece }, s: State)
@@ -531,7 +548,7 @@ local function paperPlates(list: { Piece }, s: State)
 				if s.own then -- the tape that held it stays on your sleeve
 					local tape = put(list, "PlateTape", "tape" .. i, spot.on, 0.3)
 					tape.fit = true
-					lay(tape, spot, 0, 0, 0)
+					lay(tape, spot)
 					tape.roll += 24
 				end
 				continue
@@ -542,12 +559,22 @@ local function paperPlates(list: { Piece }, s: State)
 			end
 			local piece = put(list, if s.own then "PlateTaped" else "PaperPlate", `plate{i}{k}`, spot.on, size)
 			piece.fit = s.own
-			lay(piece, spot, 0, 0, 0)
+			lay(piece, spot)
 			local aside = if spot.x == 0 then (if k == 1 then 1 else -1) else math.sign(spot.x)
 			if goes then
-				lay(piece, spot, flown(spot, part, aside))
+				fling(piece, spot, s, part, aside)
 				piece.roll += SPIN * part * aside
-				piece.sx, piece.sy, piece.sz = size * (1 - 0.7 * part), size * (1 - 0.7 * part), size
+				local across = size * at(GOING, s.did) * (if s.own then 1 else 1.5)
+				piece.sx, piece.sy, piece.sz = across, across, size
+				if s.did < TEAR and i == left + 1 and k == 1 then
+					for layer, color in { "1A1A2E", "FFFFFF" } do
+						local flash = put(list, "Pop", "tear" .. layer, spot.on, (2.7 - 0.5 * layer) * size)
+						flash.color, flash.fit = color, s.own
+						fling(flash, spot, s, part, aside)
+						flash.z += 0.02 * layer -- in front of the plate, white on ink
+						flash.roll = 12
+					end
+				end
 			elseif moves and by > 0 then
 				piece.roll += at(RATTLE, s.did)
 			end
@@ -557,7 +584,7 @@ local function paperPlates(list: { Piece }, s: State)
 					local across = (if s.own then 0.5 else 0.6) * (1.2 - 0.2 * n) * at(SHRED, s.did)
 					scrap.sx, scrap.sy, scrap.sz = across, across, across
 					scrap.fit = s.own
-					lay(scrap, spot, flown(spot, part * (0.5 + 0.15 * n), 1.6 * (n - 2)))
+					fling(scrap, spot, s, part * (0.5 + 0.15 * n), aside + 1.2 * (n - 2))
 					scrap.yaw, scrap.roll = spot.yaw + 20 * (n - 2), 130 * n + 260 * part
 				end
 			end
@@ -581,13 +608,13 @@ local FINGER: { [string]: Hold } = {
 	NoodleSniper = { x = -0.96, y = 1.28, z = 0.43, pitch = -78.4, yaw = 29.3, roll = 43.2 },
 }
 local THEIR_FINGER: Hold = { x = -0.23, y = -0.54, z = -0.93, pitch = -90, yaw = 0, roll = 0 }
-local THUMB: Curve = { { 0, 0 }, { 0.035, 35 }, { 0.055, 30 }, { 0.1, 0 } } -- degrees down, done before the next shot
+local THUMB: Curve = { { 0, 0 }, { 0.035, 68 }, { 0.055, 60 }, { 0.1, 0 } } -- degrees down, done before the next shot
 local KICK: Curve = { { 0, 0 }, { 0.035, 12 }, { 0.1, 0 } }
 local BANG = 0.1 -- s its three wedges are at the fingertip
 
 local function fingerGuns(list: { Piece }, s: State)
 	local hold = if s.own then FINGER[s.gun or "StarterPistol"] or FINGER.StarterPistol else THEIR_FINGER
-	local size = (if s.own then 0.98 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
+	local size = (if s.own then 0.83 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
 	local kick, thumb = work(KICK, s), work(THUMB, s)
 	if not s.calm and s.did >= s.t then
 		thumb = at(THUMB, s.t - 0.3) -- one click as it lands
@@ -618,16 +645,17 @@ end
 -- for the second the card waits; then every heal is a heart. In your own view that is by the towel, off the crosshair.
 local TUB: Curve = { { 0, 0.8 }, { 0.12, 1.08 }, { 0.2, 0.97 }, { 0.3, 1 } } -- by how full it is
 local TUB_TALL: Curve = { { 0, 0.1 }, { 0.12, 1.25 }, { 0.2, 0.9 }, { 0.3, 1 } }
-local BEAT: Curve = { { 0, 0.3 }, { 0.08, 1.35 }, { 0.2, 0.92 }, { 0.32, 1 }, { 0.75, 1 }, { 0.95, 0.1 } }
+local BEAT: Curve = { { 0, 0.3 }, { 0.08, 1.35 }, { 0.16, 1.1 }, { 0.24, 1.2 }, { 0.6, 1.1 }, { 0.95, 0.1 } }
 local CURL: Curve = { { 0, 1 }, { 0.1, 1.25 }, { 0.35, 1 } }
 local HEART, SPLASH = 0.95, 0.35 -- s each is seen
--- The face to you: on the guns held out by the barrel the arm runs further away, its top turned aside
--- (degrees), and on the short one the towel slides to the elbow (`y`), out from behind the gun.
-local FACE: { [string]: { yaw: number, y: number } } = {
-	StarterPistol = { yaw = 0, y = -0.06 },
-	ChickenBlaster = { yaw = -55, y = -0.5 },
-	NoodleSniper = { yaw = -35, y = -0.06 },
+-- The face to you: on the guns held out by the barrel the arm runs away from you, so there the towel sits by the elbow
+-- (`y`), out from behind the gun, and tips its face back up at you (degrees).
+local FACE: { [string]: { pitch: number, yaw: number, y: number } } = {
+	StarterPistol = { pitch = 0, yaw = 0, y = -0.06 },
+	ChickenBlaster = { pitch = 45, yaw = -14, y = -1.1 },
+	NoodleSniper = { pitch = 34, yaw = -14, y = -0.7 },
 }
+local WAVE = 0.06 -- of the screen's height: a full bath along the bottom of your own view
 
 local function hotSpring(list: { Piece }, s: State)
 	local towel = put(list, "SpringTowel", "towel", "LeftForearm", 0.82 * grown(s, SLIP))
@@ -635,7 +663,7 @@ local function hotSpring(list: { Piece }, s: State)
 	towel.ay = -0.06
 	if s.own then
 		local face = FACE[s.gun or "StarterPistol"] or FACE.StarterPistol
-		towel.yaw, towel.ay = face.yaw, face.y
+		towel.pitch, towel.yaw, towel.ay = face.pitch, face.yaw, face.y
 	end
 	local bath = s.bath or 0
 	if bath <= 0 then
@@ -648,19 +676,21 @@ local function hotSpring(list: { Piece }, s: State)
 		water.y, water.sy = 0.04 + 0.38 * bath, 1
 		water.yaw = if s.calm then 0 else 14 * s.clock % 360
 	end
-	-- Your own tub is under you, so in your view the steam shows the wait: it rises as the tub fills
-	for side = -1, if s.phone then -1 else 1, 2 do
-		local steam = put(list, "SpringSteam", "steam" .. side, "body", 1.2)
-		if s.own then
-			steam.at = "screen"
-			steam.sx, steam.sy, steam.sz = 0.13, 0.13, 0.13
-			steam.x, steam.y = 0.5 + 0.455 * side, 1.01
-		else
+	if s.own then -- your own tub is under you, so in your view the bath rises along the bottom of the screen
+		local wave = put(list, "SpringWave", "wave", "screen", 1.06)
+		wave.x, wave.y = 0.5, 1.015 - (0.015 + WAVE) * bath
+		if not s.calm then
+			wave.x += 0.006 * math.sin(1.7 * s.clock)
+			wave.y += 0.003 * math.sin(2.9 * s.clock) * bath - 0.012 * (work(CURL, s) - 1)
+		end
+	else
+		for side = -1, if s.phone then -1 else 1, 2 do
+			local steam = put(list, "SpringSteam", "steam" .. side, "body", 1.2)
 			steam.x, steam.y, steam.z = 1.4 * side, 0.55, -0.2 * side
 			steam.yaw = 90 + 90 * side
+			steam.sy *= (0.15 + 0.85 * bath) * work(CURL, s)
+			steam.roll = if s.calm then 0 else 5 * math.sin(s.clock * 2.2 + side)
 		end
-		steam.sy *= (0.15 + 0.85 * bath) * work(CURL, s)
-		steam.roll = if s.calm then 0 else 5 * math.sin(s.clock * 2.2 + side)
 	end
 	if bath < 1 or s.did >= s.t or s.did >= HEART then
 		return
