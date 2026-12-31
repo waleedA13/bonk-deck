@@ -767,6 +767,7 @@ describe("AwardsScreen", function()
 		moving:show(AwardsPreview.summary("youWin", ME, "Me"), ME, 0)
 		at(AwardsMotion.HIT)
 		expect(find(body, "Crown").Image).toBe(AwardsScreen.Images.Mvp)
+		expect(find(body, "Crown").ImageRectOffset).toEqual(Vector2.zero) -- it moves first with the cheer
 		moving:hide()
 	end)
 
@@ -782,6 +783,7 @@ describe("AwardsScreen", function()
 
 	it("shows the calm picture of the winner's own crown under Reduced Motion", function()
 		local moving, at, body = crowned(true)
+		expect(find(body, "Crown").Image).toBe("rbxassetid://1")
 		for t = 0, 5 do
 			at(t)
 			expect(find(body, "Crown").Visible).toBe(true)
