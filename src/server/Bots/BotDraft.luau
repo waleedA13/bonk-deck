@@ -2,11 +2,12 @@
 -- How a bot drafts (#22), pure. Each bot gets one theme for the match and takes cards of that theme first, so its
 -- build reads at a glance (Vee): a Spray bot stacks fire rate and magazine, a Tank bot health, and so on. Off its
 -- theme it takes the rarest card; a Curse only when it trails the Leader (never one against itself), and still
--- after its own theme. Ties keep the offer order.
+-- after its own theme. Never a card of BotConfig.SkipCards. Ties keep the offer order.
 -- Spec: tests/unit/server/Bots/BotDraft.spec.luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
+local BotConfig = require(script.Parent.BotConfig)
 
 export type Theme = "Spray" | "Hitter" | "Tank" | "Mover"
 export type Context = {
@@ -71,8 +72,11 @@ function BotDraft.pickTheme(rng: Random): Theme
 	return THEMES[rng:NextInteger(1, #THEMES)]
 end
 
--- How much the bot wants `card`; nil: never (a Curse when it doesn't trail the Leader).
+-- How much the bot wants `card`; nil: never (one bots leave alone, or a Curse when it doesn't trail the Leader).
 local function score(card: CardTypes.Card, context: Context): number?
+	if BotConfig.SkipCards[card.id] then
+		return nil
+	end
 	local rarity = table.find(CardTypes.Rarities, card.rarity) or 0
 	if card.type == "Curse" then
 		return if context.leaderGap > 0 then CURSE_BONUS + rarity else nil

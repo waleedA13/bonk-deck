@@ -6,6 +6,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
+local BotConfig = require(ServerScriptService.Server.Bots.BotConfig)
+local BotSkins = require(ServerScriptService.Server.Bots.BotSkins)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -36,6 +38,7 @@ local sent: { [number]: Types.HandStatePayload } = {} -- the last hand each id w
 local plays: { string } = {}
 local cleared = 0
 local refusal: any = nil -- what the range and sight check says to every throw
+local rounds: HandRounds.Deps -- the fakes HandRounds runs on
 
 -- 25 upgrades, none twice in a row: enough for every deal of a match.
 local function upgrades(): { string }
@@ -143,7 +146,7 @@ beforeEach(function()
 		countPlay = function() end,
 		log = function() end,
 	})
-	HandRounds.use({
+	rounds = {
 		enabled = function()
 			return on
 		end,
@@ -157,7 +160,9 @@ beforeEach(function()
 		armed = function(id)
 			return armed[id] == true
 		end,
-	})
+		botCharacterCards = true,
+	}
+	HandRounds.use(rounds)
 end)
 
 afterEach(function()
@@ -554,12 +559,27 @@ describe("HandRounds bots", function()
 		HandService.give(BOT, { deck = {}, pile = {}, cards = cards, character = characterCard })
 	end
 
-	it("play every Upgrade in the hand, the character card too, and keep Curses", function()
+	it("play every Upgrade in the hand, with their switch on the character card too, and keep Curses", function()
 		bot({ "Zoomies", "ButterFingers", "ThiccSkin", "Zoomies" }, "HotSpring")
 		HandRounds.playAll(BOT, "Tank", NOW)
 		expect(#plays).toBe(4)
 		expect((HandService.handOf(BOT) :: any).cards).toEqual({ "ButterFingers" })
 		expect(character(BOT)).toBeNil()
+	end)
+
+	it("never play a character card with their switch off (#430), not even one a leaver left them", function()
+		rounds.botCharacterCards = false
+		bot({ "Zoomies", "ThiccSkin" }, "HotSpring")
+		HandRounds.playAll(BOT, "Tank", NOW)
+		expect(#plays).toBe(2)
+		expect(character(BOT)).toBe("HotSpring")
+	end)
+
+	it("never play Bubble Wrap Armor (#430), not even one a leaver left them", function()
+		bot({ "BubbleWrapArmor", "Zoomies" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		expect(plays).toEqual({ `{BOT} Zoomies` })
+		expect((HandService.handOf(BOT) :: any).cards).toEqual({ "BubbleWrapArmor" })
 	end)
 
 	it("play one weapon card, their theme's, and keep the other for a later round", function()
@@ -728,6 +748,10 @@ describe("HandRounds.defaults", function()
 		expect(defaults(nil).enabled()).toBe(true)
 	end)
 
+	it("takes the switch for the bots' character cards from BotConfig (#430)", function()
+		expect(defaults(nil).botCharacterCards).toBe(BotConfig.CharacterCards)
+	end)
+
 	it("reads the character card from the skin the server says the player wears", function()
 		expect(defaults(wearing("CapyBaraBa")).characterOf(ME)).toBe("HotSpring")
 		expect(defaults(wearing("Forge")).characterOf(ME)).toBe("PaperPlateArmor")
@@ -738,8 +762,23 @@ describe("HandRounds.defaults", function()
 		expect(defaults(wearing(nil)).characterOf(ME)).toBeNil()
 	end)
 
-	it("gives a bot no character card: bots wear no skin", function()
-		expect(defaults(nil).characterOf(BOT)).toBe("")
+	it("gives a bot the character card of the skin its next body gets (#430), and none without skins", function()
+		local bot = BotConfig.FirstId
+		expect(defaults(nil).characterOf(bot)).toBe("")
+		local skins, skin = Instance.new("Folder"), Instance.new("Model")
+		skins.Name, skin.Name = "Skins", "CapyBaraBa"
+		skin:SetAttribute("HeadOffset", 1.6) -- a usable skin (SkinService)
+		skin.Parent = skins
+		skins.Parent = ReplicatedStorage
+		local card, worn = defaults(nil).characterOf(bot), BotSkins.of(bot)
+		local gone = defaults(nil).characterOf(ME) -- a player who left the server: no bot, so no skin to settle
+		local kept = BotSkins.of(ME)
+		skins:Destroy()
+		BotSkins.forget(bot)
+		expect(card).toBe("HotSpring")
+		expect(worn).toBe("CapyBaraBa")
+		expect(gone).toBe("")
+		expect(kept).toBeNil()
 	end)
 
 	it("sees a card weapon already in slot 2, so a bot keeps its own weapon card", function()
@@ -777,6 +816,22 @@ describe("HandRounds.defaults", function()
 			expect(#deck).toBe(Config.Deck.MinCards)
 			expect((DeckRules.check(deck, owned))).toBe(true)
 		end
+	end)
+
+	it("leaves Bubble Wrap Armor out of a bot's deck (#430), not out of the one a player gets", function()
+		local function copies(id: number): number
+			local found = 0
+			for _ = 1, 20 do
+				local deck = defaults(wearing(nil)).deckOf(id)
+				expect(#deck).toBe(Config.Deck.MinCards)
+				for _, cardId in deck do
+					found += if cardId == "BubbleWrapArmor" then 1 else 0
+				end
+			end
+			return found
+		end
+		expect(copies(BotConfig.FirstId)).toBe(0)
+		expect(copies(ME) > 0).toBe(true)
 	end)
 end)
 
