@@ -19,8 +19,8 @@ export type Sound = {
 	layers: { Sound }?, -- played with this one; one take each is enough, variety comes from the first layer
 }
 
--- Titles as the Creator Store gives them (looked up 2026-12-23, MomentSounds' 2026-12-28; each one ends in "(SFX)" and
--- loaded in Studio).
+-- Titles as the Creator Store gives them (looked up 2026-12-23, MomentSounds' 2026-12-28 to 31; each one ends in "(SFX)"
+-- and loaded in Studio).
 local TITLES: { [number]: string } = table.freeze({
 	[9113248780] = "Bag Grab Quick 2",
 	[9113250227] = "Bag Grab Quick 11",
@@ -45,7 +45,9 @@ local TITLES: { [number]: string } = table.freeze({
 	[9114035590] = "Deck Of Cards 6",
 	[9114035710] = "Deck Of Cards 9",
 	[9114036220] = "Deep Impacts 1",
+	[9114058992] = "Desk Bell Rings 7",
 	[9114348888] = "Envelope Slam Down 16",
+	[9114447920] = "Fish Flop Gooshy 6",
 	[9114578351] = "Giant Pvc Pipe Big Rubber Mallet Hits 6",
 	[9116329927] = "Low Impacts 2",
 	[9116384799] = "Magic Burst 2",
@@ -62,6 +64,7 @@ local TITLES: { [number]: string } = table.freeze({
 	[9117969687] = "Punch Kit Beefy Hit 2",
 	[9117969717] = "Punch Kit Beefy Hit 3",
 	[9117969878] = "Punch Kit Beefy Hit 4",
+	[9118058012] = "Rat Squeaks 15",
 	[9119061631] = "Sharp Punch 8",
 	[9119447936] = "Sparkle Bell Tree Wind Chimes 1",
 	[9119580104] = "Stapler Reverberant 1",

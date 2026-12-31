@@ -1,7 +1,8 @@
 --!strict
 -- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
 -- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
--- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30.
+-- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30, the
+-- shop's two (#451) from 2026-12-31.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
@@ -10,29 +11,23 @@ local SoundRecipe = require(script.Parent.SoundRecipe)
 
 local stack = SoundRecipe.stack
 
--- SoundRecipe's source line has the day of its first recipes; these are from another day.
-local function clip(
-	takes: { { number } },
-	speed: number | { number },
-	length: number,
-	delay: number?
-): SoundRecipe.Sound
-	local sound = SoundRecipe.clip(takes, speed, length, delay)
-	sound.source = string.gsub(sound.source, "2026%-12%-23", "2026-12-28")
-	return sound
+-- SoundRecipe's source line has the day of its first recipes; these are from other days.
+local function pickedOn(day: string)
+	return function(
+		takes: { { number } },
+		speed: number | { number },
+		length: number,
+		delay: number?
+	): SoundRecipe.Sound
+		local sound = SoundRecipe.clip(takes, speed, length, delay)
+		sound.source = string.gsub(sound.source, "2026%-12%-23 %(#181%)", day)
+		return sound
+	end
 end
 
--- The same for #28's.
-local function clip28(
-	takes: { { number } },
-	speed: number | { number },
-	length: number,
-	delay: number?
-): SoundRecipe.Sound
-	local sound = SoundRecipe.clip(takes, speed, length, delay)
-	sound.source = string.gsub(sound.source, "2026%-12%-23 %(#181%)", "2026-12-30 (#28)")
-	return sound
-end
+local clip = pickedOn("2026-12-28 (#181)")
+local clip28 = pickedOn("2026-12-30 (#28)")
+local clip451 = pickedOn("2026-12-31 (#451)")
 
 local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	-- air first and foremost, then a cloth flap for the body and a slow swing for some weight; loudest 0.05 s in
@@ -157,6 +152,15 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 		clip28({ { 9125514525, 0.5, 0 } }, 0.8, 0.323, 0.17),
 		clip28({ { 9125514525, 0.2, 0 } }, 1.5, 0.15, 0.42),
 		clip28({ { 9114024181, 0.4, 0.001 } }, 1.15, 0.9, 0.42),
+	}),
+	-- Capy's hand on the counter's bell: ding-ding, where the knockout bell rings once
+	ShopBell = stack(clip451({ { 9114058992, 5.56, 0.067 } }, 1, 0.14), true, {
+		clip451({ { 9114058992, 6.94, 0.067 } }, 1.06, 0.954, 0.15),
+	}),
+	-- the cheese crown lands: a clonk with something wet in it, then its mouse squeaks. Meant to play with AwardsWin
+	BigCheese = stack(clip451({ { 9116546067, 0.5, 0 } }, 0.9, 0.18), true, {
+		clip451({ { 9114447920, 0.71, 0.179 } }, 1, 0.2, 0.01),
+		clip451({ { 9118058012, 9.52, 0.658 } }, 1.25, 0.437, 0.08),
 	}),
 }
 
