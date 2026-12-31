@@ -16,9 +16,8 @@ CurseModel.SPLAT_SPACING = 3 -- studs
 CurseModel.SPLAT_INTERVAL = 0.2 -- s
 CurseModel.SPLAT_LIFE = 3 -- s
 CurseModel.SPLAT_POOL = 16
--- Each splat wears an Ink ring this share of its radius (#145), so it reads by brightness, not only by colour:
--- curse green on a sunlit lawn or the cream floor is about 1.1 to 1.2, and gameplay colours need MIN_CONTRAST.
-CurseModel.SPLAT_EDGE = 0.15
+-- Curse green on a sunlit lawn or the cream floor is about 1.1 to 1.2, and gameplay colours need this: hence the drawn
+-- splats' Ink edge (#145).
 CurseModel.MIN_CONTRAST = 3
 
 CurseModel.MAX_PIPS = 2 -- Butter Fingers slows the next 2 reloads

@@ -12,6 +12,7 @@ local CalloutRules = {}
 
 CalloutRules.MIN_SECONDS = 1.8 -- how long the shortest line stays up
 CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (about 17), a fight is going on
+CalloutRules.STORM_READ = 1 -- s outside the circle: less is a slip over its edge, nobody has read the line yet
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
 CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1
 CalloutRules.TEXT = table.freeze({ 22, 20 }) -- text size at HUD scale 1, in one row and in two (a phone)
@@ -32,6 +33,7 @@ CalloutRules.PRIORITY = table.freeze({
 	RoundNoWinner = 6,
 	RoundWin = 6,
 	MatchWin = 7,
+	Storm = 8,
 } :: { [string]: number })
 
 -- The icon beside the words (Lucas: no English).
@@ -42,6 +44,7 @@ CalloutRules.ICONS = table.freeze({
 	RoundNoWinner = "Mop",
 	MatchWin = "Trophy",
 	LeaderCursed = "Curse",
+	Storm = "Storm",
 } :: { [string]: string })
 
 export type Line = {
@@ -53,6 +56,7 @@ export type Line = {
 CalloutRules.LINES = {
 	LeaderDown = { { text = "Leader down! Clean-up on aisle one." } },
 	RoundStart = {
+		{ text = "Last one standing wins!" }, -- first, so a new player's first round says how to win (#28)
 		{ text = "Trays up. Bonk!" },
 		{ text = "Lunch rush! Go, go, go!" },
 	},
@@ -69,12 +73,15 @@ CalloutRules.LINES = {
 		{ text = "Leader, you've been cursed. No refunds!" },
 		{ text = "Somebody ordered a curse!" },
 	},
+	Storm = { { text = "STORM! Get inside the circle!" } },
 } :: { [string]: { Line } }
 
 export type State = {
 	phase: string?,
 	rotation: { [string]: number },
 	pending: { event: string, at: number }?,
+	stormSince: number?, -- since when you stand outside the circle
+	stormKnown: boolean?, -- you found the way back once: the line has done its job
 }
 
 function CalloutRules.new(): State
@@ -112,6 +119,21 @@ function CalloutRules.roundState(state: State, payload: any): string?
 		return "MatchWin"
 	end
 	return nil
+end
+
+-- Whether the storm's line is for you now: you are `alive` and `out` of the circle, and never found the way back before
+-- (#28). A knockout or a round that ends out there teaches nothing.
+function CalloutRules.storm(state: State, out: boolean, alive: boolean, now: number): boolean
+	if state.stormKnown then
+		return false
+	elseif out and alive then
+		state.stormSince = state.stormSince or now
+		return true
+	end
+	local since = state.stormSince
+	state.stormSince = nil
+	state.stormKnown = alive and since ~= nil and now - since >= CalloutRules.STORM_READ
+	return false
 end
 
 -- The next line for `event`, rotating; meme lines are skipped when Meme Mode is off.
@@ -184,9 +206,10 @@ function CalloutRules.seconds(text: string): number
 	return math.max(CalloutRules.MIN_SECONDS, #text / CalloutRules.READ_SPEED)
 end
 
--- Whether what is up gives way to `event`. Only to the match win: the match is over, what was up is old news.
+-- Whether what is up gives way to `event`. Only to the match win, because what was up is old news then, and to the
+-- storm, which costs you health every half second.
 function CalloutRules.givesWay(event: string): boolean
-	return event == "MatchWin"
+	return event == "MatchWin" or event == "Storm"
 end
 
 -- One waiting slot: the most important callout wins it.
