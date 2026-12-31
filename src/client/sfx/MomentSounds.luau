@@ -114,10 +114,11 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	BananaPlop = stack(clip28({ { 9113663566, 0.35, 0.095 } }, 0.8, 0.12), true, {
 		clip28({ { 9113537810, 0.22, 0.034 } }, 0.9, 0.093),
 	}),
-	-- the peel zips out from under a foot, air, and a small bounce at the end
-	BananaSlip = stack(clip28({ { 9113836375, 0.9, 0.35 } }, 1.25, 0.227), true, {
-		clip28({ { 9120972321, 0.5, 0.036 } }, 1.3, 0.26, 0.03),
-		clip28({ { 9113863640, 0.3, 0 } }, 1.7, 0.161, 0.1),
+	-- the peel zips out from under a foot, air, and a small bounce at the end; on average as loud as your own shot, or
+	-- the match music covers somebody else's, which plays at HitFeel.OTHER_VOLUME
+	BananaSlip = stack(clip28({ { 9113836375, 1.8, 0.35 } }, 1.25, 0.227), true, {
+		clip28({ { 9120972321, 1, 0.036 } }, 1.3, 0.26, 0.03),
+		clip28({ { 9113863640, 0.6, 0 } }, 1.7, 0.161, 0.1),
 	}),
 	-- twice a second while you stand in the storm, so short and the quietest here: a hiss and a dull knock
 	StormHurt = stack(

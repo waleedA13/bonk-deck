@@ -199,9 +199,12 @@ function Callouts.start(standIn: Instance?)
 end
 
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
+-- Not behind the main menu, which switches the layer off: nobody reads it there, and its line would be used up (#28).
 function Callouts.call(event: string)
-	CalloutRules.offer(state, event, os.clock())
-	showNext()
+	if gui == nil or gui.Enabled then
+		CalloutRules.offer(state, event, os.clock())
+		showNext()
+	end
 end
 
 function Callouts.onKnockout(payload: any, leader: number?)
