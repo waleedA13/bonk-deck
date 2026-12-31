@@ -559,3 +559,26 @@ version 290: tags Spawn 6, BotNode 88, StormCenter 3, KillFloor 1; 32 cover, has
 1,500; 88 nodes, 191 links, 0 one-way, 0 blocked; 1,155 dressing parts, 289 MeshParts, none colliding; 0 unions,
 0 lights, 25 Neon; check_map problems 0. The kit triangle estimate rises by about 23k to about 373k (old hedges
 16,684 for the four copies, new 39,672).
+
+Set 17 (2026-12-26, uploaded, not placed): the four playable pieces of #101 (models: #368). `kit2_set17.py`
+loads kit2_set16.py as a module and changes no earlier module. `--export17` writes
+`grandmas_backyard_map_meshes_17.glb` (md5 `b21f95bbff5fab2203c5d0cdde728688`, 373,560 bytes) with
+`manifest_17.json`: `TrampolineFrame` (1,666 triangles), `TrampolineMat` (338), `SprinklerWhale` (1,204),
+`GnomeTurretBase` (124), `GnomeTurretBody` (2,186) and `GnomeTurretPlateTrim` (208), 5,726 together, 7,730 on the map
+with the second trampoline. Looks picked by the owner: classic trampoline, pot whale, flowerpot gnome.
+The split follows the pieces' scripts: the mat is its own mesh, the highest point (1.04) and has 0.5 studs free under
+it; the whale's box is centred on its blowhole, because the ring is drawn round the box middle; the gnome's body turns
+about its box middle, so that is the pot's axis, with the cannon's mouth on -Z. The gnome stands 2.35 west of its spot
+and the plate 1.5 east of it, so both stay inside the 8-stud circle while the body turns. The plate is a plain pink
+part (radius 2.3, top 0.11), because its colour pulses; the trim is only its stone rim and footprints. The script
+fails if a size, a colour distance or one of these centres is off.
+Uploaded 2026-12-26 as Model `GrandmasBackyardMapMeshes17`, asset id `78934811042630` (Risotto Games group, moderation
+Approved, revision 1). Mesh ids: TrampolineFrame `71482259291523`, TrampolineMat `120109503942830`, SprinklerWhale
+`97217163446589`, GnomeTurretBase `110700808156322`, GnomeTurretBody `75702538643029`, GnomeTurretPlateTrim
+`136197698567174`. Sizes read back in Studio match `manifest_17.json`, with no rotation and no pivot offset.
+`place_set17.luau` places them (run in Studio, Edit): it builds the four pieces in `03_Hooks/Interactives` with their
+tags, `Kind`, invisible colliders and Box collision, and replaces that folder when run again. If anything is missing it
+stops before it touches the old folder. The trampoline frame stands 0.03 up, so the dark disc under it keeps 0.035 from
+the mown stripes. Two things to know:
+`CollisionFidelity` is lost on a MeshPart whose Model is not in the place yet, so the script sets it last; and the
+frame and the plate trim get a grey part colour, because plain white glows in this map's sun.
