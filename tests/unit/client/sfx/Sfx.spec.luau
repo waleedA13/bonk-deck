@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local sfx = StarterPlayer.StarterPlayerScripts.Client.sfx
@@ -65,6 +66,31 @@ describe("Sfx.bus", function()
 	it("gives the effects and the music a fader each, at their sliders' defaults", function()
 		expect(Sfx.bus("Sfx").Volume).toBeCloseTo(0.8, 5)
 		expect(Sfx.bus("Music").Volume).toBeCloseTo(0.64, 5) -- squared, so the slider feels even
+	end)
+end)
+
+-- Roblox makes everybody's steps, jumps and landings as Sounds in their root part, outside the mixer (#28).
+describe("Roblox's own character sounds", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	local function level(sound: Sound): number
+		local group = sound.SoundGroup
+		return if group then group.Volume else 1
+	end
+
+	it("follow the effects' slider, those of a body that was there first and of one that comes later", function()
+		local first, later = Instance.new("Sound"), Instance.new("Sound")
+		first.Parent = Workspace
+		Sfx.preload()
+		later.Parent = Workspace
+		task.wait() -- Workspace can tell of it a moment later
+		local levels = { level(first), level(later) }
+		first:Destroy()
+		later:Destroy()
+		expect(levels[1]).toBeCloseTo(0.8, 5)
+		expect(levels[2]).toBeCloseTo(0.8, 5)
 	end)
 end)
 
