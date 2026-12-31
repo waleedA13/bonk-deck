@@ -373,7 +373,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				Sfx.play("BubblePop")
 			end
 			if cardId == "PaperPlateArmor" and humanoid then
-				CardWearLook.plates(look, humanoid.Health, humanoid.MaxHealth, now)
+				CardWearLook.plates(look, humanoid.Health, now)
 			elseif cardId == "HotSpring" and humanoid then
 				CardWearLook.soak(look, root.Position, humanoid.Health, now, dt)
 			end

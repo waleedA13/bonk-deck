@@ -523,7 +523,7 @@ describe("CardWearLook", function()
 			SpringTowel = 724,
 			SpringHeart = 280,
 			SpringSteam = 110,
-			SpringDrop = 30,
+			SpringDrop = 24,
 		}
 		local moments: { any } = {
 			{ did = 99 },
@@ -548,7 +548,7 @@ describe("CardWearLook", function()
 	it("Paper Plate Armor: four plates are the 40 extra health, and one goes for every ten lost", function()
 		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
 		local function plates(health: number, now: number): { left: number, lost: boolean }
-			local lost = CardWearLook.plates(look, health, 140, now)
+			local lost = CardWearLook.plates(look, health, now)
 			return { left = look.left, lost = lost }
 		end
 		expect(plates(140, 1)).toEqual({ left = 4, lost = false })
@@ -562,9 +562,12 @@ describe("CardWearLook", function()
 		expect(plates(125, 6)).toEqual({ left = 3, lost = false }) -- healed: they come back
 		expect(look.by).toBe(-3)
 		expect(look.did).toBe(6)
-		-- A Curse or another card may change the whole health: the plates are always the top 40 of it
-		CardWearLook.plates(look, 200, 200, 7)
-		expect(look.left).toBe(4)
+		-- Put on while you are hurt (70 and the card's 40) it is whole too: the plates are the next 40 you would lose
+		look = { from = 0, did = -math.huge, run = 0, own = true }
+		expect(plates(110, 7)).toEqual({ left = 4, lost = false })
+		expect(plates(90, 8)).toEqual({ left = 2, lost = true })
+		plates(140, 9) -- healed over that: again the top 40
+		expect(plates(130, 10)).toEqual({ left = 3, lost = true })
 	end)
 
 	it(
@@ -637,7 +640,10 @@ describe("CardWearLook", function()
 			expect(part("FoamThumb", 99).at).toBe("LeftHand")
 			expect(part("FoamMitt", 99).at).toBe("RightHand")
 			expect(howMany("FingerGuns", "FoamCuff", { own = own })).toBe(2)
-			expect(apart("FoamThumb", 0.035)).toBeGreaterThan(28)
+			local function gap(did: number): number -- between the thumb and the finger's hand
+				return math.deg(math.acos(math.clamp(up(part("FoamThumb", did)):Dot(up(part("FoamGun", did))), -1, 1)))
+			end
+			expect(gap(0.035) - gap(99)).toBeGreaterThan(28)
 			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
 			expect(apart("FoamThumb", 0.11)).toBeLessThan(2) -- ready again for a gun that fires 30 % faster
 			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)

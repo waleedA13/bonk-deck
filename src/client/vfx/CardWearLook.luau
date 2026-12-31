@@ -766,7 +766,7 @@ end
 
 -- What a card left on a player: `from` is when the gun changed, `did` when the card last did its work, `again` when
 -- another copy of the card lands. Bubble Wrap Armor also has `left` and `by` (State) and `full`, its whole shield, Paper
--- Plate Armor the first two, Hot Spring `bath` (State), `spot`, `moved` and `health` (`soak`).
+-- Plate Armor the first two and `under`, the health below its plates, Hot Spring `bath` (State), `spot`, `moved` and `health` (`soak`).
 export type Worn = {
 	from: number,
 	again: number?,
@@ -781,6 +781,7 @@ export type Worn = {
 	spot: Vector3?,
 	moved: number?,
 	health: number?,
+	under: number?,
 }
 
 -- The server's shield number for the player who wears Bubble Wrap Armor: less of it pops bubbles (true), more fills them again.
@@ -797,11 +798,13 @@ function CardWearLook.shield(look: Worn, shield: number, now: number): boolean
 	return left < before
 end
 
--- The health of the player who wears Paper Plate Armor. Its plates are the top 40 of their whole health, whatever else is
--- in it: true when some were lost.
-function CardWearLook.plates(look: Worn, health: number, whole: number, now: number): boolean
+-- The health of the player who wears Paper Plate Armor. Its plates are the next 40 they would lose, counted from the most
+-- they had with it on, so it is whole when a hurt player puts it on too: true when some were lost.
+function CardWearLook.plates(look: Worn, health: number, now: number): boolean
 	local before = look.left
-	local left = math.ceil(math.clamp(health - (whole - EXTRA), 0, EXTRA) / EXTRA * PLATES)
+	local under = math.max(look.under or 0, health - EXTRA)
+	local left = math.ceil(math.clamp(health - under, 0, EXTRA) / EXTRA * PLATES)
+	look.under = under
 	look.left = left
 	if before and left ~= before then
 		look.by, look.did = before - left, now
