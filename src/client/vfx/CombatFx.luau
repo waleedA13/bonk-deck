@@ -33,6 +33,8 @@ CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff or a hi
 local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
 local SPLAT_SIZE = 2 -- the same for a hit's splat, whose spikes fill nine tenths of it
 local HEAVY = 1.3 -- times as big: the splat of a heavy hit
+local RING_SIZE = 6.5 -- a heavy hit's ring, opened all the way
+local RING_VIEW = 0.32 -- of the view's height: the widest that ring is drawn. Unheld it was three times as high as the screen at 3 studs.
 local BELOW = 0.35 -- times SPLAT_SIZE, how far your own hit's splat sits under the hit marker's X. At none both ran into one white clump (Studio, Galaxy A06).
 local MUZZLE_SIZE = 0.64 -- a shot's splat at its biggest
 local OWN_VIEW = 0.2 -- of the view's height: your own shot's splat. A quarter reaches the crosshair from the noodle's muzzle.
@@ -282,6 +284,15 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.5,
 		pool = 3,
 		bursts = {
+			confetti("Gold", W.ButterWall, 4),
+			confetti("Sky2", W.SkyTable, 3),
+		},
+	} :: Recipe,
+	-- The heavy hit's ring, apart from HitHeavy because it alone is held to RING_VIEW.
+	HitRing = {
+		life = 0.26,
+		pool = 3,
+		bursts = {
 			{
 				name = "Ring",
 				image = "Ring",
@@ -293,7 +304,7 @@ local Recipes: { [string]: Recipe } = {
 					Size = NumberSequence.new({
 						NumberSequenceKeypoint.new(0, 0.5),
 						NumberSequenceKeypoint.new(0.35, 5),
-						NumberSequenceKeypoint.new(1, 6.5),
+						NumberSequenceKeypoint.new(1, RING_SIZE),
 					}),
 					Texture = CombatFx.RING_SPRITE,
 					Transparency = NumberSequence.new({
@@ -304,8 +315,6 @@ local Recipes: { [string]: Recipe } = {
 					ZOffset = 1.5,
 				},
 			},
-			confetti("Gold", W.ButterWall, 4),
-			confetti("Sky2", W.SkyTable, 3),
 		},
 	} :: Recipe,
 	-- The heavy hit's speed lines, apart from HitHeavy so Reduce Motion can leave them out. The hit point is where the
@@ -572,12 +581,13 @@ local function viewHeight(position: Vector3, cameraPosition: Vector3, fov: numbe
 	return 2 * (position - cameraPosition).Magnitude * math.tan(math.rad(fov / 2))
 end
 
--- How many times its size to draw a particle of `size` (half its width, in studs), so close by it stays inside VIEW_MAX.
-local function fitted(position: Vector3, cameraPosition: Vector3?, fov: number?, size: number): number
+-- How many times its size to draw a particle of `size` (half its width, in studs), so close by it stays inside `share` of
+-- the view's height (VIEW_MAX without one).
+local function fitted(position: Vector3, cameraPosition: Vector3?, fov: number?, size: number, share: number?): number
 	if cameraPosition == nil then
 		return 1
 	end
-	return math.min(1, CombatFx.VIEW_MAX * viewHeight(position, cameraPosition, fov or 70) / (2 * size))
+	return math.min(1, (share or CombatFx.VIEW_MAX) * viewHeight(position, cameraPosition, fov or 70) / (2 * size))
 end
 
 local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
@@ -621,6 +631,8 @@ function CombatFx.playHit(
 	if played and heavy then
 		if not sparked then
 			play("HitHeavy", CFrame.new(position), important, cameraPosition)
+			local ring = fitted(position, cameraPosition, fov, RING_SIZE, RING_VIEW)
+			play("HitRing", CFrame.new(position), important, cameraPosition, nil, ring)
 		end
 		if not still then
 			play("HitLines", CFrame.new(position), important, cameraPosition)
