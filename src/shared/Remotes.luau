@@ -249,8 +249,9 @@ return table.freeze({
 	-- Shop (#450) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.ShopStatePayload). Which shop items that player owns ("Unknown" while Roblox hasn't
-	-- answered) and which are equipped. Sent when their save has loaded, each time an item's state changes, and as the
-	-- answer to every EquipShopItem under the rate limit. Before the first one, nothing is known: the page waits.
+	-- answered) and which are equipped. Sent when their save has loaded, and from then on each time an item's state
+	-- changes and as the answer to every EquipShopItem under the rate limit. Before the first one, nothing is known: the
+	-- page waits.
 	-- After a purchase prompt: bought sends "Unknown" at once, then the result once Roblox confirms it. Cancelled sends
 	-- nothing, unless Roblox says they own it already. So on PromptGamePassPurchaseFinished with true the page takes BUY
 	-- away itself and goes by the next ShopState; with false it leaves everything as it was.
