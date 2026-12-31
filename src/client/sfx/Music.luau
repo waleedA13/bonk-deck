@@ -69,6 +69,9 @@ function Music.start()
 			player.Name = name
 			player.Asset = track.id
 			player.Looping = track.looped
+			if track.loopEnd then
+				player.LoopRegion = NumberRange.new(0, track.loopEnd)
+			end
 			player.Volume = 0
 			local wire = Instance.new("Wire")
 			wire.SourceInstance = player

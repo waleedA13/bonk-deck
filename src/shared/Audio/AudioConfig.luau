@@ -19,6 +19,7 @@ export type Track = {
 	bus: string, -- "Music" or "Ambience"; both follow the Music slider
 	volume: number,
 	looped: boolean,
+	loopEnd: number?, -- s: where it starts over, for a file that ends in silence
 }
 
 AudioConfig.Tracks = {
@@ -27,8 +28,9 @@ AudioConfig.Tracks = {
 		search = "quirky comedy",
 		source = "Creator Store, Roblox-licensed (APM Music, uploaded by APMOfficial), Blu Can Swing 60, album QUIRKY COMEDY (Juice Music), 61.3 s; picked by shakoifish-dotcom, 2026-12-12",
 		bus = "Music",
-		volume = 0.5,
+		volume = 0.25, -- about as loud as the menu's theme, and under shots, hits and reloads (metered 2026-12-30)
 		looped = true,
+		loopEnd = 59.2,
 	},
 	CafeteriaAmbience = {
 		id = "rbxassetid://9112875348",
