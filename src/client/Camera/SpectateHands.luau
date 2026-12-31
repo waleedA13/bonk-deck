@@ -27,7 +27,8 @@ local ViewmodelMath = require(viewmodel.ViewmodelMath)
 local SpectateHands = {}
 
 local SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the gun model's own studs to studs as drawn
-local SKIN_HAND = 0.53 -- studs across, the widest of our skins'
+local SKIN_HAND = 0.55 -- studs across, just over the widest of our skins' (0.53)
+local SHOT_WITH = "SpectateShotWith" -- on a body, on this client only: the gun of its last shot
 local STILL = ViewmodelMath.newPose() -- the gun at rest, for the swap
 
 type Hands = {
@@ -42,7 +43,6 @@ local weapon = WeaponConfig.DefaultWeaponId :: string
 local swap = ViewmodelMath.newSwap()
 local kickAt, kickBoosted = -math.huge, false
 local pose, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
-local shotWith: { [Model]: string } = setmetatable({}, { __mode = "k" }) :: any -- by body, for who has no `Weapon`
 
 -- Takes the hands away and forgets whose they were.
 function SpectateHands.clear()
@@ -61,12 +61,17 @@ end
 -- Nil while an arm part is still loading: the next frame tries again.
 local function build(body: Model, id: string): Hands?
 	local at = ViewmodelArms.POSES[id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]
-	-- A bot's plain body has arms twice as thick as a skin's: they would hide the gun.
-	local hand = body:FindFirstChild("RightHand")
-	local wide = if hand and hand:IsA("BasePart") then math.max(hand.Size.X / SKIN_HAND, 1) else 1
-	local arms = ViewmodelArms.build(body, at, Viewmodel.ARMS_SIZE / wide)
+	local arms = ViewmodelArms.build(body, at, Viewmodel.ARMS_SIZE)
 	if not arms then
 		return nil
+	end
+	-- A bot's plain body has arms twice as thick as a skin's, and they hid the gun. Thinner, not shorter: their ends
+	-- would show.
+	local thin = SKIN_HAND * Viewmodel.ARMS_SIZE / (arms:FindFirstChild("RightHand") :: BasePart).Size.X
+	for _, part in arms:GetChildren() do
+		if thin < 1 and part:IsA("BasePart") then
+			part.Size *= Vector3.new(thin, 1, thin)
+		end
 	end
 	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
 	local source = weapons and weapons:FindFirstChild(id)
@@ -115,7 +120,9 @@ function SpectateHands.draw(camera: Camera, clock: number, body: Model?, signals
 		return
 	end
 	local told = signals:GetAttribute("Weapon")
-	local held = if type(told) == "string" then told else shotWith[body] or WeaponConfig.DefaultWeaponId
+	local held = if type(told) == "string"
+		then told
+		else (body:GetAttribute(SHOT_WITH) :: string?) or WeaponConfig.DefaultWeaponId
 	if body ~= watched then
 		SpectateHands.clear()
 		watched, weapon = body, held
@@ -157,7 +164,7 @@ function SpectateHands.shot(shot: Types.ShotFiredPayload, body: Model?, clock: n
 	if not body or not WeaponConfig.Weapons[shot.weaponId] then
 		return
 	end
-	shotWith[body] = shot.weaponId
+	body:SetAttribute(SHOT_WITH, shot.weaponId)
 	if body == watched then
 		kickAt, kickBoosted = clock, shot.boosted == true
 	end

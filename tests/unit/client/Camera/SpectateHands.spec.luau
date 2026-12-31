@@ -216,8 +216,8 @@ describe("SpectateHands.draw", function()
 		expect(CardPieceFx.gun()).toBeNil()
 	end)
 
-	it("draws a plain body's thick arms no wider than a skin's, so the gun shows", function()
-		local function handWidth(size: number): number
+	it("draws a plain body's thick arms about as thin as a skin's and as long as they are, so the gun shows", function()
+		local function hand(size: number): Vector3
 			local body = fighter()
 			for _, part in body:GetChildren() do
 				if part:IsA("BasePart") then
@@ -225,11 +225,12 @@ describe("SpectateHands.draw", function()
 				end
 			end
 			SpectateHands.draw(camera, 1, body, body)
-			return (shown() :: any).Arms.RightHand.Size.X
+			return (shown() :: any).Arms.RightHand.Size
 		end
-		local skin = handWidth(0.53)
-		expect(handWidth(0.98)).toBeCloseTo(skin, 3)
-		expect(handWidth(0.4)).toBeCloseTo(skin * 0.4 / 0.53, 3)
+		local skin, plain = hand(0.53), hand(0.98)
+		expect(math.abs(plain.X / skin.X - 1) < 0.05).toBe(true)
+		expect(plain.Y).toBeCloseTo(skin.Y, 3)
+		expect(hand(0.4).X).toBeCloseTo(skin.X * 0.4 / 0.53, 3) -- a skin keeps its own
 	end)
 
 	it("waits for arms that are still loading", function()
