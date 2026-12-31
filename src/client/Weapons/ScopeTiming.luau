@@ -22,7 +22,7 @@ local ZOOM_SECONDS = 0.12 -- in, and out
 local ZOOM_CHASE = 0.033 -- seconds
 local ZOOM_PAST = 0.03
 
-local DARK = 0.35 -- how much darker the screen outside the ring gets
+local DARK = 0.45 -- how much darker the screen outside the ring gets: #312 has 0.35, shakoifish-dotcom asked for a bit more
 local DARK_WAIT = 0.1 -- seconds after the ring has closed, so quick taps don't darken the screen
 local DARK_IN = 0.25
 local DARK_OUT = 0.12
@@ -41,7 +41,7 @@ export type Scope = {
 	-- What to draw
 	amount: number, -- 0 the normal view, 1 the ring is closed; the gun and the ring follow it
 	zoom: number, -- 0 to 1, for the field of view and the turning speed
-	dark: number, -- 0 to 0.35, over the screen outside the ring
+	dark: number, -- 0 to 0.45, over the screen outside the ring
 	lid: number, -- 0 to 1, the lid down for a reload you stay zoomed in for
 	blink: number, -- 0 to 1, the lid's blink after a shot you stay zoomed in for
 	bonk: number?, -- 0 to 1, how far the fist's bonk is; nil: none
@@ -225,6 +225,12 @@ end
 -- The camera's field of view: `normal` is the player's own setting, `zoomed` the weapon's scope.
 function ScopeTiming.fieldOfView(scope: Scope, normal: number, zoomed: number): number
 	return normal + (zoomed - normal) * scope.zoom
+end
+
+-- How much slower to turn than at `normal`: the zoom's own ratio, so aim feels the same on screen, times the player's
+-- `sensitivity` for the scope. It comes in with the zoom, in one ease: two would go past the end on the way.
+function ScopeTiming.turnRatio(scope: Scope, normal: number, zoomed: number, sensitivity: number): number
+	return 1 + (zoomed / normal * sensitivity - 1) * scope.zoom
 end
 
 return ScopeTiming

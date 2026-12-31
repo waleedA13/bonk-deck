@@ -1,8 +1,8 @@
 --!strict
 -- Camera turning on touch and gamepad (#18), right after Roblox's camera has moved each frame:
 --   the Sensitivity setting (the mouse gets it through MouseDeltaSensitivity instead)
---   the scope's zoom ratio, so a gamepad turns as slowly as the mouse does while the Noodle Sniper is scoped
---     and full speed again once the scope ends; the Scope sensitivity setting on top, for the mouse too
+--   the scope's zoom ratio (Scope.turnRatio), so a gamepad turns as slowly as the mouse does while the Noodle Sniper
+--     is scoped and full speed again once the scope ends; the Scope sensitivity setting is in it
 --   auto-fire on touch (AutoFire setting): presses Combat.Fire, through its own Scriptable binding, while the
 --     crosshair is on a visible target.
 -- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
@@ -22,13 +22,13 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local Fighters = require(script.Parent.Parent.Fighters)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local Scope = require(script.Parent.Parent.Weapons.Scope)
 local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
 local AimRules = require(script.Parent.AimRules)
 local TouchControls = require(script.Parent.TouchControls)
 
 local CHEST_HEIGHT = 1 -- above the root part: the point auto-fire checks on a target
 local BODY_WIDTH = AimRules.Config.BodyWidth
-local SCOPE_TOLERANCE = 0.5 -- degrees of field of view: scoped means at the weapon's scope zoom
 -- A mouse turned the camera last, even if PreferredInput still says Touch or Gamepad (a touch laptop, a pad
 -- plugged into a PC): no turn scaling and no auto-fire for it.
 local MOUSE_INPUTS = {
@@ -129,16 +129,6 @@ function AimController.start()
 		local weaponId = player:GetAttribute("Weapon")
 		local stats = WeaponConfig.Weapons[if typeof(weaponId) == "string" then weaponId else ""]
 			or WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId]
-		local scoped = stats.scopeFieldOfView ~= nil
-			and math.abs(camera.FieldOfView - stats.scopeFieldOfView) < SCOPE_TOLERANCE
-		-- How much slower to turn while zoomed in: the zoom ratio, times the Scope sensitivity setting.
-		local scopeRatio = if scoped
-			then camera.FieldOfView / SettingsController.get("FieldOfView") * SettingsController.get("ScopeSensitivity")
-			else 1
-		if scoped then
-			-- BlasterController set the zoom ratio and puts the normal value back when the scope ends.
-			UserInputService.MouseDeltaSensitivity = SettingsController.get("Sensitivity") * scopeRatio
-		end
 
 		local origin = camera.CFrame.Position
 		local look = camera.CFrame.LookVector
@@ -150,7 +140,7 @@ function AimController.start()
 			GuiService.ReducedMotionEnabled
 		)
 		if lastLook and not spinning and device ~= Enum.PreferredInput.KeyboardAndMouse then
-			local scale = AimRules.turnScale(device, SettingsController.get("Sensitivity"), scopeRatio)
+			local scale = AimRules.turnScale(device, SettingsController.get("Sensitivity"), Scope.turnRatio())
 			look = AimRules.scaleTurn(lastLook, look, scale)
 			camera.CFrame = CFrame.lookAt(origin, origin + look)
 		end

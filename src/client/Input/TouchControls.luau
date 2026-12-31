@@ -22,6 +22,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local Scope = require(script.Parent.Parent.Weapons.Scope)
 local DodgePips = require(script.Parent.Parent.ui.DodgePips)
 local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 local WeaponPicture = require(script.Parent.Parent.ui.WeaponPicture)
@@ -223,15 +224,17 @@ end
 
 -- Tap to zoom in, tap again to zoom out. Returns the tap, and the way out for whatever else ends a zoom. The way out
 -- says nothing unless a tap zoomed in: a lift would also cut a right mouse button that holds the zoom on PC.
-function TouchControls.toggle(set: (on: boolean) -> ()): (() -> (), () -> ())
+-- `seen`: whether you look through the scope now. It drops out by itself after a shot and in a reload (#312), and a tap
+-- then means "back in", not "out".
+function TouchControls.toggle(set: (on: boolean) -> (), seen: (() -> boolean)?): (() -> (), () -> ())
 	local on = false
-	local function tap()
-		on = not on
+	return function()
+		on = not on or (seen ~= nil and not seen())
 		set(on)
-	end
-	return tap, function()
+	end, function()
 		if on then
-			tap()
+			on = false
+			set(false)
 		end
 	end
 end
@@ -427,7 +430,7 @@ function TouchControls.start()
 			scopePress:Fire(true)
 		end
 		showZoom(on)
-	end)
+	end, Scope.isUp)
 	aim.InputBegan:Connect(function(input: InputObject)
 		if TouchControls.isPress(input.UserInputType, input.UserInputState, input == held) then
 			tapAim()
