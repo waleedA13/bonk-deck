@@ -4,6 +4,7 @@
 --   Workspace.Round -> from round 2, load and draw the art: Roblox does neither while the screen is hidden
 --   MapVoteOpen   -> show both maps, the counts and the countdown (also sent to a player who joins while it's open)
 --   tap / click / gamepad A on a card -> MapVote { mapId }; the server decides whether it counts
+--   a waiting pack -> OPEN PACK beside the cards; its opening covers the vote, which goes on under it (PacksController)
 --   MapVoteTally  -> the counts, each bumping when it changes
 --   MapVoteResult -> the winner for MapVoteModel.RESULT_SECONDS, then the screen closes (at once with no winner)
 -- A short tap and win sound play with the visible change, never instead of it.
@@ -30,6 +31,7 @@ type State = {
 	screen: MapVoteScreen.Screen,
 	playerGui: Instance,
 	vote: MapVoteModel.Vote?,
+	packs: number?, -- how many wait; nil until the server has said
 	freeing: boolean, -- the mouse is free to click a card
 	iconWas: boolean,
 	shown: number, -- bumps on every open and close, so an old countdown or close timer stops
@@ -72,6 +74,7 @@ local function close(s: State)
 	setFree(s, false)
 	dropFocus(s)
 	MapVoteScreen.hide(s.screen)
+	PacksController.warm(false)
 	if s.cool then
 		s.cool()
 		s.cool = nil
@@ -105,11 +108,28 @@ local function followMenu(s: State, vote: MapVoteModel.Vote)
 	end
 end
 
+-- The pack button, and the machine drawn ahead behind the vote: the awards let go of theirs as they end.
+local function followPack(s: State, vote: MapVoteModel.Vote)
+	local openable = PacksController.openable(Workspace:GetServerTimeNow())
+	local pack: MapVoteModel.Pack? = MapVoteModel.pack(vote, s.packs, openable)
+	MapVoteScreen.setPack(s.screen, pack, s.packs or 0)
+	PacksController.warm(pack == "Open" and s.screen.gui.Enabled)
+end
+
+-- OPEN PACK was pressed. A thumb still on DODGE as the vote opens opens nothing, as it votes for nothing.
+function MapVoteController.openPack(s: State)
+	local vote = s.vote
+	if vote and not vote.closed and Workspace:GetServerTimeNow() >= vote.readyAt then
+		PacksController.openInMatch()
+	end
+end
+
 -- The countdown, then a safety close if the result never comes (the server failed to load a map). It keeps
 -- following the menu while the winner shows.
 function MapVoteController.countdown(s: State, shown: number, vote: MapVoteModel.Vote)
 	while s.shown == shown do
 		followMenu(s, vote)
+		followPack(s, vote)
 		if not vote.closed then
 			local now = Workspace:GetServerTimeNow()
 			MapVoteScreen.seconds(s.screen, MapVoteModel.secondsLeft(vote, now))
@@ -198,15 +218,23 @@ function MapVoteController.start()
 	end
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local s: State = {
-		screen = MapVoteScreen.new(playerGui, tap, GuiService.ReducedMotionEnabled),
+		screen = MapVoteScreen.new(playerGui, tap, function()
+			if state then
+				MapVoteController.openPack(state)
+			end
+		end, GuiService.ReducedMotionEnabled),
 		playerGui = playerGui,
 		vote = nil,
+		packs = nil,
 		shown = 0,
 		freeing = false,
 		iconWas = true,
 		send = function() end,
 	}
 	state = s
+	PacksController.followCount(function(packs)
+		s.packs = packs
+	end)
 
 	-- The attribute, not RoundState: a late joiner's catch-up event goes to the HUD only (see Spectate).
 	local function loadArt()

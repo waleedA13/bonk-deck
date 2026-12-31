@@ -37,6 +37,7 @@ local WORDS = table.freeze({
 	Max = "+%d CELLS",
 })
 PacksModel.WORDS = WORDS
+PacksModel.LEAN = table.freeze({ -4, 2, 5 }) -- degrees each back lies at once it fell; PacksTiming's Spread rows end there
 
 -- The card config's rarity (#5) as the style sheet's tier (same map as HudModel).
 local TIER_OF_RARITY: { [string]: string } = table.freeze({
@@ -214,8 +215,18 @@ export type Clock = {
 	vend: TimingKey, -- the drop plays at the best card's pace (its hint climbs that far)
 	keys: { TimingKey }, -- each flip's timeline, in reveal order
 	flips: { number }, -- each flip's start, seconds from the result
+	beats: { number }, -- where a tap goes: the pack tears, each card comes and turns, the summary
 	summary: number,
 }
+
+local function firstOf(rows: { PacksTiming.Row }, layer: string): number
+	for _, row in rows do
+		if row.layer == layer then
+			return row.t0
+		end
+	end
+	return 0
+end
 
 -- When each part of the open starts, for cards already in reveal order. Lengths come from the timeline itself.
 function PacksModel.clock(cards: { Types.PackCard }): Clock
@@ -229,13 +240,19 @@ function PacksModel.clock(cards: { Types.PackCard }): Clock
 			best = key
 		end
 	end
-	local t = PacksTimeline.length((PacksTiming :: any)[`Vend{best}`])
+	local rows: { PacksTiming.Row } = (PacksTiming :: any)[`Vend{best}`]
+	local beats = { firstOf(rows, "WhiteFlash") }
+	local t = PacksTimeline.length(rows)
 	local flips: { number } = {}
 	for _, key in keys do
+		local flip = (PacksTiming :: any)[`Flip{key}`]
 		table.insert(flips, t)
-		t += PacksTimeline.length((PacksTiming :: any)[`Flip{key}`])
+		table.insert(beats, t)
+		table.insert(beats, t + firstOf(flip, "Edge"))
+		t += PacksTimeline.length(flip)
 	end
-	return { vend = best, keys = keys, flips = flips, summary = t }
+	table.insert(beats, t)
+	return { vend = best, keys = keys, flips = flips, beats = beats, summary = t }
 end
 
 local LOOK_SECONDS = 2 -- for the server's answer, and a look at the cards

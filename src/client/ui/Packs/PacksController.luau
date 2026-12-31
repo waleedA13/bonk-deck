@@ -276,9 +276,13 @@ function PacksController.build(playerGui: Instance, with: Client): PacksScreen.S
 			idle = idle,
 			skipped = skipped,
 			toVote = function()
+				Sfx.play("MenuPress")
 				PacksScreen.hide(s)
 			end,
 			cue = PacksController.cue,
+			click = function()
+				Sfx.play("MenuPress")
+			end,
 		}
 	)
 	screen, client = s, with
