@@ -22,6 +22,9 @@
 --   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
 --   equippedSkin(player)          skins (#182): the saved pick ("" for none), or nil if not loaded
 --   setEquippedSkin(player, id)   skins (#182): saves an ownership-checked pick; false if the save isn't loaded
+--   equippedShopItems(player)     the shop (#450): the saved picks, [slot] = item id, or nil if not loaded
+--   setEquippedShopItem(player, slot, id)  the shop (#450): saves an ownership-checked pick, nil for an empty slot;
+--                                 false if the save isn't loaded
 -- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
 -- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
 -- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack (and a
@@ -397,6 +400,17 @@ end
 -- isn't loaded.
 function DataRuntime.setEquippedSkin(player: Player, id: string): boolean
 	return if current then current.service:setEquippedSkin(player, id) else false
+end
+
+-- The player's saved shop picks (#450), [slot] = item id; nil if their save isn't loaded.
+function DataRuntime.equippedShopItems(player: Player): { [string]: string }?
+	return if current then current.service:equippedShopItems(player) else nil
+end
+
+-- Saves the shop item in one slot (#450; ShopService checks ownership first), nil for none. False, writing nothing, when
+-- their save isn't loaded.
+function DataRuntime.setEquippedShopItem(player: Player, slot: string, id: string?): boolean
+	return if current then current.service:setEquippedShopItem(player, slot, id) else false
 end
 
 -- Whether no match has paid the player yet (DataService.inFirstMatch). The bots ask it many times a second, so unlike
