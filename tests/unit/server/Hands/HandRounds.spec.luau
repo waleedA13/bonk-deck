@@ -575,6 +575,13 @@ describe("HandRounds bots", function()
 		expect(character(BOT)).toBe("HotSpring")
 	end)
 
+	it("never play Bubble Wrap Armor (#430), not even one a leaver left them", function()
+		bot({ "BubbleWrapArmor", "Zoomies" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		expect(plays).toEqual({ `{BOT} Zoomies` })
+		expect((HandService.handOf(BOT) :: any).cards).toEqual({ "BubbleWrapArmor" })
+	end)
+
 	it("play one weapon card, their theme's, and keep the other for a later round", function()
 		bot({ "ChickenBlaster", "NoodleSniper" })
 		HandRounds.playAll(BOT, "Hitter", NOW)
@@ -809,6 +816,22 @@ describe("HandRounds.defaults", function()
 			expect(#deck).toBe(Config.Deck.MinCards)
 			expect((DeckRules.check(deck, owned))).toBe(true)
 		end
+	end)
+
+	it("leaves Bubble Wrap Armor out of a bot's deck (#430), not out of the one a player gets", function()
+		local function copies(id: number): number
+			local found = 0
+			for _ = 1, 20 do
+				local deck = defaults(wearing(nil)).deckOf(id)
+				expect(#deck).toBe(Config.Deck.MinCards)
+				for _, cardId in deck do
+					found += if cardId == "BubbleWrapArmor" then 1 else 0
+				end
+			end
+			return found
+		end
+		expect(copies(BotConfig.FirstId)).toBe(0)
+		expect(copies(ME) > 0).toBe(true)
 	end)
 end)
 
