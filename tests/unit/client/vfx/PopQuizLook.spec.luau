@@ -11,6 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local PHONE = 6 -- big kernels at touch quality
+local MIDDLE = Vector2.new(0, 3) -- of the body that was there, in studs from its feet
 
 local function moments(run: (number) -> ())
 	for i = 0, 60 do
@@ -54,6 +55,7 @@ describe("PopQuizLook.piece", function()
 			local _, last = PopQuizLook.piece(1, PopQuizLook.LIFE)
 			expect(last).toBe(0)
 			expect(PopQuizLook.LIFE).toBeLessThanOrEqual(0.6)
+			expect(PopQuizLook.POP - PopQuizLook.BODY).toBeGreaterThan(4 / 30) -- seen on a slow phone too
 		end
 	)
 
@@ -83,21 +85,30 @@ describe("PopQuizLook.piece", function()
 		end
 	end)
 
-	it("flies out to all sides, with a phone's few pieces too", function()
-		local ways: { number } = {}
-		for i = 2, PHONE do
-			local from = PopQuizLook.piece(i, PopQuizLook.POP)
-			local to = PopQuizLook.piece(i, PopQuizLook.POP + 0.3)
-			local out = to.Position - from.Position
-			expect((out * Vector3.new(1, 0, 1)).Magnitude).toBeGreaterThan(1)
-			table.insert(ways, math.atan2(out.X, out.Z))
+	it("flies out to all sides as they see it, with a phone's few pieces too", function()
+		for count, most in { [PopQuizLook.BIG] = 60, [PHONE] = 130 } do
+			local ways: { number } = {}
+			for i = 1, count do
+				local pose = PopQuizLook.piece(i, PopQuizLook.POP + 0.1)
+				table.insert(ways, math.deg(math.atan2(pose.X, pose.Y - MIDDLE.Y)) % 360)
+			end
+			table.sort(ways)
+			local gap = ways[1] + 360 - ways[count]
+			for i = 2, count do
+				gap = math.max(gap, ways[i] - ways[i - 1])
+			end
+			expect(gap).toBeLessThan(most) -- no clumps
 		end
-		local left, right = 0, 0
-		for _, way in ways do
-			left += if way < 0 then 1 else 0
-			right += if way > 0 then 1 else 0
+	end)
+
+	it("soon leaves the middle open: whoever stands behind it can be seen", function()
+		for t = PopQuizLook.POP + 0.12, PopQuizLook.LIFE, 0.01 do
+			for i = 1, PopQuizLook.BIG do
+				local pose, size = PopQuizLook.piece(i, t)
+				local off = Vector2.new(pose.X, pose.Y) - MIDDLE
+				expect(off.Magnitude - size / 2).toBeGreaterThan(0.75)
+			end
 		end
-		expect(math.min(left, right)).toBeGreaterThanOrEqual(2)
 	end)
 end)
 

@@ -236,9 +236,9 @@ def paint_corn(puffs, size, line=0.028, face=False, hidden=1):
         # Seen from the front: x right, y up, on the puff that has the face
         x, y, front = point[..., 0], point[..., 1] - 0.07, way[..., 2] > 0.55
         for s in (-1, 1):
-            c[front & (((x - s * 0.1) / 0.036) ** 2 + ((y - 0.045) / 0.058) ** 2 < 1)] = INK
-        c[front & ((x / 0.075) ** 2 + ((y + 0.03) / 0.075) ** 2 < 1) & (y < -0.03)] = INK
-        c[front & ((x / 0.04) ** 2 + ((y + 0.09) / 0.03) ** 2 < 1) & ((x / 0.062) ** 2 + ((y + 0.03) / 0.062) ** 2 < 1) & (y < -0.03)] = TONGUE
+            c[front & (((x - s * 0.108) / 0.042) ** 2 + ((y - 0.052) / 0.067) ** 2 < 1)] = INK
+        c[front & ((x / 0.094) ** 2 + ((y + 0.03) / 0.094) ** 2 < 1) & (y < -0.03)] = INK
+        c[front & ((x / 0.052) ** 2 + ((y + 0.105) / 0.04) ** 2 < 1) & ((x / 0.079) ** 2 + ((y + 0.03) / 0.079) ** 2 < 1) & (y < -0.03)] = TONGUE
     return shrink(c)
 
 
