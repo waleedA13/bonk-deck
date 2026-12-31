@@ -36,7 +36,7 @@ export type State = {
 	own: boolean,
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
 	phone: boolean, -- any touch screen, or a look with less detail
-	small: boolean?, -- a screen as low as a phone's, where the HUD lies differently (CardBarModel.isPhone)
+	small: boolean?, -- a screen about as low as a phone's, where the HUD lies differently
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
 	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped; see butterFingers too
 	by: number?, -- Paper Plate Armor: the same of its plates, under 0 for those that came back
@@ -67,7 +67,7 @@ local function put(list: { Piece }, name: string, id: string, from: string, size
 	return piece
 end
 
--- The curve since the card did its work; its first value counts as rest when it did nothing yet or Reduce Motion is on.
+-- The curve since the card did its work; its last value counts as rest when it did nothing yet or Reduce Motion is on.
 local function work(curve: Curve, s: State, pace: number?): number
 	return if s.calm or s.did >= s.t then curve[#curve][2] else at(curve, s.did / (pace or 1))
 end
@@ -613,9 +613,9 @@ local FINGER: { [string]: Hold } = {
 	NoodleSniper = { x = -0.96, y = 1.28, z = 0.43, pitch = -78.4, yaw = 29.3, roll = 43.2 },
 }
 local THEIR_FINGER: Hold = { x = -0.23, y = -0.54, z = -0.93, pitch = -90, yaw = 0, roll = 0 }
--- Degrees down: at once, for two frames of a slow phone, and up again before the next shot. That takes PACE seconds; with
--- more fire rate cards the shots come faster (three copies of both: 0.073 s) and all of it goes as much faster.
-local PACE = 0.15
+-- Degrees down: at once, for two frames of a slow phone, and up again. When the shots come faster than every PACE seconds
+-- (three copies of both fire rate cards: 0.073 s) all of it goes as much faster, so it is up for the last third.
+local PACE = 0.21
 local THUMB: Curve = { { 0, 68 }, { 0.09, 64 }, { 0.14, 0 } }
 -- Yours gets shorter on the way: seen from behind, a thumb that lies along the finger still points up your screen
 local SHORT: Curve = { { 0, 0.6 }, { 0.09, 0.6 }, { 0.14, 1 } }
@@ -625,7 +625,7 @@ local BANG = 0.1 -- s its three wedges are at the fingertip
 local function fingerGuns(list: { Piece }, s: State)
 	local hold = if s.own then FINGER[s.gun or "StarterPistol"] or FINGER.StarterPistol else THEIR_FINGER
 	local size = (if s.own then 0.83 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
-	local pace = math.clamp((s.beat or PACE) / PACE, 0.4, 1)
+	local pace = math.clamp((s.beat or PACE) / PACE, 0.3, 1)
 	local kick, thumb, short = work(KICK, s, pace), work(THUMB, s, pace), work(SHORT, s, pace)
 	if not s.calm and s.did >= s.t and s.t >= 0.3 then
 		thumb, short = at(THUMB, s.t - 0.3), at(SHORT, s.t - 0.3) -- one click as it lands
@@ -713,8 +713,9 @@ local function hotSpring(list: { Piece }, s: State)
 	local size, rise = if s.calm then 1 else at(BEAT, s.did), if s.calm then 0.5 else s.did / HEART
 	if s.own then
 		local heart = put(list, "SpringHeart", "heart", "screen", 0.075 * size)
-		-- Between your cards and the gun, over a tablet's ammo box; on a phone that box is there, so left of it
-		heart.x, heart.y = if s.small then 0.36 else 0.57, (if s.small then 0.77 else 0.735) - 0.08 * rise
+		-- Right of your cards and their key, over a tablet's ammo box; on a phone under the opened hand, left of the weapons.
+		-- A 4:3 window on a computer has no such place: from seven cards on they cover it there.
+		heart.x, heart.y = if s.small then 0.36 else 0.61, (if s.small then 0.87 else 0.735) - 0.08 * rise
 	else
 		local heart = put(list, "SpringHeart", "heart", "body", 0.8 * size)
 		heart.x, heart.y = -1.8, 3 + 0.9 * rise -- not behind the arm with the gun
