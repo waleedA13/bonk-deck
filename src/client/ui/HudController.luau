@@ -27,6 +27,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
+local ScopedHud = require(script.Parent.ScopedHud)
 local UiKit = require(script.Parent.UiKit)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HurtFlash = require(script.Parent.Parent.vfx.HurtFlash)
@@ -318,10 +319,12 @@ function HudController.start()
 	}
 	state = s
 
+	local scoped = false
 	local function fit()
-		local glass = hud.edgeGui -- the whole screen, like the crosshair's gui
-		local middle = glass.AbsolutePosition.Y + glass.AbsoluteSize.Y / 2 - hud.gui.AbsolutePosition.Y
-		Hud.applyScale(hud, hud.gui.AbsoluteSize, middle)
+		local screen = hud.edgeGui -- the whole screen, like the crosshair's gui
+		local middle = screen.AbsolutePosition + screen.AbsoluteSize / 2 - hud.gui.AbsolutePosition
+		local glass = if scoped then middle.X - ScopedHud.glass(screen.AbsoluteSize.Y) else nil
+		Hud.applyScale(hud, hud.gui.AbsoluteSize, middle.Y, glass)
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
@@ -335,6 +338,13 @@ function HudController.start()
 		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)) -- `fit` measures from it
 	end
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
+	table.insert(
+		s.connections,
+		ScopedHud.watch(function(on)
+			scoped = on
+			fit()
+		end)
+	)
 
 	if player.Character then
 		task.spawn(watchHealth, s, player.Character)

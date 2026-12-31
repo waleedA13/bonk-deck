@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
+local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local HudModel = require(script.Parent.HudModel)
 
 local WeaponBarModel = {}
@@ -35,6 +36,7 @@ WeaponBarModel.TOUCH_TAPS = WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y +
 WeaponBarModel.RELOAD_UP = math.ceil(WeaponBarModel.TOUCH_TAPS + WeaponBarModel.TOUCH_GAP) -- design px under the box
 WeaponBarModel.TOUCH_HEIGHT = WeaponBarModel.RELOAD_UP + WeaponBarModel.RELOAD.Y -- design px of the strip on touch
 WeaponBarModel.CURSE_ICON = 34 -- design px, your own Butter Fingers icon's width (CurseFx)
+WeaponBarModel.CURSE_WIDE = 78 -- design px, from the box's left to that icon's right on top of it: short of the gear
 WeaponBarModel.CURSE_GAP = 6 -- design px between that icon and the box: both ink outlines fit in it
 WeaponBarModel.PAIR_GAP = 4 -- design px between the shots left and the magazine size in the box
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
@@ -102,9 +104,24 @@ function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 	return WeaponBarModel.TOUCH_LEFT * safeWidth + WeaponBarModel.RELOAD_LEFT * scale
 end
 
+-- The reload box's bottom left corner while you look through a scope on touch, in px from the safe area's top left.
+-- 8 px under the settings gear's place and in line with it, or higher where SWAP would come nearer than 8 px: on the
+-- smallest phones, where it lies under the gear in the Practice Range (a match doesn't show the gear).
+function WeaponBarModel.scopedReload(safeArea: Vector2): Vector2
+	local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
+	local gear, swap = buttons.Settings, buttons.Swap
+	local size = WeaponBarModel.RELOAD * HudModel.scale(safeArea)
+	local under = gear.center.Y + gear.size / 2
+	local over = swap.center.Y - swap.size / 2
+	return Vector2.new(gear.center.X + gear.size / 2 - size.X, math.min(under + 8 + size.Y, over - 8))
+end
+
 -- The bottom right corner of your Butter Fingers icon: in the reload box on touch, left of it, else in the ammo count,
--- left of its two digits.
-function WeaponBarModel.curseSpot(touch: boolean): UDim2
+-- left of its two digits. In the box beside a scope (`scoped`): on top of it, left of the settings gear.
+function WeaponBarModel.curseSpot(touch: boolean, scoped: boolean?): UDim2
+	if scoped then
+		return UDim2.fromOffset(WeaponBarModel.CURSE_WIDE, -WeaponBarModel.CURSE_GAP)
+	end
 	return if touch then UDim2.new(0, -WeaponBarModel.CURSE_GAP, 1, 0) else UDim2.new(1, -60, 1, 0)
 end
 

@@ -13,6 +13,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
+local ScopedHud = require(script.Parent.Parent.ScopedHud)
 local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponPicture = require(script.Parent.Parent.WeaponPicture)
 local KillFeedModel = require(script.Parent.KillFeedModel)
@@ -309,6 +310,12 @@ function KillFeed.start()
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
 	fit()
+	table.insert(
+		s.connections,
+		ScopedHud.watch(function(on)
+			list.Visible = not on -- its lines reach into the glass on a phone (#312)
+		end)
+	)
 	task.spawn(function()
 		while s.running do
 			task.wait(1)

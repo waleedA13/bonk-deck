@@ -9,7 +9,7 @@
 -- On touch (#304) the slots start right of Roblox's thumbstick, so the strip ends before the hand on the gun; the name
 -- doesn't show, and three weapons draw smaller. The ammo is in a box above them, and a tap on it reloads (#347,
 -- ReloadBox). A tap on a weapon picks it, through an InputBinding with its UIButton on CombatInput's Weapon action (the
--- #18 pattern); no number keys there.
+-- #18 pattern); no number keys there. While you look through the scope the box is beside it and the slots go (#312).
 -- Your dodge charges sit above the ammo (#23), except on touch, where they are on the DODGE button.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
@@ -30,6 +30,7 @@ local UiKit = require(script.Parent.UiKit)
 local CardArt = require(script.Parent.CardIcons.CardArt)
 local DodgePips = require(script.Parent.DodgePips)
 local ReloadBox = require(script.Parent.ReloadBox)
+local ScopedHud = require(script.Parent.ScopedHud)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
@@ -236,7 +237,7 @@ function WeaponBar.start()
 	dodge.Position = UDim2.new(1, -pips.Size.X.Offset - 8, 0, -6)
 	local reload = ReloadBox.new(strip, player, actions.Reload)
 	reload.AnchorPoint = Vector2.new(0, 1)
-	reload.Position = UDim2.new(0, 6 + WeaponBarModel.RELOAD_LEFT, 1, -WeaponBarModel.RELOAD_UP) -- the slots start at 6
+	local scoped = false -- you look through the scope on touch (ScopedHud)
 	local curseSpot = empty("CurseSpot", count) -- CurseFx hangs your own Butter Fingers icon here
 
 	-- The strip and the info block, around the slots however wide they are.
@@ -352,7 +353,16 @@ function WeaponBar.start()
 		info.Visible = not touch
 		backing.Visible = not touch
 		curseSpot.Parent = if touch then reload else count
-		curseSpot.Position = WeaponBarModel.curseSpot(touch)
+		curseSpot.Position = WeaponBarModel.curseSpot(touch, scoped)
+		slotsFrame.Visible = not scoped
+		if scoped then
+			local corner = WeaponBarModel.scopedReload(gui.AbsoluteSize) / s
+			reload.Position = UDim2.fromOffset(corner.X, corner.Y)
+			reload.Parent = root
+		else
+			reload.Position = UDim2.new(0, 6 + WeaponBarModel.RELOAD_LEFT, 1, -WeaponBarModel.RELOAD_UP) -- the slots start at 6
+			reload.Parent = strip
+		end
 		-- With the HUD. On touch under the mark of a hit from behind (HitSide, 3), which points down over the box.
 		gui.DisplayOrder = if touch then 2 else 10
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
@@ -371,6 +381,10 @@ function WeaponBar.start()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit)
 	fit()
+	ScopedHud.watch(function(on)
+		scoped = on
+		fit()
+	end)
 
 	-- Shows exactly when the first-person weapon does (dead, ragdolled, spectating, draft, menus: hidden).
 	RunService.Heartbeat:Connect(function()
