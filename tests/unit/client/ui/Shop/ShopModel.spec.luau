@@ -53,6 +53,8 @@ describe("ShopModel.state", function()
 		expect(with({ cancelled = true })).toBe("Cancelled")
 		expect(with({ bought = true })).toBe("Bought") -- paid: never BUY again, even before the server knows
 		expect(with({ bought = true, failed = true })).toBe("Bought")
+		expect(with({ bought = true, owned = "Unknown", checked = true })).toBe("Bought")
+		expect(with({ bought = true, checked = true })).toBe("Late") -- the server asked Roblox and has given up
 		expect(with({ failed = true })).toBe("Failed")
 	end)
 end)
@@ -69,8 +71,12 @@ describe("ShopModel.ITEMS", function()
 	end)
 
 	it("says what each one does in two short rows: a phone's board has room for 15 letters", function()
+		local lines = { ShopModel.LATE }
 		for _, item in ShopModel.ITEMS do
-			local rows = string.split(item.line, "\n")
+			table.insert(lines, item.line)
+		end
+		for _, line in lines do
+			local rows = string.split(line, "\n")
 			expect(#rows).toBe(2)
 			for _, row in rows do
 				expect(#row).toBeLessThanOrEqual(15)

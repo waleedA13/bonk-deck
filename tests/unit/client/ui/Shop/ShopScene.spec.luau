@@ -87,10 +87,10 @@ describe("ShopScene", function()
 		for i, item in ShopModel.ITEMS do
 			local _, roof = ShopModel.locker(i)
 			local p = scene.items[item.id]
-			local foot = p.cell.z - p.cell.h / 2
 			for frame = 0, 60 do
 				ShopScene.step(scene, frame / 60, true)
-				expect(foot + p.image.Size.Y.Scale * ShopScene.SIZE.Y).toBeLessThanOrEqual(roof)
+				local top = p.image.Position.Y.Scale - p.image.Size.Y.Scale / 2
+				expect(13 - top * ShopScene.SIZE.Y).toBeLessThanOrEqual(roof)
 			end
 		end
 	end)
@@ -131,6 +131,131 @@ describe("ShopScene", function()
 		expect(toast.image.Size.Y.Scale).toBeCloseTo(toast.cell.h / ShopScene.SIZE.Y, 3)
 	end)
 
+	describe("once a purchase is theirs", function()
+		local at: ShopModel.Layout
+
+		-- Where a picture is: its middle and its size, in the scene's units.
+		local function place(p: { image: ImageLabel }): (number, number, number, number)
+			local size, middle = p.image.Size, p.image.Position
+			return middle.X.Scale * 30 - 15, 13 - middle.Y.Scale * 17, size.X.Scale * 30, size.Y.Scale * 17
+		end
+
+		local function pictures(): { [ImageLabel]: string }
+			local all = {}
+			for _, image in scene.stage:GetChildren() do
+				if image:IsA("ImageLabel") then
+					all[image] = `{image.Visible} {image.Position} {image.Size} {image.Rotation}`
+				end
+			end
+			return all
+		end
+
+		beforeEach(function()
+			local page = Vector2.new(757, 427) -- 568 x 320, the smallest phone
+			at = ShopModel.layout(page, MenuModel.layout(true))
+			ShopScene.fit(scene, at, true, page, 0)
+		end)
+
+		it("holds each item up, whole and under the page icons, with a star behind it and YOURS! beside it", function()
+			for _, item in ShopModel.ITEMS do
+				ShopScene.cheer(scene, item.id)
+				local show = scene.show :: ShopScene.Show
+				local p = scene.items[item.id]
+				for s = 0.6, 0.9, 0.05 do
+					ShopScene.step(scene, 60, true, s)
+					local x, z, wide, tall = place(p)
+					expect(tall).toBeGreaterThan(p.cell.h * 1.1)
+					expect(z + tall / 2).toBeLessThanOrEqual(at.top + 0.01)
+					expect(math.abs(x)).toBeLessThan(5) -- clear of Capy
+					expect(p.image.ZIndex).toBeGreaterThan(show.behind.ZIndex)
+					expect(show.front.ZIndex).toBeGreaterThan(p.image.ZIndex)
+					expect(show.stamp.Visible).toBe(true)
+					-- The stamp leaves the face alone: its middle is past the item's side or close to it.
+					expect(show.stamp.Position.X.Scale * 30 - 15).toBeGreaterThan(x + wide * 0.35)
+					local _, _, star = place(show.stars[2])
+					expect(star).toBeGreaterThan(wide)
+				end
+				ShopScene.hush(scene)
+			end
+		end)
+
+		it("throws the item's own bits out all round it, from behind it", function()
+			for _, item in ShopModel.ITEMS do
+				ShopScene.cheer(scene, item.id)
+				ShopScene.step(scene, 60, true, 0.3)
+				local x, z = place(scene.items[item.id])
+				local left, right = 0, 0
+				for _, bit in (scene.show :: ShopScene.Show).bits do
+					local bx, bz = place(bit)
+					expect(table.find(ShopArt.BITS[item.id], bit.image.Name)).never.toBeNil()
+					expect(bit.image.Visible).toBe(true)
+					expect(math.abs(bx - x)).toBeLessThan(7)
+					expect(math.abs(bz - z)).toBeLessThan(5)
+					if bx < x then
+						left += 1
+					else
+						right += 1
+					end
+				end
+				expect(math.min(left, right)).toBeGreaterThan(3)
+				ShopScene.hush(scene)
+			end
+		end)
+
+		it("puts everything back where it was, whether it ran to its end or a tap cut it short", function()
+			for _, item in ShopModel.ITEMS do
+				for _, cut in { 0.1, 0.5, 1.1, ShopScene.DONE } do
+					ShopScene.step(scene, 60, true)
+					local before, count = pictures(), #scene.stage:GetChildren()
+					ShopScene.cheer(scene, item.id)
+					ShopScene.step(scene, 60, true, cut)
+					ShopScene.hush(scene)
+					expect(scene.show).toBeNil()
+					ShopScene.step(scene, 60, true)
+					expect(pictures()).toEqual(before)
+					expect(#scene.stage:GetChildren()).toBe(count)
+					expect(scene.items[item.id].image.ZIndex).toBe(1)
+				end
+			end
+		end)
+
+		it("lands without a jump: its last frame is the resting picture", function()
+			ShopScene.cheer(scene, "PopQuiz")
+			ShopScene.step(scene, 60, true, ShopScene.DONE)
+			local x, z, wide, tall = place(scene.items.PopQuiz)
+			ShopScene.hush(scene)
+			ShopScene.step(scene, 60, true)
+			local x2, z2, wide2, tall2 = place(scene.items.PopQuiz)
+			for i, value in { x, z, wide, tall } do
+				expect(value).toBeCloseTo(({ x2, z2, wide2, tall2 })[i], 1)
+			end
+		end)
+
+		it("only stamps it under Reduced Motion: nothing else moves", function()
+			MenuMotion.reduced = true
+			ShopScene.step(scene, 60, true)
+			local before = pictures()
+			ShopScene.cheer(scene, "BigCheese")
+			local show = scene.show :: ShopScene.Show
+			for s = 0, ShopScene.DONE, 0.1 do
+				ShopScene.step(scene, 60, true, s)
+				expect(pictures()).toEqual(before)
+				expect(#show.stars + #show.bits).toBe(0)
+			end
+			ShopScene.step(scene, 60, true, 0.7)
+			expect(show.stamp.Visible).toBe(true)
+			expect((show.stamp:FindFirstChild("Face") :: Frame).BackgroundTransparency).toBe(0)
+		end)
+
+		it("ends with the page", function()
+			ShopScene.run(scene, true)
+			ShopScene.cheer(scene, "PopQuiz")
+			ShopScene.run(scene, false)
+			expect(scene.bought).toBeNil()
+			expect(scene.runner).toBeNil()
+		end)
+	end)
+
 	it("ends at the screen's edges, so it never lies over the page that slides past it", function()
 		local page = Vector2.new(940, 373)
 		local at = ShopModel.layout(page, MenuModel.layout(true))
@@ -148,6 +273,10 @@ describe("ShopScene", function()
 	it("has a picture for each item, and every picture lies on its sheet", function()
 		for _, item in ShopModel.ITEMS do
 			expect(ShopArt.CELLS[`item{item.id}`]).never.toBeNil()
+			expect(ShopArt.CELLS[`tray{item.id}`]).never.toBeNil()
+			for _, bit in ShopArt.BITS[item.id] do
+				expect(ShopArt.CELLS[bit]).never.toBeNil()
+			end
 		end
 		for _, cell in ShopArt.CELLS do
 			expect((string.find(ShopArt.SHEETS[cell.sheet], "^rbxassetid://%d+$"))).never.toBeNil() -- uploaded

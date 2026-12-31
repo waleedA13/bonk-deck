@@ -39,6 +39,9 @@ ShopModel.ITEMS = table.freeze({
 	}),
 }) :: { Item }
 
+-- On the board while Roblox never tells the server of a purchase: the server asks again when they join.
+ShopModel.LATE = "Yours after you\njoin again"
+
 export type Product = { name: string, price: number? } -- no price: the pass is not for sale
 
 -- What is known about an item. `owned` and `worn` are the server's word; nil means it hasn't said yet.
@@ -51,9 +54,10 @@ export type Facts = {
 	asking: boolean?, -- Roblox's own purchase window is up
 	cancelled: boolean?, -- it closed without a purchase, a moment ago
 	bought: boolean?, -- it closed with one; the server hasn't said so yet
+	checked: boolean?, -- and it is asking Roblox, or has asked
 }
 
-export type State = "Soon" | "Loading" | "Buy" | "Bought" | "Cancelled" | "Failed" | "Equip" | "Equipped"
+export type State = "Soon" | "Loading" | "Buy" | "Bought" | "Late" | "Cancelled" | "Failed" | "Equip" | "Equipped"
 
 -- BUY needs both Roblox's price and the server's "not owned": nobody pays for what they have, or for something the
 -- server can't hand out.
@@ -61,7 +65,7 @@ function ShopModel.state(facts: Facts): State
 	if facts.owned == "Owned" then
 		return if facts.worn then "Equipped" else "Equip"
 	elseif facts.bought then
-		return "Bought"
+		return if facts.checked and facts.owned == "NotOwned" then "Late" else "Bought"
 	elseif not facts.passId then
 		return "Soon"
 	elseif facts.asking then
@@ -87,6 +91,7 @@ export type Spot = {
 export type Layout = {
 	unit: number, -- design px a scene unit
 	origin: Vector2, -- where the scene's (0, 0) lies on the page
+	top: number, -- how high the room is free, in scene units: the page icons hang above
 	items: { Spot }, -- as ITEMS
 	title: Rect, -- on the board: the picked item's name, and what it does
 	line: Rect,
@@ -142,6 +147,7 @@ function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
 	return {
 		unit = unit,
 		origin = origin,
+		top = (origin.Y - top) / unit,
 		items = items,
 		title = rect(board.position.X, board.position.Y, board.size.X, row),
 		line = rect(board.position.X, board.position.Y + row, board.size.X, row * 2),

@@ -10,6 +10,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local MenuPages = require(script.Parent.Parent.MainMenu.MenuPages)
 local ShopModel = require(script.Parent.ShopModel)
 local ShopPage = require(script.Parent.ShopPage)
+local ShopScene = require(script.Parent.ShopScene)
 local ShopStore = require(script.Parent.ShopStore)
 
 local ShopController = {}
@@ -29,6 +30,10 @@ local function refresh(shop: Shop)
 		return
 	end
 	for id, facts in shop.facts do
+		if facts.bought and facts.owned == "Owned" then -- Roblox's window and the server agree: this is the moment, once
+			facts.bought, facts.checked = nil, nil
+			ShopPage.cheer(shop.page, id)
+		end
 		ShopPage.setItem(shop.page, id, ShopModel.state(facts), facts.product)
 	end
 end
@@ -39,8 +44,8 @@ local function hear(shop: Shop, state: Types.ShopStatePayload)
 		local facts = shop.facts[item.id]
 		facts.owned = state.ownership[item.id]
 		facts.worn = state.equipped[item.slot] == item.id
-		if facts.owned ~= "Unknown" then
-			facts.bought = nil
+		if facts.bought and facts.owned == "Unknown" then
+			facts.checked = true
 		end
 	end
 	refresh(shop)
@@ -76,8 +81,10 @@ function ShopController.start(body: Frame, parts: MenuPages.Parts, store: ShopSt
 	end, function(passId, bought)
 		for _, entry in facts do
 			if entry.passId == passId then
+				if bought and (entry.asking or entry.owned ~= "Owned") then -- not a second word about the same purchase
+					entry.bought, entry.checked = true, entry.owned == "Unknown"
+				end
 				entry.asking = nil
-				entry.bought = bought or entry.bought
 				entry.cancelled = not bought
 				if not bought then
 					task.delay(CANCELLED_SECONDS, function()
@@ -115,6 +122,7 @@ end
 function ShopController.press(shop: Shop, id: string)
 	local facts = shop.facts[id]
 	local state = ShopModel.state(facts)
+	ShopScene.hush(shop.page.scene)
 	ShopPage.pick(shop.page, id) -- nobody pays while the board speaks of another item
 	if (state == "Buy" or state == "Cancelled") and facts.passId then
 		facts.cancelled = nil

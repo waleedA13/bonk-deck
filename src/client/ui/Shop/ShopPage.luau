@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuIcons = require(script.Parent.Parent.MainMenu.MenuIcons)
 local MenuModel = require(script.Parent.Parent.MainMenu.MenuModel)
+local MenuMotion = require(script.Parent.Parent.MainMenu.MenuMotion)
 local MenuPages = require(script.Parent.Parent.MainMenu.MenuPages)
 local UiKit = require(script.Parent.Parent.UiKit)
 local ShopModel = require(script.Parent.ShopModel)
@@ -43,6 +44,7 @@ export type Page = {
 	picked: string,
 	at: ShopModel.Layout?,
 	scale: number,
+	shown: boolean,
 }
 
 -- What a button says in each state; no paint: flat and grey, as nothing happens when it is pressed.
@@ -51,6 +53,7 @@ local LOOK: { [ShopModel.State]: { word: string, paint: UiStyle.Paint? } } = {
 	Loading = { word = "LOADING" },
 	Buy = { word = "BUY", paint = Paint.Green },
 	Bought = { word = "UNLOCKING" },
+	Late = { word = "PAID" }, -- the board says what to do
 	Cancelled = { word = "CANCELLED", paint = Paint.White },
 	Failed = { word = "TRY AGAIN", paint = Paint.White },
 	Equip = { word = "EQUIP", paint = Paint.White },
@@ -149,7 +152,16 @@ function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string)
 	end
 	local title, line = UiKit.label("BoardTitle", body, 100), UiKit.label("BoardLine", body, 100)
 	title.TextColor3 = Colors.Action
-	page = { scene = scene, lockers = lockers, title = title, line = line, picked = "", at = nil, scale = 1 }
+	page = {
+		scene = scene,
+		lockers = lockers,
+		title = title,
+		line = line,
+		picked = "",
+		at = nil,
+		scale = 1,
+		shown = false,
+	}
 	ShopPage.pick(page, ShopModel.ITEMS[1].id)
 	return page
 end
@@ -173,7 +185,21 @@ local function fitLocker(page: Page, locker: Locker, at: ShopModel.Spot)
 	fitWord(page, locker.word, at.buy.size.X * locker.word.Size.X.Scale)
 end
 
--- Puts an item on the board: its name and what it does, its locker marked, its name in the board's yellow.
+-- The board: the picked item's name and what it does, or what to do about it.
+local function tell(page: Page)
+	for _, item in ShopModel.ITEMS do
+		if item.id == page.picked then
+			local locker = page.lockers[item.id]
+			page.title.Text = locker.name.Text
+			page.line.Text = if locker.state == "Late" then ShopModel.LATE else item.line
+		end
+	end
+	if page.at then
+		fitWord(page, page.title, page.at.title.size.X)
+	end
+end
+
+-- Puts an item on the board, its locker marked, its name in the board's yellow.
 function ShopPage.pick(page: Page, id: string)
 	if page.picked == id then
 		return
@@ -182,13 +208,8 @@ function ShopPage.pick(page: Page, id: string)
 	for _, item in ShopModel.ITEMS do
 		local name = page.lockers[item.id].name
 		name.TextColor3 = if item.id == id then Colors.Action else Colors.Text
-		if item.id == id then
-			page.title.Text, page.line.Text = name.Text, item.line
-		end
 	end
-	if page.at then
-		fitWord(page, page.title, page.at.title.size.X)
-	end
+	tell(page)
 	ShopScene.pick(page.scene, id)
 end
 
@@ -218,12 +239,9 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	locker.state = state
 	if product then
 		locker.name.Text = string.upper(product.name)
-		if page.picked == id then
-			page.title.Text = locker.name.Text
-			if page.at then
-				fitWord(page, page.title, page.at.title.size.X)
-			end
-		end
+	end
+	if page.picked == id then
+		tell(page)
 	end
 	local priced = state == "Buy"
 	locker.price.Text = if priced and product then `{ROBUX}{product.price}` else ""
@@ -248,7 +266,24 @@ end
 
 -- The room lives while the page shows; its opening plays the first time.
 function ShopPage.idle(page: Page, on: boolean)
+	page.shown = on
 	ShopScene.run(page.scene, on)
+end
+
+-- The show for a purchase, if they are here to see it. Its button works from the start and only nods as the item lands.
+function ShopPage.cheer(page: Page, id: string)
+	if not page.shown then
+		return
+	end
+	ShopPage.pick(page, id)
+	ShopScene.cheer(page.scene, id)
+	task.delay(ShopScene.LAND, function()
+		local pop = page.lockers[id].buy.holder:FindFirstChildOfClass("UIScale")
+		if page.scene.bought == id and pop and not MenuMotion.reduced then
+			pop.Scale = 1.1
+			MenuMotion.to(pop, "Release", { Scale = 1 })
+		end
+	end)
 end
 
 -- Where a gamepad starts: the first button that does something; nil leaves it on BACK.

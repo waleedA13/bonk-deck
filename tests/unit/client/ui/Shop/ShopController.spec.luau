@@ -13,6 +13,7 @@ local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
 local ShopController = require(Client.ui.Shop.ShopController)
 local ShopModel = require(Client.ui.Shop.ShopModel)
 local ShopPage = require(Client.ui.Shop.ShopPage)
+local ShopScene = require(Client.ui.Shop.ShopScene)
 local ShopStore = require(Client.ui.Shop.ShopStore)
 
 local describe = JestGlobals.describe
@@ -137,12 +138,87 @@ describe("ShopController", function()
 		expect(worn).toEqual({ "PopQuiz true", "PopQuiz false" })
 	end)
 
-	it("goes by the server's answer after a purchase, also when Roblox never confirms it", function()
-		start({ PopQuiz = 11 })
+	it(
+		"celebrates a purchase once: when the server says it is theirs, in whichever order the two answers come",
+		function()
+			start({ PopQuiz = 11 })
+			local scene = shop.page.scene
+			ShopPage.idle(shop.page, true)
+			ShopController.press(shop, "PopQuiz")
+			closed(11, true)
+			serverSays("Unknown")
+			expect(scene.bought).toBeNil() -- the window closing proves nothing
+			serverSays("Owned")
+			expect(scene.bought).toBe("PopQuiz")
+			ShopScene.hush(scene)
+			serverSays("Owned", { KnockoutEffect = "PopQuiz" })
+			closed(11, true)
+			expect(scene.bought).toBeNil()
+
+			ShopController.press(shop, "PopQuiz") -- a second player's shop, where the server is faster
+			shop.facts.PopQuiz = { passId = 11, product = products[11], owned = "NotOwned" }
+			ShopController.press(shop, "PopQuiz")
+			serverSays("Owned")
+			expect(scene.bought).toBeNil()
+			closed(11, true)
+			expect(scene.bought).toBe("PopQuiz")
+			expect(says("PopQuiz")).toBe("EQUIP") -- nothing waits for the show
+		end
+	)
+
+	it("celebrates nothing for a cancelled window, for what they already had, or behind a closed page", function()
+		start({ PopQuiz = 11 }, true)
+		local scene = shop.page.scene
+		ShopPage.idle(shop.page, true)
+		serverSays("Owned") -- as they join
+		expect(scene.bought).toBeNil()
+		serverSays("NotOwned")
+		ShopController.press(shop, "PopQuiz")
+		closed(11, false)
+		serverSays("Owned") -- bought outside the game a moment later
+		expect(scene.bought).toBeNil()
+		serverSays("NotOwned")
 		ShopController.press(shop, "PopQuiz")
 		closed(11, true)
-		serverSays("NotOwned")
-		expect(says("PopQuiz")).toBe("BUY")
+		ShopPage.idle(shop.page, false)
+		serverSays("Owned")
+		ShopPage.idle(shop.page, true)
+		ShopController.opened(shop)
+		serverSays("Owned")
+		expect(scene.bought).toBeNil()
+	end)
+
+	it("ends the show at a press on any button, which still does its job", function()
+		start({ PopQuiz = 11 })
+		ShopPage.idle(shop.page, true)
+		ShopController.press(shop, "PopQuiz")
+		closed(11, true)
+		serverSays("Owned")
+		ShopController.press(shop, "PopQuiz")
+		expect(shop.page.scene.bought).toBeNil()
+		expect(worn).toEqual({ "PopQuiz true" })
+	end)
+
+	it("stays calm when Roblox never confirms a purchase: no show, no second sale, and what to do", function()
+		start({ PopQuiz = 11 })
+		ShopPage.idle(shop.page, true)
+		ShopController.press(shop, "PopQuiz")
+		closed(11, true)
+		serverSays("Unknown")
+		serverSays("NotOwned") -- the server has given up asking
+		expect(says("PopQuiz")).toBe("PAID")
+		expect(shop.page.line.Text).toBe(ShopModel.LATE)
+		expect(shop.page.scene.bought).toBeNil()
+		ShopController.press(shop, "PopQuiz")
+		expect(prompted).toEqual({ 11 })
+		ShopPage.pick(shop.page, "Toasted")
+		expect(shop.page.line.Text).toBe(ShopModel.ITEMS[3].line)
+		ShopPage.pick(shop.page, "PopQuiz")
+		expect(shop.page.line.Text).toBe(ShopModel.LATE)
+		serverSays("Owned") -- late, but there
+		expect(says("PopQuiz")).toBe("EQUIP")
+		expect(shop.page.line.Text).toBe(ShopModel.ITEMS[1].line)
+		expect(shop.page.scene.bought).toBe("PopQuiz")
 	end)
 
 	it("says CANCELLED when the window closes without a purchase, and can be bought again", function()
