@@ -183,6 +183,31 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
+	it("gives the winner air on a phone with few awards, the same on both sides, and none on a big screen", function()
+		-- From the middle of the screen to the nearest card on the left and on the right.
+		local function air(safe: Vector2, names: { string }): (number, number)
+			local cards = AwardsLayout.fit(safe, names, nil).cards
+			local left = math.ceil(#names / 2)
+			return safe.X / 2 - cards[left].rect.Max.X, cards[left + 1].rect.Min.X - safe.X / 2
+		end
+		local a06, pc = SCREENS[3], Vector2.new(1366, 710)
+		local stage = AwardsLayout.fit(a06, {}, nil).floor
+		local close = (air(a06, LONG)) -- six long names fill the screen: they stay where they were
+		expect(close).toBeCloseTo(0.165 * stage, 1)
+		expect((air(a06, first(LONG, 2)))).toBeCloseTo(close + 36, 1)
+		expect((air(pc, first(LONG, 2)))).toBeCloseTo((air(pc, LONG)), 1)
+		for _, safe in SCREENS do
+			for count = 2, 6 do
+				local left, right = air(safe, first(LONG, count))
+				expect(left).toBeCloseTo(right, 1)
+				for _, card in AwardsLayout.fit(safe, first(LONG, count), nil).cards do
+					expect(card.rect.Min.X).toBeGreaterThanOrEqual(4 - PIXEL)
+					expect(card.rect.Max.X).toBeLessThanOrEqual(safe.X - 4 + PIXEL)
+				end
+			end
+		end
+	end)
+
 	it("keeps every card on the screen and off the rewards", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG, 3)
