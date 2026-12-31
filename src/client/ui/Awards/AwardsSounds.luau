@@ -11,6 +11,7 @@ local AwardsSounds = {}
 AwardsSounds.NAMES = table.freeze({
 	"AwardsLand", -- the winner's card slams down
 	"AwardsWin", -- the crown lands on their head
+	"BigCheese", -- and it is one from the shop (#451)
 	"AwardsDeal", -- a card is flicked out
 	"AwardsMine", -- the player's own award lands
 	"AwardsXp",
@@ -21,6 +22,7 @@ AwardsSounds.NAMES = table.freeze({
 export type Cue = { at: number, name: string }
 export type Show = {
 	winner: boolean,
+	ownCrown: boolean?, -- the winner wears one from the shop
 	deals: { number }, -- when each card takes off (AwardsMotion.deals)
 	own: number?, -- which of them is the player's
 	xp: number,
@@ -38,6 +40,9 @@ function AwardsSounds.cues(show: Show): { Cue }
 	end
 	if show.winner then
 		add(AwardsMotion.HIT, "AwardsWin")
+		if show.ownCrown then
+			add(AwardsMotion.HIT, "BigCheese")
+		end
 	end
 	if show.own then
 		add(show.deals[show.own] + AwardsMotion.DEAL_SECONDS, "AwardsMine")

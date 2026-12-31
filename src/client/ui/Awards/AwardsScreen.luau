@@ -1383,6 +1383,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 
 	self._cues = AwardsSounds.cues({
 		winner = result.mvp ~= nil,
+		ownCrown = self._crown ~= nil,
 		deals = scene.deals,
 		own = own,
 		xp = if reward then reward.xp else 0,
