@@ -935,6 +935,7 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 	screen.flash.Visible = flash ~= nil and not screen.reducedMotion
 	if flash then
 		screen.flash.BackgroundTransparency = flash.transparency
+		screen.flash.BackgroundColor3 = tint(flash.tint, accent)
 		screen.flash.ZIndex = if flipping then 14 else 18 -- behind a turned card (15 up), over the torn pack
 	end
 	local shake: Pose? = poses.ShakeRoot
@@ -1049,17 +1050,23 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 	for i, slot in screen.slots do
 		local x = slotX(i)
 		local active = phase == "Flip" and i == flip
+		local lean = if screen.reducedMotion then 0 else PacksModel.LEAN[i]
 		local rest: Place = { sx = REST, sy = REST, rotation = 0, transparency = 0, x = x, y = 0 }
 		local back: Place?, face: Place? = nil, nil
 		if phase == "Vend" then
 			back = poses[`Spread{i}`]
+			if back and screen.reducedMotion then
+				back.rotation = 0
+			end
 		elseif phase == "Summary" then
 			face = poses[`Face{i}`]
 		elseif active and turning then
 			local place: Place = {
 				sx = turning.sx * wide,
 				sy = turning.sy,
-				rotation = turning.rotation,
+				-- its lean goes as the other cards do
+				rotation = turning.rotation
+					+ (if turning.face or not others then 0 else lean * (1 - others.transparency)),
 				transparency = 0,
 				x = turning.x,
 				y = turning.y,
@@ -1075,6 +1082,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 		elseif restShows and i < flip then
 			face = rest
 		elseif restShows then
+			rest.rotation = lean
 			back = rest
 		end
 
