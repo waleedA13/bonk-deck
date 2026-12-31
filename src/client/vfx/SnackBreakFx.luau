@@ -20,6 +20,7 @@ local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local Fighters = require(script.Parent.Parent.Fighters)
 local Spectate = require(script.Parent.Parent.Camera.Spectate)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local CardBarModel = require(script.Parent.Parent.ui.CardBar.CardBarModel)
 local CardFxModel = require(script.Parent.CardFxModel)
 local MeshArt = require(script.Parent.MeshArt)
 local ScreenEdge = require(script.Parent.ScreenEdge)
@@ -53,9 +54,9 @@ local BESIDE, GROWS = Vector3.new(-1.42, 0, -1.05), 0.45 -- studs from the root;
 local CHEST = 1.3 -- studs, the chest that fits
 local TILT = CFrame.Angles(math.rad(-10), math.rad(14), 0) -- shows how thick it is
 local FAR = 24 -- studs: no crumbs from here on
-local STILL = { { name = "Bitten", x = 0, y = 0, size = 1, turn = 0, fade = 0 } }
+local STILL: { SnackBreakLook.Piece } = { { name = "Bitten", x = 0, y = 0, size = 1, turn = 0, fade = 0 } }
 local TALL, AWAY = 2.4, 8 -- your own: what its picture shows, in biscuits; how far off its camera is
-local OWN = 0.18 -- your biscuit's width, of the screen's height
+SnackBreakFx.OWN = 0.18 -- your biscuit's width, of the screen's height
 
 export type View = {
 	eye: Vector3,
@@ -145,7 +146,16 @@ local function takePlate()
 	end
 end
 
--- One picture at the bottom edge, left of the gun. On touch nearer to the middle of the stick and the weapons.
+-- The middle of your own biscuit, in shares of the screen: right beside the widest hand of cards. A phone's cards are up
+-- at the side: there it is between the stick and the weapons.
+function SnackBreakFx.place(size: Vector2, touch: boolean): Vector2
+	if touch and CardBarModel.isPhone(size) then
+		return Vector2.new(0.31, 0.89)
+	end
+	return Vector2.new(CardBarModel.PC_RIGHT + 0.55 * SnackBreakFx.OWN * size.Y / size.X, 0.89)
+end
+
+-- One picture at the bottom edge.
 local function setPlate(parent: Instance): { gui: ScreenGui, view: ViewportFrame, parts: { [string]: BasePart } }
 	if plate and plate.gui.Parent == parent then
 		return plate
@@ -158,9 +168,13 @@ local function setPlate(parent: Instance): { gui: ScreenGui, view: ViewportFrame
 	gui.DisplayOrder = 1 -- under the HUD
 	local view = Instance.new("ViewportFrame")
 	view.AnchorPoint = Vector2.new(0.5, 0.5)
-	view.Position =
-		UDim2.fromScale(if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.31 else 0.535, 0.89)
-	view.Size = UDim2.fromScale(OWN * TALL, OWN * TALL)
+	local eyes = Workspace.CurrentCamera
+	local at = SnackBreakFx.place(
+		if eyes then eyes.ViewportSize else Vector2.new(16, 9),
+		UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	)
+	view.Position = UDim2.fromScale(at.X, at.Y)
+	view.Size = UDim2.fromScale(SnackBreakFx.OWN * TALL, SnackBreakFx.OWN * TALL)
 	view.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	view.BackgroundTransparency = 1
 	view.Active = false
@@ -275,9 +289,12 @@ function SnackBreakFx.step(now: number, view: View): boolean
 			local t = SnackBreakLook.mine(now - snack.up, if snack.bitten then now - snack.bitten else nil)
 			local pieces = if view.calm then STILL else SnackBreakLook.pieces(t, 0, false)
 			for i = #pieces, 1, -1 do
-				if pieces[i].name == "Heart" or pieces[i].name == "Glint" then
+				local piece = pieces[i]
+				if piece.name == "Heart" or piece.name == "Glint" then
 					table.remove(pieces, i) -- your heart is the one on your health bar
 				end
+				piece.size *= 1 - piece.fade -- see-through parts turn grey in a ViewportFrame
+				piece.fade = 0
 			end
 			draw(set.parts, set.view, pieces, CFrame.identity, 1, 1)
 			own, bite = true, bitten

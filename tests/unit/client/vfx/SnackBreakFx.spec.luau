@@ -9,6 +9,7 @@ local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.e
 local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local CardBarModel = require(Client.ui.CardBar.CardBarModel)
 local CardFxModel = require(Client.vfx.CardFxModel)
 local SnackBreakFx = require(Client.vfx.SnackBreakFx)
 
@@ -228,6 +229,33 @@ describe("SnackBreakFx, your own", function()
 		heal(me, 1.5)
 		expect(frame(2.6, A)).toBe(true)
 		expect(names(world())).toBe("")
+	end)
+
+	it("goes away by its size: a see-through part turns grey in a ViewportFrame", function()
+		local me = body(A, SPOT, 40)
+		frame(0, A)
+		heal(me, 1.5)
+		frame(1, A)
+		heal(me, 1.5)
+		expect(frame(1.5, A)).toBe(true)
+		frame(1.9, A)
+		local whole = shown(screen).Bitten.Size.X
+		frame(2.18, A)
+		expect(shown(screen).Bitten.Transparency).toBe(0)
+		expect(shown(screen).Bitten.Size.X).toBeLessThan(whole / 2)
+	end)
+
+	it("starts where the widest hand of cards ends; on a phone the cards are up at the side", function()
+		for _, size in { Vector2.new(1264, 592), Vector2.new(1920, 1080), Vector2.new(1180, 820) } do
+			for _, touch in { false, true } do
+				local at = SnackBreakFx.place(size, touch)
+				expect(at.X * size.X - SnackBreakFx.OWN * size.Y / 2).toBeGreaterThanOrEqual(
+					CardBarModel.PC_RIGHT * size.X
+				)
+				expect(at.X).toBeLessThan(0.62)
+			end
+		end
+		expect(SnackBreakFx.place(Vector2.new(844, 390), true).X).toBeLessThan(0.4)
 	end)
 
 	it("does not take the first step for two when the health comes a frame after the news", function()
