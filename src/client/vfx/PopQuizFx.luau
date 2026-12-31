@@ -10,6 +10,7 @@
 -- PopQuizLook holds the times and the motion.
 -- Spec: tests/unit/client/vfx/PopQuizFx.spec.luau
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -80,9 +81,15 @@ local function putBack(part: BasePart)
 	table.insert(spare[part.Name], part)
 end
 
--- For good: a body is only ever knocked out once.
+-- For good: a body is only ever knocked out once. Nobody bumps into what they can't see, and no aim stops at it. Your own
+-- body stays solid: this client moves it, and it would fall through the floor.
 local function hide(model: Model)
+	local mine = Players.LocalPlayer ~= nil and Players.LocalPlayer.Character == model
 	local function out(item: Instance)
+		if item:IsA("BasePart") and not mine then
+			item.CanCollide = false
+			item.CanQuery = false
+		end
 		if item:IsA("BasePart") or item:IsA("Decal") then
 			(item :: any).LocalTransparencyModifier = 1
 		end
@@ -158,15 +165,8 @@ end
 function PopQuizFx.play(model: Model, eye: Vector3?, detail: number?, still: boolean?, parent: Instance?): boolean
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local home = folder
-	if models == nil or home == nil or not (root and root:IsA("BasePart")) then
-		return false
-	end
-	if #bursts >= BURSTS then
-		local oldest = table.remove(bursts, 1) :: Burst
-		if not oldest.hidden then
-			hide(oldest.model)
-		end
-		finish(oldest)
+	if models == nil or home == nil or not (root and root:IsA("BasePart")) or #bursts >= BURSTS then
+		return false -- the normal knockout then
 	end
 	local feet = root.Position - Vector3.yAxis * HIPS
 	local toward = ((eye or feet + Vector3.zAxis) - feet) * Vector3.new(1, 0, 1)
@@ -188,6 +188,7 @@ function PopQuizFx.play(model: Model, eye: Vector3?, detail: number?, still: boo
 			burst.pieces[i] = take(piece.mesh, parent or home)
 		end
 	end
+	-- shortcut: one Highlight, so of two knockouts in one frame only the second body flashes; both turn into popcorn.
 	if flash and not still and parent == nil then
 		flash.Adornee = model
 		flash.Enabled = true

@@ -96,6 +96,8 @@ describe("PopQuizFx.play", function()
 		expect(flashed()).toBe(loser)
 		pass(PopQuizLook.BODY + 0.04)
 		expect(seen(loser)).toBe(0)
+		local root = loser:FindFirstChild("HumanoidRootPart") :: BasePart
+		expect(root.CanCollide or root.CanQuery).toBe(false) -- no aim stops at it
 		pass(0.04)
 		expect(flashed()).toBeNil()
 		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
@@ -174,8 +176,8 @@ describe("PopQuizFx.play", function()
 
 	it("uses its parts again, touches nothing, and never has more than three bursts", function()
 		ready()
-		for _ = 1, 5 do
-			PopQuizFx.play(body(), EYE)
+		for i = 1, 5 do
+			expect(PopQuizFx.play(body(), EYE)).toBe(i <= 3) -- the normal knockout for the others
 		end
 		pass(0.2)
 		local folder = Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance
@@ -189,6 +191,19 @@ describe("PopQuizFx.play", function()
 			expect(part.Anchored).toBe(true)
 			expect(part.CanCollide or part.CanTouch or part.CanQuery or part.CastShadow).toBe(false)
 		end
+	end)
+
+	it("goes on to its end when the body is taken away in the middle", function()
+		ready()
+		local loser = body()
+		PopQuizFx.play(loser, EYE)
+		pass(0.02)
+		loser:Destroy()
+		expect(pass(0.2)).toBe(true)
+		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
+		expect(pass(PopQuizLook.LIFE)).toBe(false)
+		expect(#shown()).toBe(0)
+		expect(flashed()).toBeNil()
 	end)
 
 	it("Reduced Motion: no flash and no burst, the popcorn stands there and goes", function()
