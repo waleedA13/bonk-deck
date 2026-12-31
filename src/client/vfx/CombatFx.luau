@@ -278,8 +278,8 @@ local Recipes: { [string]: Recipe } = {
 			confetti("Butter", W.ButterWall, 4),
 		},
 	} :: Recipe,
-	-- Noodle Sniper and the 2x last noodle (#23): played on top of a bigger Hit. A sky-to-ink shock ring that opens fast,
-	-- white streaks with ink streaks behind them. Gone in 0.3 s so it never hides the next target; flecks settle by 0.5 s.
+	-- Noodle Sniper and the 2x last noodle (#23): played on top of a bigger Hit, with HitRing and HitLines. These are its
+	-- flecks, which settle by 0.5 s; the ring and the lines are gone in 0.3 s, so they never hide the next target.
 	HitHeavy = {
 		life = 0.5,
 		pool = 3,
@@ -288,7 +288,7 @@ local Recipes: { [string]: Recipe } = {
 			confetti("Sky2", W.SkyTable, 3),
 		},
 	} :: Recipe,
-	-- The heavy hit's ring, apart from HitHeavy because it alone is held to RING_VIEW.
+	-- The heavy hit's sky-to-ink shock ring, opening fast. Apart from HitHeavy because it alone is held to RING_VIEW.
 	HitRing = {
 		life = 0.26,
 		pool = 3,
