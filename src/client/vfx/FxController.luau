@@ -44,6 +44,7 @@ local CurseArt = require(script.Parent.Parent.ui.CurseArt)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BackyardFx = require(script.Parent.BackyardFx)
+local BananaPeelFx = require(script.Parent.BananaPeelFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
@@ -456,12 +457,14 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local curse = CurseFx.Images
 	-- the crown: or the first Leader has a gap there; the Curse's marks: or the first aim shows none
-	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET }
+	local labels =
+		{ HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET, curse.SplatSheet, curse.ButterIcon }
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
-	for _, picture in { card.puff, card.crumb, card.spark } do
+	for _, picture in { card.puff, card.crumb, card.spark, curse.SplatSheet } do
 		table.insert(sprites, picture)
 	end
 	stopWarm = VfxWarm.start(playerGui, labels, sprites, FxController.shapes())
@@ -530,6 +533,7 @@ function FxController.start()
 	LauncherFx.start()
 	BackyardFx.start()
 	KitchenFx.start()
+	BananaPeelFx.start()
 	Sfx.preload()
 	OtherGuns.start()
 	MelonHead.start()
@@ -548,6 +552,7 @@ function FxController.stop()
 	end
 	BackyardFx.stop()
 	KitchenFx.stop()
+	BananaPeelFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()

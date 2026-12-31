@@ -1,6 +1,7 @@
 --!strict
--- Sounds for five moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and
--- the storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28.
+-- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
+-- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
+-- banana peel's two (#28) are from 2026-12-30.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
@@ -18,6 +19,12 @@ local function clip(
 ): SoundRecipe.Sound
 	local sound = SoundRecipe.clip(takes, speed, length, delay)
 	sound.source = string.gsub(sound.source, "2026%-12%-23", "2026-12-28")
+	return sound
+end
+
+local function peel(takes: { { number } }, speed: number, length: number, delay: number?): SoundRecipe.Sound
+	local sound = SoundRecipe.clip(takes, speed, length, delay)
+	sound.source = string.gsub(sound.source, "2026%-12%-23 %(#181%)", "2026-12-30 (#28)")
 	return sound
 end
 
@@ -96,6 +103,16 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	-- a long whoosh with a low roll on its loudest point, 0.87 s in; once a round, so the biggest of the five
 	StormStart = stack(clip({ { 9125805758, 1.1, 0.55 } }, 0.9, 1.35), true, {
 		clip({ { 9116329927, 0.36, 0.08 } }, 0.8, 1.1, 0.72),
+	}),
+	-- something small and wet lands
+	BananaPlop = stack(peel({ { 9113663566, 0.35, 0.095 } }, 0.8, 0.12), true, {
+		peel({ { 9113537810, 0.22, 0.034 } }, 0.9, 0.093),
+	}),
+	-- the peel zips out from under a foot, air, and a small bounce at the end; on average your own is as loud as your own
+	-- shot (Foam Popper), somebody else's (HitFeel.OTHER_VOLUME) still softer than the match music
+	BananaSlip = stack(peel({ { 9113836375, 1.8, 0.35 } }, 1.25, 0.227), true, {
+		peel({ { 9120972321, 1, 0.036 } }, 1.3, 0.26, 0.03),
+		peel({ { 9113863640, 0.6, 0 } }, 1.7, 0.161, 0.1),
 	}),
 }
 
