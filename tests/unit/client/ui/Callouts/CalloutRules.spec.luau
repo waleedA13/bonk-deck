@@ -85,6 +85,15 @@ describe("CalloutRules.line", function()
 		end
 	end)
 
+	it("says how to win as your first round starts, then rotates (#28)", function()
+		for _, memeMode in { true, false } do
+			local s = CalloutRules.new()
+			local first = CalloutRules.line(s, "RoundStart", memeMode) :: any
+			expect(first.text).toBe("Last one standing wins!")
+			expect((CalloutRules.line(s, "RoundStart", memeMode) :: any).text).never.toBe(first.text)
+		end
+	end)
+
 	it("skips meme lines when Meme Mode is off", function()
 		local s = CalloutRules.new()
 		for _ = 1, 6 do
