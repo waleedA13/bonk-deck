@@ -276,10 +276,21 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 			curse("ButterFingers", BOT, 1)
 			curse(nil) -- the last use is spent, and ReloadEndsAt is not here yet
 			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
-			task.wait(CurseModel.SPENT + 0.15) -- a bot's never comes
+			task.wait(CurseModel.SPENT + 0.15) -- this body has none
 			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
 		end
 	)
+
+	it("keeps a bot's last hand in butter for as long as the server says its reload runs (#430)", function()
+		local body = CurseFx.characterOf(BOT) :: Model
+		curse("ButterFingers", BOT, 1)
+		curse(nil)
+		body:SetAttribute("ReloadEndsAt", Workspace:GetServerTimeNow() + CurseModel.SPENT + 0.6)
+		task.wait(CurseModel.SPENT + 0.15)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		task.wait(0.7)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+	end)
 
 	it("a new Curse's look comes on as its card hits, not before", function()
 		local throw = ViewmodelCard.TIMES.activate + CardPlayLook.FLIGHT

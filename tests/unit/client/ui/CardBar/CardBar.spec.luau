@@ -172,3 +172,127 @@ describe("CardBar after you use a card", function()
 		holder:Destroy()
 	end)
 end)
+
+-- A test's window can have any size, so these say their own: a Galaxy A06's safe area.
+describe("CardBar on a phone", function()
+	local function card(bar: CardBar.Bar, place: number): TextButton
+		return bar.stack:FindFirstChild(`Card{place}`) :: TextButton
+	end
+	local function new(still: boolean): (Folder, CardBar.Bar, CardBarModel.Hand)
+		local holder = Instance.new("Folder")
+		local bar = CardBar.new(holder, function() end, still)
+		bar.gui = { AbsoluteSize = Vector2.new(705, 280), Enabled = false } :: any
+		return holder, bar, CardBarModel.new({ "ButterFingers", "MoonShoes", "Zoomies" })
+	end
+
+	it("rests as a deck: your card small on top, how many beside it, nothing raised", function()
+		local holder, bar, hand = new(true)
+		CardBarModel.select(hand, 2)
+		CardBar.render(bar, hand, true, "Folded")
+		expect(bar.lifted.Visible).toBe(false)
+		for place = 1, 3 do
+			expect(card(bar, place).Visible).toBe(true)
+		end
+		-- the card that comes up after yours lies next
+		expect(card(bar, 2).ZIndex).toBeGreaterThan(card(bar, 3).ZIndex)
+		expect(card(bar, 3).ZIndex).toBeGreaterThan(card(bar, 1).ZIndex)
+		expect(bar.count.Visible).toBe(true)
+		expect(bar.count.Text).toBe("3")
+		holder:Destroy()
+	end)
+
+	it("shows a card behind on the part that sticks out, and as usual once it lies open", function()
+		local holder, bar, hand = new(true)
+		local function value(place: number): TextLabel
+			return card(bar, place):FindFirstChild("Value", true) :: TextLabel
+		end
+		CardBar.render(bar, hand, true, "Folded")
+		expect(value(1).Position.X).toEqual(UDim.new(0, 2))
+		expect(value(2).Position.X).toEqual(UDim.new(1, -CardBarModel.PEEK_WIDE))
+		expect(value(2).Text).never.toBe("")
+		-- two numbers side by side read as one: the second stands higher
+		expect(value(3).Position.Y.Offset).toBeLessThan(value(2).Position.Y.Offset)
+		local function picture(place: number): GuiObject
+			return card(bar, place):FindFirstChild("Art", true) :: GuiObject
+		end
+		expect(picture(1).Position.X.Offset).toBe(0)
+		expect(picture(2).Position.X.Offset).toBeGreaterThan(0) -- more of it on the part you see
+		CardBar.render(bar, hand, true, "Open")
+		expect(value(2).Position).toEqual(UDim2.new(0, 2, 0.95, 0))
+		expect(picture(2).Position.X.Offset).toBe(0)
+		CardBar.render(bar, hand, true, "Folded")
+		expect(value(2).Position.X).toEqual(UDim.new(1, -CardBarModel.PEEK_WIDE))
+		expect(picture(2).Position.X.Offset).toBeGreaterThan(0)
+		holder:Destroy()
+	end)
+
+	it("pins the number to the deck as a dark badge and backs a Curse's skull; a computer keeps both plain", function()
+		local holder, bar, hand = new(true)
+		local function skull(place: number): GuiObject
+			return card(bar, place):FindFirstChild("Badge", true) :: GuiObject
+		end
+		CardBar.render(bar, hand, true, "Folded")
+		expect(bar.count.BackgroundTransparency).toBe(0)
+		expect(bar.count.Size).toEqual(UDim2.fromOffset(CardBarModel.BADGE, CardBarModel.BADGE))
+		expect(skull(1).BackgroundTransparency).toBe(0) -- Butter Fingers
+		expect(skull(2).BackgroundTransparency).toBe(1)
+		bar.gui = { AbsoluteSize = Vector2.new(1366, 768), Enabled = false } :: any -- the same window, made bigger
+		CardBar.render(bar, hand)
+		expect(bar.count.BackgroundTransparency).toBe(1)
+		expect(skull(1).BackgroundTransparency).toBe(1)
+		holder:Destroy()
+	end)
+
+	it("raises that card and lays the others out, with no number: you see them all", function()
+		local holder, bar, hand = new(true)
+		CardBar.render(bar, hand, true, "Folded")
+		CardBar.render(bar, hand, true, "Open")
+		expect(bar.lifted.Visible).toBe(true)
+		expect(card(bar, 1).Visible).toBe(false)
+		expect(card(bar, 2).Visible and card(bar, 3).Visible).toBe(true)
+		expect(bar.count.Visible).toBe(false)
+		holder:Destroy()
+	end)
+
+	it("moves them there, or puts them there with Reduced Motion", function()
+		local still, stillBar, stillHand = new(true)
+		CardBar.render(stillBar, stillHand, true, "Folded")
+		CardBar.render(stillBar, stillHand, true, "Aim")
+		local goal, size = card(stillBar, 3).Position, card(stillBar, 3).Size
+		local moving, movingBar, movingHand = new(false)
+		CardBar.render(movingBar, movingHand, true, "Folded")
+		local from = card(movingBar, 3).Position
+		expect(from).never.toEqual(goal)
+		CardBar.render(movingBar, movingHand, true, "Aim")
+		expect(card(movingBar, 3).Position).never.toEqual(goal) -- on its way
+		task.wait(0.3)
+		expect(card(movingBar, 3).Position).toEqual(goal)
+		expect(card(movingBar, 3).Size).toEqual(size)
+		expect(size.X.Offset).toBeGreaterThan(0)
+		still:Destroy()
+		moving:Destroy()
+	end)
+
+	it("folds with a move too after a deal you only watched", function()
+		local still, stillBar, stillHand = new(true)
+		CardBar.render(stillBar, stillHand, true, "Folded")
+		local moving, bar, hand = new(false)
+		CardBar.render(bar, hand, true, "Open")
+		CardBar.deal(bar, hand, { 1, 2, 3 })
+		CardBar.render(bar, hand, true, "Open")
+		bar.deal = { at = os.clock() - 4, places = { 1, 2, 3 }, hand = (bar.deal :: any).hand } -- four seconds later
+		CardBar.render(bar, hand, true, "Folded")
+		expect(card(bar, 3).Position).never.toEqual(card(stillBar, 3).Position) -- on its way
+		still:Destroy()
+		moving:Destroy()
+	end)
+
+	it("keeps a value readable on a low tile", function()
+		local holder, bar, hand = new(true)
+		CardBar.render(bar, hand, true, "Open")
+		local value = card(bar, 2):FindFirstChild("Value", true) :: TextLabel
+		expect(value.Size.Y.Scale).toBe(0)
+		expect(value.Size.Y.Offset).toBeGreaterThanOrEqual(14) -- UiStyle.MinText
+		holder:Destroy()
+	end)
+end)
