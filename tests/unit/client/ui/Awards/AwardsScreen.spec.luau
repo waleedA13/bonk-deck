@@ -96,13 +96,16 @@ describe("AwardsScreen", function()
 		return screen.gui:FindFirstChild(name, true)
 	end
 
-	it("has PLAY AGAIN as its only button: packs are opened in the menu", function()
-		show("levelUp")
-		for _, item in screen.gui:GetDescendants() do
-			if item:IsA("GuiButton") then
-				expect(item.Name).toBe("Play")
-			end
-		end
+	it("shows OPEN PACK only while a pack waits, with how many", function()
+		show("full")
+		expect(button("OpenPack").Visible).toBe(false)
+		screen:setPacks(3) -- the count came after the screen opened
+		expect(button("OpenPack").Visible).toBe(true)
+		expect(text("Count", button("OpenPack"))).toBe("3")
+		screen:setPacks(120)
+		expect(text("Count", button("OpenPack"))).toBe("99")
+		screen:setPacks(0)
+		expect(button("OpenPack").Visible).toBe(false)
 	end)
 
 	it("says how far the next level and its pack are", function()
@@ -112,7 +115,7 @@ describe("AwardsScreen", function()
 		expect(text("NextLevel")).toBe("Lv 5")
 	end)
 
-	it("says why a match paid nothing", function()
+	it("says why a match paid nothing, and still offers a waiting pack", function()
 		show("noReward")
 		expect(text("NoReward")).toBe("No XP this time")
 		expect(screen.gui:FindFirstChild("Why", true)).toBeNil() -- two players fought: no reason is sure
@@ -120,6 +123,8 @@ describe("AwardsScreen", function()
 		expect(text("Why")).toBe("Play with 1 more real player to earn it")
 		show("idle")
 		expect(text("Why")).toBe("Join the fight to earn it")
+		screen:setPacks(1)
+		expect(button("OpenPack").Visible).toBe(true)
 		expect(screen.gui:FindFirstChild("XpBar", true)).toBeNil()
 	end)
 
@@ -133,7 +138,7 @@ describe("AwardsScreen", function()
 		expect(text("Words", button("Play"))).toBe("YOU'RE IN!")
 		expect(button("Play").BackgroundColor3).never.toEqual(before)
 		expect(button("Play"):FindFirstChild("Under", true)).toBeNil()
-		screen:_draw() -- everything again
+		screen:setPacks(1) -- draws everything again
 		expect(text("Words", button("Play"))).toBe("YOU'RE IN!")
 		show("full")
 		expect(text("Words", button("Play"))).toBe("PLAY AGAIN")
@@ -326,6 +331,7 @@ describe("AwardsScreen", function()
 		local body = moving._body
 		local stand = { AbsoluteSize = size or PHONE, AbsolutePosition = Vector2.zero, Enabled = false }
 		moving.gui, moving._backdrop = stand :: any, table.clone(stand) :: any
+		moving:setPacks(if scenario == "levelUp" then 1 else 0) -- the pack that level brought
 		moving:show(AwardsPreview.summary(scenario, ME, "Me"), ME, 0)
 		return moving, function(seconds)
 			moving._openedAt = os.clock() - seconds
@@ -546,7 +552,10 @@ describe("AwardsScreen", function()
 		(moving :: any)._dropFocus = function()
 			dropped += 1
 		end
-		leave(AwardsMotion.EXIT_SECONDS) -- a moment before the wall goes
+		leave(1)
+		expect(moving:hides()).toBe(true)
+		leave(AwardsMotion.EXIT_SECONDS) -- a moment before the wall goes, for a controller that looks 5 times a second
+		expect(moving:hides()).toBe(false)
 		expect(moving:settled()).toBe(true)
 		expect(dropped).toBe(0)
 		local cards = find(body, "Cards")
@@ -576,12 +585,20 @@ describe("AwardsScreen", function()
 
 	it("takes no press before the crown lands: that tap was meant for the fight", function()
 		local moving, at = open("levelUp")
+		local opened = 0
+		moving.openPack = function()
+			opened += 1
+		end
 		at(0.3)
 		moving:again()
+		moving:open()
 		expect(text("Words", moving._play)).toBe("PLAY AGAIN")
+		expect(opened).toBe(0)
 		at(AwardsMotion.HIT + 0.1)
 		moving:again()
+		moving:open()
 		expect(text("Words", moving._play)).toBe("YOU'RE IN!")
+		expect(opened).toBe(1)
 		moving:hide()
 	end)
 
@@ -595,15 +612,16 @@ describe("AwardsScreen", function()
 				Vector2.new(1920, 1022),
 			}
 		do
-			for case = 0, 3 do -- a pack won or not, a streak bonus or none
+			for case = 0, 3 do -- a pack waits or not, a streak bonus or none
+				local packs = case % 2
 				local moving, at, body = open("full", true, size)
 				local summary = AwardsPreview.summary("full", ME, "Me")
 				local reward: any = table.clone(summary.reward :: any)
 				reward.xp, reward.brainCells, reward.streakBonus = 100, 50, 10 * (case // 2) -- the most a match pays
 				reward.level, reward.levelXp, reward.xpToNext = 12, 100, 1300
-				reward.packsGained = case % 2
 				summary.reward = reward
 				moving:show(summary, ME, 0)
+				moving:setPacks(packs)
 				at(6)
 				local strip = find(body, "Rewards")
 				for _, line in
@@ -625,36 +643,27 @@ describe("AwardsScreen", function()
 					expect(from).toBeLessThanOrEqual(strip.Size.X.Offset + 1)
 				end
 				expect(find(strip, "XpBar").Size.X.Offset).toBeGreaterThan(100)
-				for _, label in find(moving._play, "Face"):GetDescendants() do
-					if label:IsA("TextLabel") then
-						expect(label.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
-						expect(AwardsLayout.em(label.Text) * label.TextSize).toBeLessThanOrEqual(
-							moving._play.Size.X.Offset - 8
-						)
+				for _, key in { moving._play, moving._pack } do
+					for _, label in find(key, "Face"):GetDescendants() do
+						if label:IsA("TextLabel") and key.Visible then
+							local wide = 0
+							for _, row in string.split(label.Text, "\n") do
+								wide = math.max(wide, AwardsLayout.em(row) * label.TextSize)
+							end
+							expect(label.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+							expect(wide).toBeLessThanOrEqual(key.Size.X.Offset - 8)
+						end
 					end
-				end
-				local won = strip:FindFirstChild("Won")
-				expect(won ~= nil).toBe(case % 2 == 1)
-				if won then -- its "+1" is readable, in its dot, and off the words before it and PLAY AGAIN behind it
-					local dot, words, toGo = find(won, "Badge"), find(won, "Count"), find(strip, "ToGo")
-					expect(words.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
-					expect(AwardsLayout.em(words.Text) * words.TextSize).toBeLessThanOrEqual(dot.Size.X.Offset)
-					local function leftOf(piece: any): number
-						return piece.Position.X.Offset - piece.Size.X.Offset / 2
-					end
-					local middle = leftOf(won) + dot.Position.X.Scale * won.Size.X.Offset + dot.Position.X.Offset
-					local half = dot.Size.X.Offset / 2
-					expect(middle - half).toBeGreaterThanOrEqual(toGo.Position.X.Offset - 1)
-					expect(leftOf(strip) + middle + half).toBeLessThanOrEqual(leftOf(moving._play))
 				end
 				moving:hide()
 			end
 		end
 	end)
 
-	it("fits the reason for no XP on the smallest phone", function()
+	it("fits the reason for no XP on the smallest phone, beside a waiting pack", function()
 		for _, scenario in { "alone", "idle" } do
 			local moving, _, body = open(scenario, true, Vector2.new(568, 262))
+			moving:setPacks(1)
 			local why = find(body, "Why")
 			expect(why.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
 			expect(AwardsLayout.em(why.Text) * why.TextSize).toBeLessThanOrEqual(find(body, "Rewards").Size.X.Offset)
@@ -731,14 +740,13 @@ describe("AwardsScreen", function()
 		expect(text("Level", body)).toBe("Lv 4")
 		expect(text("NextLevel", body)).toBe("Lv 5")
 		expect(text("BrainCells", body)).toBe("+0")
-		expect(find(body, "Won").Visible).toBe(false) -- this match's own pack
+		expect(moving._pack.Visible).toBe(false) -- this match's own pack
 		at(AwardsMotion.PACK + 0.3)
 		expect(text("Level", body)).toBe("Lv 5!")
 		expect(text("BrainCells", body)).toBe("+35")
 		expect(text("NextLevel", body)).toBe("Lv 6")
 		expect(text("ToGo", body)).toBe("460 XP to go")
-		expect(find(body, "Won").Visible).toBe(true)
-		expect(text("Count", find(body, "Won"))).toBe("+1")
+		expect(moving._pack.Visible).toBe(true)
 		expect(find(body, "Fill").Size.X.Scale).toBeCloseTo(40 / 500, 2)
 		moving:hide()
 	end)
@@ -785,44 +793,47 @@ describe("AwardsScreen", function()
 		for _, size in
 			{ Vector2.new(568, 262), PHONE, Vector2.new(705, 280), Vector2.new(1024, 710), Vector2.new(1920, 1022) }
 		do
-			local moving, _, body = open("streak", true, size)
-			local strip = find(body, "Rewards")
-			local function box(name: string): (number, number, number, number) -- left, right, top, bottom
-				local piece = find(strip, name)
-				local at, by, from = piece.Position, piece.Size, piece.AnchorPoint
-				local left = at.X.Offset - from.X * by.X.Offset
-				local middle = at.Y.Scale * strip.Size.Y.Offset + at.Y.Offset + (0.5 - from.Y) * by.Y.Offset
-				-- a label's box is 1.2 of its text; what is drawn of a letter with no tail is 0.75
-				local tall = if piece:IsA("TextLabel") then 0.75 * piece.TextSize else by.Y.Offset
-				return left, left + by.X.Offset, middle - tall / 2, middle + tall / 2
-			end
-			local left, right, top, bottom = box("Streak")
-			expect(left).toBeGreaterThanOrEqual(0)
-			expect(right).toBeLessThanOrEqual((box("Next")) + 1)
-			local line = find(strip, "Streak")
-			for _, name in { "Xp", "Brain", "BrainCells", "ToGo" } do
-				local from, to, high, low = box(name)
-				expect(high).toBeGreaterThanOrEqual(-1)
-				for _, under in { "StreakWords", "StreakBadge" } do -- each piece, not the line's box: it has empty corners
-					local piece = find(line, under)
-					local at, by = piece.Position, piece.Size -- placed by its middle
-					if math.abs(left + at.X.Offset - (from + to) / 2) < (by.X.Offset + to - from) / 2 then
-						local above = if under == "StreakBadge"
-							then top + 1 -- the points of its burst
-							else top + at.Y.Offset - 0.75 * piece.TextSize / 2
-						expect(low).toBeLessThanOrEqual(above)
+			for _, packs in { 0, 1 } do
+				local moving, _, body = open("streak", true, size)
+				moving:setPacks(packs)
+				local strip = find(body, "Rewards")
+				local function box(name: string): (number, number, number, number) -- left, right, top, bottom
+					local piece = find(strip, name)
+					local at, by, from = piece.Position, piece.Size, piece.AnchorPoint
+					local left = at.X.Offset - from.X * by.X.Offset
+					local middle = at.Y.Scale * strip.Size.Y.Offset + at.Y.Offset + (0.5 - from.Y) * by.Y.Offset
+					-- a label's box is 1.2 of its text; what is drawn of a letter with no tail is 0.75
+					local tall = if piece:IsA("TextLabel") then 0.75 * piece.TextSize else by.Y.Offset
+					return left, left + by.X.Offset, middle - tall / 2, middle + tall / 2
+				end
+				local left, right, top, bottom = box("Streak")
+				expect(left).toBeGreaterThanOrEqual(0)
+				expect(right).toBeLessThanOrEqual((box("Next")) + 1)
+				local line = find(strip, "Streak")
+				for _, name in { "Xp", "Brain", "BrainCells", "ToGo" } do
+					local from, to, high, low = box(name)
+					expect(high).toBeGreaterThanOrEqual(-1)
+					for _, under in { "StreakWords", "StreakBadge" } do -- each piece, not the line's box: it has empty corners
+						local piece = find(line, under)
+						local at, by = piece.Position, piece.Size -- placed by its middle
+						if math.abs(left + at.X.Offset - (from + to) / 2) < (by.X.Offset + to - from) / 2 then
+							local above = if under == "StreakBadge"
+								then top + 1 -- the points of its burst
+								else top + at.Y.Offset - 0.75 * piece.TextSize / 2
+							expect(low).toBeLessThanOrEqual(above)
+						end
 					end
 				end
+				for _, name in { "Level", "XpBar", "NextLevel" } do
+					local _, _, high, low = box(name)
+					expect(high).toBeGreaterThanOrEqual(bottom - 1)
+					expect(low).toBeLessThanOrEqual(strip.Size.Y.Offset + 1)
+				end
+				for _, name in { "StreakWords", "StreakCells" } do
+					expect(find(strip, name).TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+				end
+				moving:hide()
 			end
-			for _, name in { "Level", "XpBar", "NextLevel" } do
-				local _, _, high, low = box(name)
-				expect(high).toBeGreaterThanOrEqual(bottom - 1)
-				expect(low).toBeLessThanOrEqual(strip.Size.Y.Offset + 1)
-			end
-			for _, name in { "StreakWords", "StreakCells" } do
-				expect(find(strip, name).TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
-			end
-			moving:hide()
 		end
 	end)
 
@@ -872,27 +883,35 @@ describe("AwardsScreen", function()
 		end
 	end
 
-	it("shows no pack where the match brought none", function()
-		local moving, _, body = open("full")
-		expect(body:FindFirstChild("Won", true)).toBeNil()
+	it("offers a pack from before as soon as the bar is there", function()
+		local moving, at = open("full")
+		moving:setPacks(2)
+		at(AwardsMotion.BAR - 0.05)
+		expect(moving._pack.Visible).toBe(false)
+		at(AwardsMotion.BAR + 0.05)
+		expect(moving._pack.Visible).toBe(true)
 		moving:hide()
 	end)
 
-	it("keeps the won pack off the award names on the cards, also while it hops", function()
+	it("counts this match's own pack in only when it is won", function()
+		local moving, at = open("levelUp") -- brings one
+		at(AwardsMotion.PACK - 0.5)
+		expect(moving._pack.Visible).toBe(false)
+		moving:setPacks(2) -- one more, from before
+		expect(moving._pack.Visible).toBe(true)
+		expect(text("Count", moving._pack)).toBe("1")
+		at(AwardsMotion.PACK + 0.05)
+		expect(text("Count", moving._pack)).toBe("2")
+		moving:hide()
+	end)
+
+	it("keeps the pack's count off the award names on the cards", function()
 		for _, size in { Vector2.new(568, 262), PHONE } do
-			local moving, at, body = open("levelUp", false, size)
-			local won, strip = find(body, "Won"), find(body, "Rewards")
-			for _, late in { 0.02, 0.1, 0.15, 0.3 } do
-				at(AwardsMotion.PACK + late)
-				local dot = find(won, "Badge")
-				local top = won.Position.Y.Offset - won.Size.Y.Offset / 2
-				local dotTop = top
-					+ dot.Position.Y.Scale * won.Size.Y.Offset
-					+ dot.Position.Y.Offset
-					- dot.Size.Y.Offset / 2
-				-- the names end some 7 px over the bar
-				expect(strip.Size.Y.Offset / 2 + math.min(top, dotTop)).toBeGreaterThan(-7)
-			end
+			local moving = open("levelUp", true, size)
+			local badge = find(moving._pack, "Badge")
+			local top = badge.Position.Y.Offset - badge.Size.Y.Offset / 2
+			-- the middle of the button's face is 0.425 of its height down; the names end some 7 px over the bar
+			expect(0.425 * moving._pack.Size.Y.Offset + top).toBeGreaterThan(-9)
 			moving:hide()
 		end
 	end)
@@ -1012,6 +1031,7 @@ describe("AwardsScreen", function()
 			late:_draw()
 			same(body, seen)
 			same(late._play, watched._play)
+			same(late._pack, watched._pack)
 			watched:hide()
 			late:hide()
 		end
@@ -1063,6 +1083,7 @@ describe("AwardsScreen", function()
 			at(moment)
 			same(finished, body)
 			same(late._play, moving._play)
+			same(late._pack, moving._pack)
 		end
 		moving._endsAt = Workspace:GetServerTimeNow() + 0.05 -- where the others fold up and drop out
 		moving:_place()
@@ -1109,6 +1130,35 @@ describe("AwardsScreen", function()
 		})
 		expect(hear("levelUp", true, moments)).toEqual({ "AwardsWin", "AwardsMine" })
 		expect(table.find(hear("noAwards", false, moments), "AwardsWin")).toBeNil()
+	end)
+
+	it("neither sounds, moves nor redraws behind an opening pack, and goes on when it closes (#367)", function()
+		local opened, at, body = open("levelUp")
+		local moving = opened :: any
+		local heard, draws, covered = {} :: { string }, 0, true
+		moving.play = function(name)
+			table.insert(heard, name)
+		end
+		moving.covered = function()
+			return covered
+		end
+		moving._draw = function(self)
+			draws += 1
+			AwardsScreen._draw(self)
+		end
+		at(AwardsMotion.DONE)
+		moving:setPacks(0) -- the pack is being opened
+		expect(heard).toEqual({})
+		expect(draws).toBe(0)
+		expect(text("BrainCells", body)).toBe("+0")
+		covered = false
+		moving:setPacks(0)
+		at(AwardsMotion.DONE + 0.1)
+		expect(draws).toBe(1)
+		expect(moving._pack.Visible).toBe(false)
+		expect(text("BrainCells", body)).never.toBe("+0")
+		expect(heard).toEqual({}) -- what was due behind the pack is over
+		moving:hide()
 	end)
 
 	it("is silent for a late player, who sees the finished screen", function()

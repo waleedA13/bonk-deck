@@ -64,7 +64,7 @@ export type Layout = {
 }
 
 -- `unit`: what the bar's words and pictures grow with, 1 on a phone.
-export type Bar = { unit: number, goal: Rect, play: Rect }
+export type Bar = { unit: number, goal: Rect, pack: Rect?, play: Rect }
 
 -- How wide each letter is, in text sizes (measured from FredokaOne, rounded up, so text never comes out wider).
 local LETTERS: { [string]: number } = {}
@@ -421,18 +421,21 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 	}
 end
 
--- The two parts of the bar along the bottom: the next goal on the left, PLAY AGAIN on the right. `floor`: where the bar
--- starts (fit).
-function AwardsLayout.bar(safe: Vector2, floor: number): Bar
+-- The three parts of the bar along the bottom, from left to right: the next goal, a waiting pack, PLAY AGAIN. `floor`:
+-- where the bar starts (fit). PLAY AGAIN stands still when a pack comes or goes; the goal takes its room.
+function AwardsLayout.bar(safe: Vector2, floor: number, hasPack: boolean): Bar
 	local w, h = safe.X, safe.Y - floor
 	local unit = math.min(h / 52, 1.9) -- a phone's bar is 52 px high; a big monitor's words stop growing
 	local gap, edge = 8 * unit, 4
 	local top, bottom = floor + 2, safe.Y - 2
 	local right = w - edge
 	local playLeft = right - math.min(200 * unit, 0.285 * w)
+	local packRight = playLeft - gap
+	local packLeft = packRight - math.min(136 * unit, 0.195 * w)
 	return {
 		unit = unit,
-		goal = Rect.new(edge, top, playLeft - gap, bottom),
+		goal = Rect.new(edge, top, if hasPack then packLeft - gap else packRight, bottom),
+		pack = if hasPack then Rect.new(packLeft, top, packRight, bottom) else nil,
 		play = Rect.new(playLeft, top, right, bottom),
 	}
 end

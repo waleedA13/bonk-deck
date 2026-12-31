@@ -21,6 +21,7 @@ export type Result = { mvp: StatLine?, awards: { Award } }
 export type Bar = {
 	toGo: number?, -- XP to the next level and its pack; nil when the match paid nothing
 	why: ("Idle" | "Alone")?, -- why it paid nothing, where this client can be sure
+	badge: string?, -- how many packs wait; nil for none
 }
 
 -- A finite count of 0 or more, else 0.
@@ -226,11 +227,14 @@ local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
 	return if fought and humans < 2 then "Alone" else nil
 end
 
-function AwardRules.bar(summary: Summary, localId: number): Bar
+-- `packs`: this player's unopened packs, nil until the server has sent them.
+function AwardRules.bar(summary: Summary, localId: number, packs: number?): Bar
 	local reward = summary.reward
+	local waiting = count(packs or 0)
 	return {
 		toGo = if reward then math.max(0, count(reward.xpToNext) - count(reward.levelXp)) else nil,
 		why = if reward then nil else whyUnpaid(summary, localId),
+		badge = if waiting > 0 then tostring(math.min(waiting, 99)) else nil,
 	}
 end
 

@@ -391,19 +391,42 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
-	it("keeps PLAY AGAIN big enough for a thumb, on the bar and clear of the rest", function()
+	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
 		local screens = table.clone(SCREENS)
 		table.insert(screens, Vector2.new(568, 262)) -- the smallest phone
 		for _, safe in screens do
 			local floor = AwardsLayout.fit(safe, LONG, nil).floor
-			local bar = AwardsLayout.bar(safe, floor)
-			expect(math.min(bar.play.Width, bar.play.Height)).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			for _, part in { bar.play, bar.goal } do
-				expect(part.Min.Y).toBeGreaterThanOrEqual(floor)
-				expect(inside(part, safe)).toBe(true)
+			for _, waits in { true, false } do
+				local bar = AwardsLayout.bar(safe, floor, waits)
+				local buttons = { bar.play }
+				if waits then
+					table.insert(buttons, bar.pack :: Rect)
+					expect(overlap(buttons[1], buttons[2])).toBe(false)
+				else
+					expect(bar.pack).toBeNil()
+				end
+				for _, button in buttons do
+					expect(math.min(button.Width, button.Height)).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+					expect(button.Min.Y).toBeGreaterThanOrEqual(floor)
+					expect(inside(button, safe)).toBe(true)
+					expect(overlap(button, bar.goal)).toBe(false)
+				end
+				expect(bar.goal.Min.Y).toBeGreaterThanOrEqual(floor)
+				expect(inside(bar.goal, safe)).toBe(true)
+				expect(bar.goal.Width).toBeGreaterThanOrEqual(260) -- what "+70 XP", "+35" and "130 XP to go" need
 			end
-			expect(overlap(bar.play, bar.goal)).toBe(false)
-			expect(bar.goal.Width).toBeGreaterThanOrEqual(260) -- what "+70 XP", "+35" and "130 XP to go" need
+		end
+	end)
+
+	it("makes PLAY AGAIN the bigger of the two buttons, and gives the goal the pack's room when none waits", function()
+		for _, safe in SCREENS do
+			local floor = AwardsLayout.fit(safe, LONG, nil).floor
+			local full, free = AwardsLayout.bar(safe, floor, true), AwardsLayout.bar(safe, floor, false)
+			local pack = assert(full.pack, "a pack waits")
+			expect(full.play.Width).toBeGreaterThan(1.3 * pack.Width)
+			expect(free.goal.Width).toBeGreaterThanOrEqual(full.goal.Width + pack.Width)
+			expect(free.play.Min).toEqual(full.play.Min) -- it stands still when a pack comes or goes
+			expect(free.play.Max).toEqual(full.play.Max)
 		end
 	end)
 end)
