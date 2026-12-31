@@ -525,10 +525,10 @@ local function fling(piece: Piece, spot: Plate, s: State, part: number, aside: n
 		piece.x, piece.y, piece.z = 0.42 * aside * part, (lift - part) * part, 0.1 * part
 		piece.pitch, piece.yaw = 0, 0
 	else
-		local yaw = math.rad(spot.yaw)
-		piece.x += (1.1 * math.sin(yaw) + 0.5 * aside) * part
+		local yaw, flat = math.rad(spot.yaw), 1.1 * math.cos(math.rad(spot.pitch)) -- a shoulder's is tipped right over
+		piece.x += (flat * math.sin(yaw) + 0.5 * aside) * part
 		piece.y += (1.3 - 1.8 * part) * part
-		piece.z += 1.1 * math.cos(yaw) * part
+		piece.z += flat * math.cos(yaw) * part
 	end
 end
 
@@ -570,8 +570,11 @@ local function paperPlates(list: { Piece }, s: State)
 					for layer, color in { "1A1A2E", "FFFFFF" } do
 						local flash = put(list, "Pop", "tear" .. layer, spot.on, (2.7 - 0.5 * layer) * size)
 						flash.color, flash.fit = color, s.own
+						flash.sz = (1.8 * layer - 0.6) * size -- white stands out in front of the ink
 						fling(flash, spot, s, part, aside)
-						flash.z += 0.02 * layer -- in front of the plate, white on ink
+						if s.own then
+							flash.z += 0.02 * layer -- and both in front of the plate
+						end
 						flash.roll = 12
 					end
 				end
