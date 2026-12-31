@@ -160,6 +160,7 @@ end
 -- A shot by `attacker`: yours from FxController.shotFired, others' from Remotes.ShotFired.
 function CardActiveFx.onShot(attacker: number)
 	CardPieceFx.worked(attacker, "SpamClicker")
+	CardPieceFx.worked(attacker, "FingerGuns")
 end
 
 -- The server says that your own shot turned off `walls` walls. Its first stretch has landed on your screen by then.

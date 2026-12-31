@@ -180,7 +180,13 @@ end
 -- The cards that go on yourself. The hand slaps the card on below the bottom edge (`slap`), the arm comes up with what
 -- it left there (`grows`, up by `shown`), and goes back to the gun from `leaves`, a tenth of a second after its last
 -- bubbles are full, to `back`: seconds after TIMES.activate.
-ViewmodelCard.ON_BODY = table.freeze({ BubbleWrapArmor = true, ThiccSkin = true }) :: { [string]: boolean }
+ViewmodelCard.ON_BODY = table.freeze({
+	BubbleWrapArmor = true,
+	FingerGuns = true,
+	HotSpring = true,
+	PaperPlateArmor = true,
+	ThiccSkin = true,
+}) :: { [string]: boolean }
 ViewmodelCard.ONTO = table.freeze({ slap = 0.12, grows = 0.18, shown = 0.25, leaves = 0.55, back = 0.67 })
 local ONTO = ViewmodelCard.ONTO
 
