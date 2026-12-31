@@ -126,8 +126,8 @@ function HudModel.stormBreaks(before: number?, after: number?, inRound: boolean)
 	return inRound and after == 0 and before ~= nil and before > 0
 end
 
--- Whether the storm just hurt you: your health fell while the red glow is on. The server sends no hit for it. Not the
--- loss that knocks you out, that one has its own sound.
+-- Whether the storm just hurt you: your health fell while you are outside its circle. The server sends no hit for it.
+-- Not the loss that knocks you out, that one has its own sound.
 function HudModel.stormHurts(before: number, after: number, inStorm: boolean): boolean
 	return inStorm and after > 0 and after < before
 end

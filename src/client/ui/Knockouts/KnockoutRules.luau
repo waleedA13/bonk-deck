@@ -15,8 +15,9 @@ KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leave
 KnockoutRules.BELL_VOLUME = 0.7 -- x its level in SoundManifest: under every sting, so a streak is the bigger sound
 KnockoutRules.BELL_GAP = 0.3 -- s without a second bell: one launcher shot can bonk two, that would only be louder
 KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its second, louder ring (0.2 to 0.3 s) is over
-KnockoutRules.STING_SECONDS = 0.95 -- s of the longest sting, the two toots from 5 in a row
-KnockoutRules.CARD_SOUND_SECONDS = 0.7 -- s until the tray of your own knockout lies still
+-- s until your last knockout's own sounds are over (#28): the round nearly always ends on one, and its end waits.
+KnockoutRules.BELL_SOUND_SECONDS = 1.35 -- the bell (1.2) and the longest sting (0.95, after its delay)
+KnockoutRules.CARD_SOUND_SECONDS = 0.7 -- when you are the one who is out: your tray lies still
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
@@ -112,14 +113,6 @@ function KnockoutRules.sting(streak: number?): string?
 		return nil
 	end
 	return if streak >= 5 then "StreakSting5" elseif streak >= 3 then "StreakSting3" else "StreakSting"
-end
-
--- How long the round's end waits for this knockout's own sounds (#28): a round nearly always ends on a knockout.
-function KnockoutRules.quietAfter(show: Show): number
-	if show.kind == "Card" then
-		return KnockoutRules.CARD_SOUND_SECONDS
-	end
-	return KnockoutRules.STING_DELAY + if show.streak then KnockoutRules.STING_SECONDS else 0
 end
 
 -- The words on it, and the small line under them (a streak's; the number itself is on the burst, except a double's).

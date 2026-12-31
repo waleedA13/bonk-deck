@@ -193,6 +193,8 @@ end
 function Callouts.start(standIn: Instance?)
 	player = standIn or Players.LocalPlayer
 	Knockouts.onCover.Callouts = cover
+	-- Not from the first RoundState: the one sent to a joiner goes to the HUD, so their first round had no words.
+	state.phase = Workspace:GetAttribute("RoundPhase") :: any
 	buildGui()
 end
 

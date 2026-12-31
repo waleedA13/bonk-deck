@@ -3,6 +3,7 @@
 -- words go, and your knockout's pop-up goes first. How it looks is checked by eye in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
@@ -163,6 +164,16 @@ describe("Callouts, how a round starts and ends (#28)", function()
 		phase("Draft")
 		task.wait(0.05)
 		expect(heard).toEqual({ "RoundStart", "RoundEnd", "RoundStart", "RoundEnd" })
+	end)
+
+	-- The HUD gets the RoundState that was sent to a joiner, so the first one here is already a change.
+	it("sounds the first start you play through when you joined a running match", function()
+		Callouts.stop()
+		Workspace:SetAttribute("RoundPhase", "Draft")
+		Callouts.start(player)
+		Workspace:SetAttribute("RoundPhase", nil)
+		phase("Round")
+		expect(heard).toEqual({ "RoundStart" })
 	end)
 
 	it("ends the round after your own knockout's sounds, never over them", function()

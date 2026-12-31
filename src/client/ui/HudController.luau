@@ -47,7 +47,6 @@ type State = {
 	endsAt: number,
 	stormCentre: Vector3?,
 	stormRadius: number?,
-	inStorm: boolean, -- the red glow is on
 	pendingStorm: Types.StormUpdatePayload?, -- a StormUpdate sent outside a round, drawn when the round starts
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
@@ -205,6 +204,15 @@ function HudController.popCard(info: { name: string, tier: string, effect: strin
 	Hud.popCard(current().hud, info, cardId)
 end
 
+-- Whether you stand outside the storm's circle of this `radius`.
+local function inStorm(s: State, radius: number?): boolean
+	local centre, root = s.stormCentre, s.rootPart
+	if not (centre and radius and root and root.Parent) then
+		return false
+	end
+	return StormMath.warns(centre, radius, root.Position, Players.LocalPlayer:GetAttribute("Spectating") == true)
+end
+
 local function render(dt: number)
 	local s = state
 	if s == nil then
@@ -231,15 +239,7 @@ local function render(dt: number)
 	end
 
 	-- The red glow: the local player stands outside the safe circle.
-	local centre, radius = s.stormCentre, s.wall.radius
-	local root = s.rootPart
-	local inStorm = false
-	if centre and radius and root and root.Parent then
-		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
-	end
-	s.inStorm = inStorm
-	Hud.setStormWarning(s.hud, inStorm)
+	Hud.setStormWarning(s.hud, inStorm(s, s.wall.radius))
 end
 
 local function watchCharacter(s: State, character: Model)
@@ -272,7 +272,8 @@ local function watchHealth(s: State, character: Model)
 	update()
 	local before = humanoid.Health
 	local function changed(health: number)
-		if HudModel.stormHurts(before, health, s.inStorm) then
+		-- the server's circle, not the drawn one: that one is still closing in when the first loss comes
+		if HudModel.stormHurts(before, health, inStorm(s, s.stormRadius)) then
 			Sfx.play("StormHurt")
 		end
 		before = health
@@ -309,7 +310,6 @@ function HudController.start()
 		endsAt = 0,
 		stormCentre = nil,
 		stormRadius = nil,
-		inStorm = false,
 		pendingStorm = nil,
 		healthConnections = {},
 		humanoid = nil,

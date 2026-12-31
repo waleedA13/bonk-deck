@@ -532,12 +532,13 @@ end
 
 -- The card's sound; or the bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the
 -- card or the menu took its place in between.
-local function ring(state: KnockoutRules.State, show: KnockoutRules.Show)
-	quietAt = os.clock() + KnockoutRules.quietAfter(show)
+function Knockouts.ring(state: KnockoutRules.State, show: KnockoutRules.Show)
 	if show.kind == "Card" then
+		quietAt = os.clock() + KnockoutRules.CARD_SOUND_SECONDS
 		Sfx.play("KnockedOut")
 		return
 	end
+	quietAt = os.clock() + KnockoutRules.BELL_SOUND_SECONDS
 	if KnockoutRules.bell(state, os.clock()) then
 		Sfx.play("KnockoutConfirm", KnockoutRules.BELL_VOLUME)
 	end
@@ -649,7 +650,7 @@ function Knockouts.start()
 			-- Rules first, so a knockout behind the menu still counts for a double.
 			if show and not behindMenu() then
 				slam(screen, show)
-				ring(state, show)
+				Knockouts.ring(state, show)
 			end
 		end)
 	end)

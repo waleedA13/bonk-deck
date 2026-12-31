@@ -374,7 +374,7 @@ describe("HudModel.stormBreaks", function()
 end)
 
 describe("HudModel.stormHurts", function()
-	it("is every loss of health while the red glow is on (#28)", function()
+	it("is every loss of health outside the storm's circle (#28)", function()
 		expect(HudModel.stormHurts(100, 95, true)).toBe(true)
 		expect(HudModel.stormHurts(100, 95, false)).toBe(false)
 	end)
