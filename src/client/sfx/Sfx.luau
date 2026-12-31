@@ -1,7 +1,7 @@
 --!strict
 -- Client sound output (#23) on the Audio API: AudioPlayer -> Wire -> AudioFader (one per slider) -> AudioDeviceOutput.
--- The Sfx fader follows #18's slider (local Player attributes SettingSfx times SettingMaster), so a slider at 0
--- mutes it at once. Hit sounds are 2D: your own hits at full volume, other
+-- Each fader follows #18's sliders (local Player attributes SettingSfx or SettingMusic times SettingMaster), so a
+-- slider at 0 mutes it at once. Music.luau plays into the Music one. Hit sounds are 2D: your own hits at full volume, other
 -- players' quieter (HitFeel). One AudioPlayer per take, made by Sfx.preload at start, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
 -- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
@@ -15,7 +15,7 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
-local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx" })
+local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Music = "Music" })
 Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
@@ -42,7 +42,8 @@ end
 local function applyVolumes()
 	local master = setting("Master")
 	for bus, fader in faders do
-		fader.Volume = SettingsModel.volume(setting(bus), master)
+		local volume = SettingsModel.volume(setting(bus), master)
+		fader.Volume = if bus == "Music" then volume ^ 2 else volume -- squared, so the music's slider feels even
 	end
 end
 
@@ -67,7 +68,7 @@ local function root(): Folder
 	applyVolumes()
 	local localPlayer = Players.LocalPlayer
 	if localPlayer then
-		for _, id in { "Master", "Sfx" } do
+		for _, id in { "Master", "Sfx", "Music" } do
 			local signal = localPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
 			table.insert(connections, signal:Connect(applyVolumes))
 		end

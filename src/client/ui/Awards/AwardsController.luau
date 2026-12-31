@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Music = require(script.Parent.Parent.Parent.sfx.Music)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
@@ -51,6 +52,7 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 			return
 		end
 		free = s.gui.Enabled
+		Music.set("awards", free)
 		if free then -- first person's camera locks the mouse again every frame, so it is freed after the camera
 			RunService:BindToRenderStep(FREE_MOUSE, Enum.RenderPriority.Camera.Value + 10, function()
 				UserInputService.MouseBehavior = Enum.MouseBehavior.Default

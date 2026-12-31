@@ -166,6 +166,10 @@ CardFxModel.SOUNDS = table.freeze({
 	hit = { VampireFangs = "VampireFangsHeal", ExtraCrispy = "ExtraCrispyHit" },
 	hurt = { ThiccSkin = "ThiccSkinHurt" },
 	reload = { BiggerMag = "BiggerMagReload" },
+	heal = { SnackBreak = "SnackBreakHeal" },
+	bounce = { BouncyBullets = "BulletBounce" },
+	glideOpen = { GravityIsOptional = "GlideOpen" },
+	glideClose = { GravityIsOptional = "GlideClose" },
 } :: { [string]: { [string]: string } })
 
 function CardFxModel.sounds(state: State, playerId: number, moment: string): { string }
@@ -201,11 +205,20 @@ CardFxModel.JUMP_RISE = 15 -- studs/s gained in one step: a jump (gravity alone 
 CardFxModel.LAND_FALL = -12 -- studs/s or faster downward just before touching down: a landing worth showing
 CardFxModel.LAND_AIR = 0.25 -- s airborne at least, so stairs and kerbs don't count
 
-export type Motion = { vy: number, grounded: boolean, air: number }
+export type Motion = { vy: number, grounded: boolean, air: number, gliding: boolean }
 export type MotionEvent = "jump" | "airJump" | "land"
 
 function CardFxModel.newMotion(): Motion
-	return { vy = 0, grounded = true, air = 0 }
+	return { vy = 0, grounded = true, air = 0, gliding = false }
+end
+
+-- Gravity Is Optional starts or stops slowing a fall: nil while nothing changed.
+function CardFxModel.glide(m: Motion, gliding: boolean): string?
+	if gliding == m.gliding then
+		return nil
+	end
+	m.gliding = gliding
+	return if gliding then "glideOpen" else "glideClose"
 end
 
 function CardFxModel.motion(m: Motion, vy: number, grounded: boolean, dt: number): MotionEvent?
