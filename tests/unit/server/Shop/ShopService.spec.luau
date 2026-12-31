@@ -409,6 +409,37 @@ describe("ShopService after a purchase prompt", function()
 		end
 	end)
 
+	it("doesn't take a bought item away when an older not owned arrives after it", function()
+		local s = setup({ PopQuiz = 101 })
+		local player = fakePlayer(1)
+		s.slow.on = true
+		s.service:playerAdded(player) -- the join check's "not owned" is on its way
+		s.load(player)
+		s.slow.on = false
+		s.owns[101] = true
+		s.service:purchaseEnded(player, 101, true, 10)
+		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+		s.answer()
+		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+		expect(#s.waits).toBe(0)
+	end)
+
+	it("starts doubting again for a purchase that ends during the last question", function()
+		local s, player = shopper()
+		s.service:purchaseEnded(player, 101, true, 10)
+		for _ = 1, ShopRules.ConfirmChecks - 2 do
+			s.tick()
+		end
+		s.slow.on = true
+		s.tick() -- the last question; its "not owned" would settle it
+		expect(#s.asked).toBe(ShopRules.ConfirmChecks)
+		s.service:purchaseEnded(player, 101, true, 100)
+		s.slow.on = false
+		s.answer()
+		expect(ownership(s.last(player)).PopQuiz).toBe("Unknown")
+		expect(#s.waits).toBe(1)
+	end)
+
 	it("asks about a purchase right after a cancelled prompt", function()
 		local s, player = shopper()
 		s.service:purchaseEnded(player, 101, false, 10)

@@ -163,8 +163,8 @@ function ShopService.playerRemoving(self: ShopService, player: Player)
 end
 
 -- PromptGamePassPurchaseFinished: a prompt closed, `purchased` with a purchase or a free trial. Untrusted, a client can
--- send it: it only makes the server ask Roblox. A purchase starts the item's check over, so it never sits out an older
--- check's long wait, and while it is being confirmed no other event restarts anything. A cancelled prompt does so at
+-- send it: it only makes the server ask Roblox. A purchase starts the item's check over, so it doesn't sit out the long
+-- wait of a check from before, and while it is being confirmed no other event restarts anything. A cancelled prompt does so at
 -- most every ShopRules.CancelSeconds. So a flood of events costs a few questions a minute. Never yields. `now`: seconds
 -- (os.clock).
 function ShopService.purchaseEnded(self: ShopService, player: Player, passId: number, purchased: boolean, now: number)
