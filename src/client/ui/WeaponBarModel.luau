@@ -105,15 +105,15 @@ function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 end
 
 -- The reload box's bottom left corner while you look through a scope on touch, in px from the safe area's top left.
--- Over SWAP, in line with the settings gear's place (the gear shows in the Practice Range only): 8 px below that, or in
--- the middle where SWAP is nearer.
+-- 8 px under the settings gear's place and in line with it, or higher where SWAP would come nearer than 8 px: on the
+-- smallest phones, where it lies under the gear in the Practice Range (a match doesn't show the gear).
 function WeaponBarModel.scopedReload(safeArea: Vector2): Vector2
 	local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 	local gear, swap = buttons.Settings, buttons.Swap
 	local size = WeaponBarModel.RELOAD * HudModel.scale(safeArea)
 	local under = gear.center.Y + gear.size / 2
-	local spare = swap.center.Y - swap.size / 2 - under - size.Y
-	return Vector2.new(gear.center.X + gear.size / 2 - size.X, under + math.clamp(spare / 2, 0, 8) + size.Y)
+	local over = swap.center.Y - swap.size / 2
+	return Vector2.new(gear.center.X + gear.size / 2 - size.X, math.min(under + 8 + size.Y, over - 8))
 end
 
 -- The bottom right corner of your Butter Fingers icon: in the reload box on touch, left of it, else in the ammo count,
