@@ -172,8 +172,10 @@ local function stepLeaving(peel: Peel, now: number, calm: boolean): boolean
 		if body and root then
 			spun[body] = endsAt
 			peel.slipped, peel.leftAt = true, now
-			local at = peel.stand.Position
-			peel.stand = CFrame.lookAlong(at, outWay(at, flat(root.CFrame.LookVector)))
+			if not calm then -- it only shrinks where it lies
+				local at = peel.stand.Position
+				peel.stand = CFrame.lookAlong(at, outWay(at, flat(root.CFrame.LookVector)))
+			end
 			if Players.LocalPlayer == nil or body ~= Players.LocalPlayer.Character then
 				local stars = {}
 				for _ = 1, BananaPeelLook.STARS do

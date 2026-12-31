@@ -397,6 +397,8 @@ describe("BananaPeelFx", function()
 
 	it("shoots out the peel that was stepped on, not one beside it whose time was up just then", function()
 		BananaPeelFx.start(mesh)
+		local camera = Workspace.CurrentCamera :: Camera
+		camera.CFrame = CFrame.new(FLOOR + Vector3.new(30, 5, 0)) -- a peel flies sideways from here: along Z, not to the other
 		local old, stepped = block(FLOOR), block(FLOOR + Vector3.new(6, 0, 0))
 		local victim = bot(FLOOR + Vector3.new(6, 0, 0), -3)
 		task.wait()
@@ -412,7 +414,7 @@ describe("BananaPeelFx", function()
 		for _, peel in drawn("Peel") do
 			if peel.Position.Y > FLOOR.Y + 2 then
 				flying += 1
-				expect(peel.Position.X).toBeGreaterThan(FLOOR.X + 5)
+				expect(peel.Position.X).toBeCloseTo(FLOOR.X + 6, 0)
 			end
 		end
 		expect(flying).toBe(1)
