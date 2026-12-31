@@ -193,8 +193,9 @@ describe("CardBar on a phone", function()
 		for place = 1, 3 do
 			expect(card(bar, place).Visible).toBe(true)
 		end
-		expect(card(bar, 2).ZIndex).toBeGreaterThan(card(bar, 1).ZIndex)
-		expect(card(bar, 1).ZIndex).toBeGreaterThan(card(bar, 3).ZIndex)
+		-- the card that comes up after yours lies next
+		expect(card(bar, 2).ZIndex).toBeGreaterThan(card(bar, 3).ZIndex)
+		expect(card(bar, 3).ZIndex).toBeGreaterThan(card(bar, 1).ZIndex)
 		expect(bar.count.Visible).toBe(true)
 		expect(bar.count.Text).toBe("3")
 		holder:Destroy()
