@@ -96,6 +96,13 @@ afterEach(function()
 end)
 
 describe("BananaPeelFx", function()
+	it("has its two models and their picture uploaded", function()
+		for _, art in { BananaPeelFx.Peel, BananaPeelFx.Star } do
+			expect(art.mesh).toMatch("^rbxassetid://%d+$")
+			expect(art.picture).toMatch("^rbxassetid://%d+$")
+		end
+	end)
+
 	it("draws a peel on the floor where the server's block is, and hides the block", function()
 		BananaPeelFx.start(mesh)
 		local server = block(FLOOR)
@@ -211,7 +218,29 @@ describe("BananaPeelFx", function()
 		expect(#drawn("Peel")).toBe(0)
 	end)
 
-	it("takes the stars away when the spin ends", function()
+	-- The server makes and removes that peel in one step, so its block never gets here
+	it("shows the slip of somebody who got a peel right under their feet", function()
+		BananaPeelFx.start(mesh)
+		local victim = bot(FLOOR, -3)
+		bot(FLOOR + Vector3.new(6, 0, 0), -4)
+		task.wait()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait(0.15)
+		BananaPeelFx.step(os.clock())
+		local peels = drawn("Peel")
+		expect(#peels).toBe(1)
+		expect(peels[1].Position.Y).toBeGreaterThan(FLOOR.Y - 0.5)
+		expect((peels[1].Position - FLOOR).Magnitude).toBeLessThan(6)
+		expect(#drawn("Star")).toBe(BananaPeelLook.STARS)
+	end)
+
+	it("never throws the peel of somebody close by at your face", function()
+		local camera = Workspace.CurrentCamera or keep(Instance.new("Camera"))
+		local before, cameraBefore = Workspace.CurrentCamera, camera.CFrame
+		Workspace.CurrentCamera = camera
+		camera.CameraType = Enum.CameraType.Scriptable
+		local eye = FLOOR + Vector3.new(0, 4.5, -5) -- they look along -Z, straight at you
+		camera.CFrame = CFrame.lookAt(eye, FLOOR + Vector3.yAxis * 4.5)
 		BananaPeelFx.start(mesh)
 		local server = block(FLOOR)
 		local victim = bot(FLOOR, -3)
@@ -219,11 +248,70 @@ describe("BananaPeelFx", function()
 		server:Destroy()
 		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
 		task.wait()
+		local now, nearest, last = os.clock(), math.huge, FLOOR
+		for i = 0, 10 do
+			BananaPeelFx.step(now + i * BananaPeelLook.SLIP / 11)
+			for _, peel in drawn("Peel") do
+				last = peel.Position
+				nearest = math.min(nearest, ((last - eye) * Vector3.new(1, 0, 1)).Magnitude)
+			end
+		end
+		camera.CFrame = cameraBefore
+		Workspace.CurrentCamera = before
+		expect(nearest).toBeGreaterThan(4)
+		expect(last.X).toBeGreaterThan(FLOOR.X + 2) -- your left: the gun is on the right
+	end)
+
+	it("throws out one peel for one slip, the one that lay there", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait(0.15)
+		BananaPeelFx.step(os.clock())
+		expect(#drawn("Peel")).toBe(1)
+		expect(#drawn("Star")).toBe(BananaPeelLook.STARS)
+	end)
+
+	it("takes the stars away when the spin ends", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 0.3) -- the server never clears it
+		task.wait()
 		BananaPeelFx.step(os.clock())
 		expect(#drawn("Star")).toBe(BananaPeelLook.STARS)
-		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() - 0.1)
+		task.wait(0.4)
 		BananaPeelFx.step(os.clock())
 		expect(#drawn("Star")).toBe(0)
+	end)
+
+	it("keeps the stars clear of a Melon Head", function()
+		BananaPeelFx.start(mesh)
+		local function away(headScale: number): number
+			local victim = bot(FLOOR, -3)
+			victim:SetAttribute("HeadScale", headScale)
+			local server = block(FLOOR)
+			task.wait()
+			server:Destroy()
+			victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+			task.wait()
+			local now = os.clock()
+			BananaPeelFx.step(now)
+			BananaPeelFx.step(now + 0.3)
+			local nearest = math.huge
+			for _, star in drawn("Star") do
+				nearest = math.min(nearest, (star.Position - (victim :: any).Head.Position).Magnitude)
+			end
+			victim:Destroy()
+			BananaPeelFx.step(now + 2)
+			return nearest
+		end
+		expect(away(2)).toBeGreaterThan(away(1) * 1.8)
 	end)
 
 	-- Your view is inside the head of whoever you watch, so the stars would fly across it (Spectate hides that body)

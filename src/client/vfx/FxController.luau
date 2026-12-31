@@ -440,12 +440,14 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local curse = CurseFx.Images
 	-- the crown: or the first Leader has a gap there; the Curse's marks: or the first aim shows none
-	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET }
+	local labels =
+		{ HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET, curse.SplatSheet, curse.ButterIcon }
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
-	for _, picture in { card.puff, card.crumb, card.spark } do
+	for _, picture in { card.puff, card.crumb, card.spark, curse.SplatSheet } do
 		table.insert(sprites, picture)
 	end
 	stopWarm = VfxWarm.start(playerGui, labels, sprites, FxController.shapes())

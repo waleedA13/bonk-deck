@@ -4,7 +4,8 @@
 -- as wide as the area that trips you, with its face to this player's camera.
 --   * The block goes: a body near it that has just begun to spin (`SpinEndsAt`) stepped on it, so the peel shoots out
 --     from under them and stars circle their head. Not over one you look out of: that view turns already. Otherwise its
---     time was up.
+--     time was up. One dropped right under somebody comes and goes in one server step, so no block of it ever gets here:
+--     then the spin alone throws one out from under their feet.
 --   * No model yet, or it can't load: the block stays in sight. A trap is never invisible.
 --   * Parts are used again, touch nothing, and nothing runs while every peel lies still.
 -- Spec: tests/unit/client/vfx/BananaPeelFx.spec.luau. The model and its picture: tools/art/cards/banana_peel.py
@@ -20,15 +21,21 @@ local Workspace = game:GetService("Workspace")
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local Fighters = require(script.Parent.Parent.Fighters)
 local BananaPeelLook = require(script.Parent.BananaPeelLook)
+local MelonHead = require(script.Parent.MelonHead)
 local VfxWarm = require(script.Parent.VfxWarm)
 
 local BananaPeelFx = {}
 
 -- Uploaded for this game, owned by the group (third_party/LICENSES.md). `middle`: of the mesh, from the point it stands on
 export type Art = { mesh: string, picture: string, middle: Vector3 }
-local PICTURE = ""
-BananaPeelFx.Peel = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(-0.042, 0.902, -0.016) }) :: Art
-BananaPeelFx.Star = table.freeze({ mesh = "", picture = PICTURE, middle = Vector3.new(0, 0.053, 0) }) :: Art
+local PICTURE = "rbxassetid://124610073909683"
+BananaPeelFx.Peel = table.freeze({
+	mesh = "rbxassetid://79879266734764",
+	picture = PICTURE,
+	middle = Vector3.new(-0.042, 0.902, -0.016),
+}) :: Art
+BananaPeelFx.Star =
+	table.freeze({ mesh = "rbxassetid://79625832632587", picture = PICTURE, middle = Vector3.new(0, 0.053, 0) }) :: Art
 
 local FOLDER, BLOCKS = "BananaPeelFx", "BananaPeels" -- the second is the server's
 local TURN = CFrame.Angles(0, math.pi, 0) -- the model's face looks along +Z
@@ -36,6 +43,9 @@ local TRIES, RETRY = 5, 4 -- times to load the models, seconds between
 local REACH = 12 -- studs: your own body is ahead of the server's by your ping, and a dash is fast
 local DROPPED = 20 -- studs, for the same reason: a whole dash (about 16) and a few steps
 local FIND = 0.2 -- seconds the spin may come after the peel is gone
+local ALONE = 0.05 -- seconds a spin waits for the peel it came from, which goes in the same server step
+local HIPS = 3 -- studs from a body's root to the floor
+local OWN = 3 -- studs from your camera to a peel under your own feet, at most
 
 type Peel = {
 	part: BasePart,
@@ -54,6 +64,7 @@ local lying: { [BasePart]: Peel } = {} -- by the server's block
 local leaving: { Peel } = {}
 local dizzy: { Dizzy } = {}
 local spun: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- the last spin of each body with a peel
+local bodies: { [Model]: RBXScriptConnection } = setmetatable({}, { __mode = "k" }) :: any
 local running: RBXScriptConnection? = nil
 local stopWarm: (() -> ())? = nil
 
@@ -123,18 +134,9 @@ end
 
 -- Whoever just began to spin nearest to `point`, and until when.
 local function slipper(point: Vector3): (Model?, BasePart?, number)
-	local bodies: { Model } = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(bodies, player.Character)
-		end
-	end
-	for _, body in Fighters.bots() do
-		table.insert(bodies, body)
-	end
 	local now = Workspace:GetServerTimeNow()
 	local found: Model?, foundRoot: BasePart?, ends, nearest = nil, nil, 0, REACH
-	for _, body in bodies do
+	for body in bodies do
 		local endsAt = body:GetAttribute("SpinEndsAt")
 		local root = body:FindFirstChild("HumanoidRootPart")
 		if SpinRules.isSpinning(endsAt, now) and spun[body] ~= endsAt and root and root:IsA("BasePart") then
@@ -147,6 +149,19 @@ local function slipper(point: Vector3): (Model?, BasePart?, number)
 	return found, foundRoot, ends
 end
 
+-- Which way a peel shoots out from under a body: seen from the side, so the hop reads and never comes at your face.
+-- To the left, away from your gun, unless they look to the right. Ahead of you when it is under yourself, or under
+-- whoever you look out of.
+local function outWay(from: Vector3, facing: Vector3): Vector3
+	local camera = Workspace.CurrentCamera
+	local view = if camera then (from - camera.CFrame.Position) * Vector3.new(1, 0, 1) else Vector3.zero
+	if view.Magnitude < OWN then
+		return facing
+	end
+	local side = view.Unit:Cross(Vector3.yAxis)
+	return if side:Dot(facing) > 0.3 then side else -side
+end
+
 local function stepLeaving(peel: Peel, now: number, calm: boolean): boolean
 	if peel.slipped == nil then
 		local body, root, endsAt = slipper(peel.stand.Position)
@@ -154,7 +169,8 @@ local function stepLeaving(peel: Peel, now: number, calm: boolean): boolean
 		if body and root then
 			spun[body] = endsAt
 			peel.slipped, peel.leftAt = true, now
-			peel.stand = CFrame.lookAlong(peel.stand.Position, flat(root.CFrame.LookVector))
+			local at = peel.stand.Position
+			peel.stand = CFrame.lookAlong(at, outWay(at, flat(root.CFrame.LookVector)))
 			if Players.LocalPlayer == nil or body ~= Players.LocalPlayer.Character then
 				local stars = {}
 				for _ = 1, BananaPeelLook.STARS do
@@ -181,7 +197,6 @@ local function stepDizzy(one: Dizzy, now: number, calm: boolean): boolean
 	local left = one.endsAt - Workspace:GetServerTimeNow()
 	if
 		left <= 0
-		or one.body:GetAttribute("SpinEndsAt") ~= one.endsAt
 		or one.body:GetAttribute("Ragdolled") == true -- a knockout has stars of its own
 		or not one.body:IsDescendantOf(Workspace)
 		or not (head and head:IsA("BasePart"))
@@ -191,9 +206,10 @@ local function stepDizzy(one: Dizzy, now: number, calm: boolean): boolean
 	end
 	local camera = Workspace.CurrentCamera
 	local facing = if camera then camera.CFrame.Rotation else CFrame.identity
+	local big = MelonHead.scaleOf(one.body:GetAttribute(MelonHead.ATTRIBUTE))
 	for i, part in one.stars do
 		local star = BananaPeelLook.star(i, now - one.from, left, calm)
-		place("Star", part, CFrame.new(head.Position + star.at) * facing, star.size, star.size)
+		place("Star", part, CFrame.new(head.Position + star.at * big) * facing, star.size, star.size)
 	end
 	return true
 end
@@ -299,6 +315,43 @@ local function watch(blocks: Instance)
 	end
 end
 
+-- A spin no peel here was the reason for.
+local function onSpin(body: Model)
+	local mine = folder
+	task.wait(ALONE)
+	local endsAt = body:GetAttribute("SpinEndsAt")
+	local root = body:FindFirstChild("HumanoidRootPart")
+	if
+		folder ~= mine
+		or spun[body] == endsAt
+		or not SpinRules.isSpinning(endsAt, Workspace:GetServerTimeNow())
+		or not (root and root:IsA("BasePart"))
+	then
+		return
+	end
+	local part = take("Peel")
+	if part then
+		local foot = root.Position - Vector3.yAxis * HIPS
+		table.insert(leaving, { part = part, stand = CFrame.new(foot), from = -math.huge, leftAt = os.clock() })
+		run()
+	end
+end
+
+local function watchBody(body: Model)
+	if not bodies[body] then
+		bodies[body] = body:GetAttributeChangedSignal("SpinEndsAt"):Connect(function()
+			onSpin(body)
+		end)
+	end
+end
+
+local function watchPlayer(player: Player)
+	table.insert(connections, player.CharacterAdded:Connect(watchBody))
+	if player.Character then
+		watchBody(player.Character)
+	end
+end
+
 -- A mesh drawn for the first time comes late (VfxWarm): draws them low in view, too small to see, until that is over.
 local function drawFirst(parts: { BasePart })
 	local playerGui = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
@@ -350,7 +403,13 @@ function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, drawOnce: (({ BaseP
 	made.Name = FOLDER
 	made.Parent = Workspace
 	folder = made
-	connections = { Workspace.ChildAdded:Connect(watch) }
+	connections = { Workspace.ChildAdded:Connect(watch), Players.PlayerAdded:Connect(watchPlayer) }
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
+	Fighters.watchBots(connections, function(_id, body)
+		watchBody(body)
+	end)
 	local blocks = Workspace:FindFirstChild(BLOCKS)
 	if blocks then
 		watch(blocks)
@@ -363,6 +422,10 @@ function BananaPeelFx.stop()
 		c:Disconnect()
 	end
 	connections = {}
+	for _, c in bodies do
+		c:Disconnect()
+	end
+	table.clear(bodies)
 	if running then
 		running:Disconnect()
 		running = nil
