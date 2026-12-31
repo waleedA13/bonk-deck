@@ -103,7 +103,7 @@ end)
 
 -- What a screen shows around the stage's middle, in stage px: half its width, then its top and bottom edge. The stage is
 -- fitted into the safe area, so a phone shows a good deal more than the stage.
-local SCREENS = {
+local SCREENS: { [string]: { half: number, top: number, bottom: number } } = {
 	["Galaxy A06"] = { half = 1588, top = -228, bottom = 1167 },
 	["568 x 320"] = { half = 1171, top = -239, bottom = 1080 },
 	["iPad"] = { half = 960, top = -232, bottom = 1208 },
@@ -181,7 +181,8 @@ describe("the torn-off strip", function()
 			for _, r in rows do
 				off = if r.layer == "Strip" then math.max(off, r.t0) else off
 			end
-			local before, after = assert(at(rows, off - 1e-3), "on"), assert(at(rows, off + 1e-3), "off")
+			local before = assert(at(rows, off - 1e-3), "still on")
+			local after = assert(at(rows, off + 1e-3), "just off")
 			expect((before - after).Magnitude < 30).toBe(true)
 		end
 	end)
