@@ -2,7 +2,7 @@
 -- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
 -- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
 -- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30, the
--- shop's two (#451) from 2026-12-31.
+-- shop's three (#451) from 2026-12-31.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
@@ -161,6 +161,12 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	BigCheese = stack(clip451({ { 9116546067, 0.5, 0 } }, 0.9, 0.18), true, {
 		clip451({ { 9114447920, 0.71, 0.179 } }, 1, 0.2, 0.01),
 		clip451({ { 9118058012, 9.52, 0.658 } }, 1.25, 0.437, 0.08),
+	}),
+	-- the lever springs up and the toast flies out, ding, and a corner is bitten off
+	Toasted = stack(clip451({ { 9119580104, 9, 0 } }, 0.9, 0.135), true, {
+		clip451({ { 9117841863, 0.82, 0.014 } }, 0.85, 0.127, 0.01),
+		clip451({ { 9114058992, 2.33, 0.067 } }, 1.25, 0.875, 0.04),
+		clip451({ { 9113660777, 0.39, 0.097 } }, 1.05, 0.315, 0.22),
 	}),
 }
 

@@ -38,6 +38,7 @@ local PICKS: { [string]: string } = {
 	RoundEnd = "9125514525 9125514525 9125514525 9114024181",
 	ShopBell = "9114058992 9114058992",
 	BigCheese = "9116546067 9114447920 9118058012",
+	Toasted = "9119580104 9117841863 9114058992 9113660777",
 }
 local ISSUE_28 = {
 	BananaPlop = true,
@@ -47,7 +48,7 @@ local ISSUE_28 = {
 	RoundStart = true,
 	RoundEnd = true,
 }
-local ISSUE_451 = { ShopBell = true, BigCheese = true }
+local ISSUE_451 = { ShopBell = true, BigCheese = true, Toasted = true }
 
 -- When a sound is over at the latest, in s from its start.
 local function seconds(name: string): number
@@ -105,6 +106,13 @@ describe("MomentSounds", function()
 		local parts = SoundManifest.parts(MomentSounds.BigCheese)
 		expect(parts[2].delay).toBeCloseTo(0.01)
 		expect(parts[3].delay).toBeCloseTo(0.08)
+	end)
+
+	it("pops the toast up, dings, and only then takes the bite (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.Toasted)
+		expect(parts[2].delay).toBeCloseTo(0.01)
+		expect(parts[3].delay).toBeCloseTo(0.04)
+		expect(parts[4].delay).toBeCloseTo(0.22)
 	end)
 
 	-- WeaponSounds times a reload's parts by the real reload, so none of them may bring its own fixed time.
