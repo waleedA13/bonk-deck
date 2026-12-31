@@ -462,17 +462,51 @@ describe("ShopService after a purchase prompt", function()
 		expect(#s.asked).toBe(0)
 	end)
 
-	it("asks Roblox at most every half minute, however many events a client fakes", function()
+	it("asks about a purchase at once when a cancelled prompt's check waits (Roblox was down)", function()
+		local s, player = shopper()
+		s.failing.on = true
+		s.service:purchaseEnded(player, 101, false, 10)
+		for _ = 1, 4 do
+			s.tick()
+		end
+		s.failing.on = false
+		s.owns[101] = true
+		s.service:purchaseEnded(player, 101, true, 25)
+		expect(ownership(s.last(player)).PopQuiz).toBe("Owned")
+	end)
+
+	it("keeps its patience with a purchase when another prompt is cancelled meanwhile", function()
+		local s, player = shopper()
+		s.service:purchaseEnded(player, 101, true, 10)
+		for _ = 1, 4 do
+			s.tick()
+		end
+		local before = #s.asked
+		s.service:purchaseEnded(player, 101, false, 45)
+		expect(#s.asked).toBe(before)
+		expect(#s.waits).toBe(1)
+		expect(ownership(s.last(player)).PopQuiz).toBe("Unknown")
+	end)
+
+	it("asks Roblox only a few times a minute, however many events a client fakes", function()
 		for _, purchased in { false, true } do
 			local s, player = shopper()
 			local sentBefore = #s.sent
-			for i = 0, 599 do -- ten a second for a minute, from 100 s
-				s.service:purchaseEnded(player, 101, purchased, 100 + i / 10)
+			local wakeAt = math.huge
+			for i = 0, 599 do -- ten a second for a minute, from 100 s, while the waits run out in their own time
+				local now = 100 + i / 10
+				if now >= wakeAt then
+					wakeAt = math.huge
+					s.tick()
+				end
+				s.service:purchaseEnded(player, 101, purchased, now)
+				if #s.waits > 0 and wakeAt == math.huge then
+					wakeAt = now + s.waits[#s.waits].seconds
+				end
 			end
-			expect(#s.asked).toBe(2)
+			expect(#s.asked).toBe(if purchased then 6 else 2) -- at 0, 1, 3, 7, 15 and 31 s; every 30 s
+			expect(#s.waits <= 1).toBe(true)
 			expect(#s.sent <= sentBefore + 1).toBe(true)
-			s.tick()
-			expect(#s.asked <= 3).toBe(true) -- only the newest check goes on
 		end
 	end)
 end)

@@ -16,9 +16,9 @@ local ShopRules = {}
 -- EquipShopItem per second and player, like EquipSkin.
 ShopRules.RequestsPerSecond = 4
 
--- Seconds between two ended prompts of one item that each start an ownership check over. A cancelled prompt within this
--- time isn't asked about, a purchase always is.
-ShopRules.PromptSeconds = 30
+-- A cancelled prompt is asked about only this many seconds after the last ended prompt of the same item that was. A
+-- purchase is always asked about.
+ShopRules.CancelSeconds = 30
 
 -- After a purchase, how often Roblox may answer "not owned" before the server believes it. With `retryDelay` that is
 -- about a minute and a half.

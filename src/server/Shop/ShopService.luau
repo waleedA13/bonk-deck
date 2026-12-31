@@ -5,8 +5,8 @@
 --     apart, as long as the player is here: a failed check never becomes "not owned".
 --   Buying: PromptGamePassPurchaseFinished only makes the server ask. It gives nothing by itself, because it also fires
 --     for a free trial and a client can send it. After a purchase the item is "Unknown" until Roblox confirms it; if
---     Roblox says no ShopRules.ConfirmChecks times, it is "NotOwned" again. A cancelled prompt is asked about once: the
---     prompt also closes that way for somebody who bought the pass outside the game.
+--     Roblox says no ShopRules.ConfirmChecks times, it is "NotOwned" again. A cancelled prompt is asked about too, at
+--     most every ShopRules.CancelSeconds: it also closes that way for somebody who bought the pass outside the game.
 --   Equipping: EquipShopItem, checked by ShopRules, saved through DataRuntime. Once the save has loaded, every request
 --     under the limit is answered with ShopState, a refused one too.
 --   Showing: one Player attribute per slot (ShopItems.attribute), so every client sees it, players who join later too,
@@ -40,7 +40,7 @@ type Shopper = {
 	ownership: ShopRules.Ownership, -- Roblox's last answer per item, "Unknown" before the first
 	checking: { [Types.ShopItemId]: { [any]: any } }, -- the running check's own mark: a newer check replaces it
 	confirming: { [Types.ShopItemId]: number }, -- a purchase ended: after how many "not owned" answers to believe it
-	prompted: { [Types.ShopItemId]: number }, -- when an ended prompt last started a check (os.clock)
+	prompted: { [Types.ShopItemId]: number }, -- when an ended prompt last started the check over (os.clock)
 	requests: ShotRules.Limit, -- EquipShopItem
 }
 
@@ -163,9 +163,10 @@ function ShopService.playerRemoving(self: ShopService, player: Player)
 end
 
 -- PromptGamePassPurchaseFinished: a prompt closed, `purchased` with a purchase or a free trial. Untrusted, a client can
--- send it: it only makes the server ask Roblox. The first prompt in half a minute starts a check over, so a purchase
--- doesn't sit out an older check's long wait; more of them don't, so a flood costs Roblox next to nothing. A purchase is
--- never dropped. Never yields. `now`: seconds (os.clock).
+-- send it: it only makes the server ask Roblox. A purchase starts the item's check over, so it never sits out an older
+-- check's long wait, and while it is being confirmed no other event restarts anything. A cancelled prompt does so at
+-- most every ShopRules.CancelSeconds. So a flood of events costs a few questions a minute. Never yields. `now`: seconds
+-- (os.clock).
 function ShopService.purchaseEnded(self: ShopService, player: Player, passId: number, purchased: boolean, now: number)
 	local shopper = self._shoppers[player]
 	if not shopper then
@@ -175,6 +176,7 @@ function ShopService.purchaseEnded(self: ShopService, player: Player, passId: nu
 		if self._deps.passId(item) ~= passId or shopper.ownership[item.id] == "Owned" then
 			continue
 		end
+		local buying = shopper.confirming[item.id] ~= nil
 		if purchased then
 			local before = known(shopper)[item.id]
 			shopper.confirming[item.id] = ShopRules.ConfirmChecks
@@ -182,8 +184,8 @@ function ShopService.purchaseEnded(self: ShopService, player: Player, passId: nu
 				publish(self, player, shopper)
 			end
 		end
-		local first = now - (shopper.prompted[item.id] or -math.huge) >= ShopRules.PromptSeconds
-		if first or (purchased and not shopper.checking[item.id]) then
+		local again = now - (shopper.prompted[item.id] or -math.huge) >= ShopRules.CancelSeconds
+		if not buying and (purchased or again) then
 			shopper.prompted[item.id] = now
 			task.spawn(check, self, player, shopper, item, passId)
 		end
