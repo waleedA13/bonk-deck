@@ -73,6 +73,8 @@ type Snack = {
 	up: number, -- your own biscuit: when it came, when it was bitten
 	bitten: number?,
 	facing: CFrame,
+	round: number, -- somebody else's biscuit: which one it is, and which side its bite is on
+	side: number,
 	parts: { [string]: BasePart },
 }
 
@@ -226,9 +228,13 @@ local function drawOther(snack: Snack, body: Model, root: BasePart, now: number,
 		then STILL
 		elseif t < 0 then {}
 		else SnackBreakLook.pieces(t % SnackBreakLook.LOOP, SnackBreakLook.HIP / wide, view.few or distance > FAR)
-	-- Seen from behind, away from the body is to the left
-	local side = if frame.RightVector:Dot(snack.facing.RightVector) <= 0 then 1 else -1
-	draw(snack.parts, home, pieces, frame, wide, side)
+	local round = t // SnackBreakLook.LOOP
+	if round ~= snack.round then -- never in the middle of one: the heart would jump across
+		snack.round = round
+		-- Seen from behind, away from the body is to the left
+		snack.side = if frame.RightVector:Dot(snack.facing.RightVector) <= 0 then 1 else -1
+	end
+	draw(snack.parts, home, pieces, frame, wide, snack.side)
 end
 
 local function drawEdge(now: number, view: View)
@@ -340,6 +346,8 @@ function SnackBreakFx.refresh(cards: CardFxModel.State)
 				stepAt = 0,
 				up = 0,
 				facing = CFrame.identity,
+				round = -1,
+				side = 1,
 				parts = {},
 			}
 		end

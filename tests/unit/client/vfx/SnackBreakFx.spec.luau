@@ -78,8 +78,8 @@ local function names(found: { [string]: BasePart }): string
 end
 
 -- A frame at `now`, seen by whoever has the id `mine`. Returns whether your own biscuit was bitten in it.
-local function frame(now: number, mine: number?, calm: boolean?): boolean
-	return SnackBreakFx.step(now, { eye = EYE, mine = mine, screen = screen, calm = calm == true, few = false })
+local function frame(now: number, mine: number?, calm: boolean?, eye: Vector3?): boolean
+	return SnackBreakFx.step(now, { eye = eye or EYE, mine = mine, screen = screen, calm = calm == true, few = false })
 end
 
 beforeEach(function()
@@ -123,6 +123,21 @@ describe("SnackBreakFx, somebody else", function()
 		frame(2.4)
 		expect(names(world())).toBe("Biscuit") -- the next one
 		expect(#screen:GetChildren()).toBe(0)
+	end)
+
+	it("the heart stays on its side while you run past them; only the next biscuit turns round", function()
+		local other = body(A, SPOT, 40)
+		local side = SPOT + Vector3.new(-12, 0, -1.05)
+		local front, back = side - Vector3.zAxis * 0.3, side + Vector3.zAxis * 0.3
+		frame(0)
+		heal(other, 1.5)
+		frame(1, nil, false, front)
+		frame(1.9, nil, false, front)
+		local before = world().Heart.Position
+		frame(1.9, nil, false, back)
+		expect((world().Heart.Position - before).Magnitude).toBeLessThan(0.3)
+		frame(2.9, nil, false, back)
+		expect((world().Heart.Position - before).Magnitude).toBeGreaterThan(0.6)
 	end)
 
 	it("is gone in the frame the healing stops, or they are knocked out", function()
