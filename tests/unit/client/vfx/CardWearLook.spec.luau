@@ -697,16 +697,21 @@ describe("CardWearLook", function()
 			local function gap(did: number): number -- between the thumb and the finger's hand
 				return math.deg(math.acos(math.clamp(up(part("FoamThumb", did)):Dot(up(part("FoamGun", did))), -1, 1)))
 			end
-			expect(gap(0.035) - gap(99)).toBeGreaterThan(60) -- from behind it drops to half its height
+			for _, did in { 0, 0.035, 0.08 } do -- down at once and long enough to be seen at 30 frames a second
+				expect(gap(did) - gap(99)).toBeGreaterThan(60)
+			end
 			expect(part("FoamGun", 99).sx).toBeLessThanOrEqual(if own then 0.85 else 1.15) -- your gun stays in sight
 			-- Seen from behind, a thumb that lies along the finger still points up your screen: yours gets shorter as well
 			local function long(did: number): number
 				return part("FoamThumb", did).sy / part("FoamThumb", did).sx
 			end
 			expect(long(0.035)).toBeCloseTo(if own then 0.6 else 1, 2)
-			expect(long(0.11)).toBeCloseTo(1, 2)
+			expect(long(0.08)).toBeCloseTo(if own then 0.6 else 1, 2)
+			expect(long(0.15)).toBeCloseTo(1, 2)
 			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
-			expect(apart("FoamThumb", 0.11)).toBeLessThan(2) -- ready again for a gun that fires 30 % faster
+			expect(apart("FoamThumb", 0.15)).toBeLessThan(2) -- ready again for the fastest gun with every card for it
+			local landing = one("FingerGuns", "FoamThumb", { own = own, t = 0.1, did = 99 })
+			expect(landing.pitch).toBeCloseTo(part("FoamThumb", 99).pitch, 1) -- and up while the hand slips on
 			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)
 			-- thumb and hand turn about the same joint
 			for _, key in { "ax", "ay", "az", "sx" } do
