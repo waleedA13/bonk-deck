@@ -158,9 +158,11 @@ local function sleeveFor(character: Model, upper: BasePart, side: string): Part
 		upper.Size.Z * ViewmodelArms.SLEEVE_WIDTH
 	)
 	sleeve.Material = Enum.Material.Plaster -- matt, as the skins are: plastic shines like a pipe
-	-- A skin's colours are in its texture; its part's own Color says nothing.
+	-- A skin's colours are in its texture; its part's own Color says nothing. A body somebody wears has that player's
+	-- name, so SkinService writes the skin's id on it.
+	local skin = (character:GetAttribute("SkinId") :: string?) or character.Name
 	sleeve.Color = if upper:FindFirstChildOfClass("SurfaceAppearance")
-		then ViewmodelArms.SLEEVES[character.Name] or ViewmodelArms.SLEEVES.Rook
+		then ViewmodelArms.SLEEVES[skin] or ViewmodelArms.SLEEVES.Rook
 		else upper.Color
 	strip(sleeve)
 	return sleeve
