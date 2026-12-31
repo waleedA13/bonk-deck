@@ -233,6 +233,28 @@ describe("SpectateHands.draw", function()
 		expect(hand(0.4).X).toBeCloseTo(skin.X * 0.4 / 0.53, 3) -- a skin keeps its own
 	end)
 
+	it("makes a plain body's sleeves thinner too, but no shorter, and leaves them in the elbow (#443)", function()
+		local function sleeve(size: number): (Vector3, number)
+			local body = fighter()
+			for _, part in body:GetChildren() do
+				if part:IsA("BasePart") then
+					part.Size = Vector3.new(size, 1, size)
+				end
+			end
+			SpectateHands.draw(camera, 1, body, body)
+			local arms = (shown() :: any).Arms
+			local part = arms.LeftSleeve :: BasePart
+			local start = part.CFrame * Vector3.new(-part.Size.X / 2, 0, 0)
+			return part.Size, (start - arms.LeftUpperArm.LeftElbowRigAttachment.WorldPosition).Magnitude
+		end
+		local skin = sleeve(0.53)
+		local plain, gap = sleeve(0.98)
+		expect(plain.X).toBeCloseTo(skin.X, 3) -- a cylinder runs along X
+		expect(math.abs(plain.Y / skin.Y - 1) < 0.05).toBe(true)
+		expect(math.abs(plain.Z / skin.Z - 1) < 0.05).toBe(true)
+		expect(gap < 0.001).toBe(true)
+	end)
+
 	it("waits for arms that are still loading", function()
 		local body = fighter()
 		local hand = body:FindFirstChild("LeftHand") :: BasePart
