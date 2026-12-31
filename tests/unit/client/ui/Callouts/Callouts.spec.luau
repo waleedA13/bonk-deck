@@ -125,6 +125,7 @@ end)
 
 describe("Callouts, how a round starts and ends (#28)", function()
 	local realPlay, realQuiet = Sfx.play, Knockouts.quietIn
+	local realPhase = Workspace:GetAttribute("RoundPhase")
 	local player: Folder
 	local heard: { string }
 	local QUIET = 0.2
@@ -152,6 +153,7 @@ describe("Callouts, how a round starts and ends (#28)", function()
 	afterEach(function()
 		Callouts.stop()
 		Sfx.play, Knockouts.quietIn = realPlay, realQuiet
+		Workspace:SetAttribute("RoundPhase", realPhase)
 		player:Destroy()
 	end)
 
@@ -171,7 +173,6 @@ describe("Callouts, how a round starts and ends (#28)", function()
 		Callouts.stop()
 		Workspace:SetAttribute("RoundPhase", "Draft")
 		Callouts.start(player)
-		Workspace:SetAttribute("RoundPhase", nil)
 		phase("Round")
 		expect(heard).toEqual({ "RoundStart" })
 	end)

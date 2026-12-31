@@ -379,6 +379,7 @@ describe("Knockouts.ring (#28)", function()
 		Sfx.play = realPlay
 	end)
 
+	-- First: the wait lives on between these, and only a longer one replaces it.
 	it("sounds your own knockout and holds the round's end back until it is over", function()
 		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = {} })
 		expect(heard).toEqual({ "KnockedOut" })
@@ -392,5 +393,11 @@ describe("Knockouts.ring (#28)", function()
 		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
 		local bell = assert(SoundManifest.Sounds.KnockoutConfirm.maxLength, "the bell has a length")
 		expect(KnockoutRules.BELL_SOUND_SECONDS).toBeGreaterThanOrEqual(bell)
+	end)
+
+	it("still waits for that bell when you are out right after it", function()
+		Knockouts.ring(KnockoutRules.new(), { kind = "Bonk", who = { 2 } })
+		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = {} })
+		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
 	end)
 end)
