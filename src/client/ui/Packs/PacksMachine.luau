@@ -1,8 +1,8 @@
 --!strict
--- The pack screen's 3D half (#111): the vending machine and the pack that flies out of it, each in a ViewportFrame
--- that fills the 1920 x 1080 stage. It tears open in the middle of the screen. Flat lit, because the drawing carries its own light; the shards of a
--- Goated reveal are lit from one side, so their facets show. PacksScreen passes the
--- timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
+-- The pack screen's 3D half (#111): the vending machine in a ViewportFrame that fills the 1920 x 1080 stage, and the
+-- pack that flies out of it in one that covers the whole screen. It tears open in the middle of the screen. Flat lit,
+-- because the drawing carries its own light; the shards of a Goated reveal are lit from one side, so their facets show.
+-- PacksScreen passes the timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
 local PacksArt = require(script.Parent.PacksArt)
 local PacksModel = require(script.Parent.PacksModel)
@@ -30,6 +30,7 @@ export type Machine = {
 
 local STAGE = Vector2.new(1920, 1080)
 local PX = 146 -- design px per stud, where the machine stands. Its own frame cuts off a bigger one
+local WIDE = Vector2.new(1.75, 1.5) -- stages. A phone or a tablet shows more than the stage, and a frame cuts off the rest
 local FEET = Vector2.new(490, 963)
 local FOV = 15 -- narrow, so the machine keeps its drawn shape off centre
 local FACING = math.rad(29) -- shows the stickered side, as on the approved sheet
@@ -37,6 +38,7 @@ local TILT = math.rad(6)
 local SWAY = math.rad(3)
 local PACK_WIDTH = 2.53 -- studs, before scaling
 local SEAM = 1.39 -- from the middle of the pack up to where it tears
+local TORN, HELD = Vector2.new(960, 560), 1.31 -- where the pack is held as it tears, and its scale there
 local HANG_SCALE, TRAY_SCALE = 0.2, 0.27
 local HANGING = {
 	Vector3.new(-0.69, 3.2, 0.4),
@@ -56,20 +58,22 @@ local TURN = CFrame.Angles(0, math.pi, 0) -- Studio imports the models facing aw
 -- Where the tray shows on the stage, for the 2D light on top of it.
 PacksMachine.TRAY = Vector2.new(FEET.X + PX * 0.48, FEET.Y - PX * 1.1)
 
-local function view(name: string, parent: Instance, z: number): ViewportFrame
+-- `reach` is its size in stages. The camera opens up with its height, so the scale stays the same.
+local function view(name: string, parent: Instance, z: number, reach: Vector2): ViewportFrame
 	local frame = Instance.new("ViewportFrame")
 	frame.Name = name
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromOffset(STAGE.X, STAGE.Y)
+	frame.Size = UDim2.fromOffset(STAGE.X * reach.X, STAGE.Y * reach.Y)
 	frame.BackgroundTransparency = 1
 	frame.Ambient = Color3.new(1, 1, 1)
 	frame.LightColor = Color3.new(0, 0, 0)
 	frame.Active = false
 	frame.ZIndex = z
 	local camera = Instance.new("Camera")
-	camera.FieldOfView = FOV
-	camera.CFrame = CFrame.new(0, 0, STAGE.Y / PX / 2 / math.tan(math.rad(FOV / 2)))
+	local slope = math.tan(math.rad(FOV / 2))
+	camera.FieldOfView = 2 * math.deg(math.atan(slope * reach.Y))
+	camera.CFrame = CFrame.new(0, 0, STAGE.Y / PX / 2 / slope)
 	camera.Parent = frame
 	frame.CurrentCamera = camera
 	frame.Parent = parent
@@ -113,7 +117,7 @@ local function shard(parent: Instance): Shard
 end
 
 function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): Machine
-	local main, flight = view("Machine", stage, machineZ), view("Flight", stage, flightZ)
+	local main, flight = view("Machine", stage, machineZ, Vector2.one), view("Flight", stage, flightZ, WIDE)
 	local pieces: { [string]: Piece } = {}
 	for name, art in PacksArt.Machine :: any do
 		pieces[name] = piece(name, main, art)
@@ -129,8 +133,7 @@ function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): M
 		spare.at = SPARE
 		pieces[art.mesh] = spare
 	end
-	local burst = view("Shards", stage, flightZ)
-	burst.Size = UDim2.fromOffset(STAGE.X * 1.5, STAGE.Y) -- past the edges of a wide phone
+	local burst = view("Shards", stage, flightZ, WIDE)
 	burst.Ambient = Color3.fromRGB(95, 85, 125)
 	burst.LightColor = Color3.fromRGB(255, 245, 225)
 	burst.LightDirection = Vector3.new(0.5, -0.8, -0.6)
@@ -218,8 +221,17 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 	end
 
 	-- Out of the tray and up to the player, one full turn on the way, then torn open.
-	local fly: Pose? = poses.PackFly
-	machine.flight.Visible = fly ~= nil
+	local fly: Pose?, strip: Pose? = poses.PackFly, poses.Strip
+	-- Past 46 px the strip is torn off and flies away. Reduced motion: it is just gone.
+	local off = strip ~= nil and strip.x > 46
+	machine.flight.Visible = fly ~= nil or (off and not reducedMotion)
+	machine.strip.part.Transparency = if strip and not (reducedMotion and off) then 0 else 1
+	local hold, scale = CFrame.new(world(TORN.X, TORN.Y)), Vector3.one * HELD -- the strip hangs on this
+	local torn = strip ~= nil or poses.Spread1 ~= nil
+	for _, p in machine.flying do
+		p.part.Transparency = if fly and not torn then 0 else 1
+	end
+	machine.body.part.Transparency = if fly and torn then 0 else 1
 	if fly then
 		-- Squashed, the pack holds on to its seam, where the light comes out. Reduced motion keeps its shape.
 		local even = math.sqrt(fly.sx * fly.sy)
@@ -231,32 +243,30 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 		local at = PacksMachine.TRAY + Vector2.new(fly.x, fly.y)
 		local wide = math.max(TRAY_SCALE, TRAY_SCALE + (168 * sx / PX / PACK_WIDTH - TRAY_SCALE) * far)
 		local turn = if reducedMotion then 0 else far * 2 * math.pi
-		local charge: Pose?, strip: Pose? = poses.Charge, poses.Strip
+		local charge: Pose? = poses.Charge
 		local shake = if charge and not reducedMotion then charge.sx else 0
 		local frame = CFrame.new(world(at.X + math.sin(t * 71) * 15 * shake, at.Y + math.sin(t * 53) * 9 * shake))
 			* CFrame.Angles(0, 0, math.sin(t * 61) * 0.08 * shake - math.rad(fly.rotation))
 			* CFrame.Angles(0, FACING * (1 - far) + turn, 0)
 			* CFrame.new(0, SEAM * wide * (even - sy) / sx, 0)
 		local size = Vector3.new(wide, wide * sy / sx, wide)
-		local torn = strip ~= nil or poses.Spread1 ~= nil
 		machine.flight.ImageTransparency = fly.transparency
 		for _, p in machine.flying do
-			p.part.Transparency = if torn then 1 else 0
 			place(p, frame, size)
 		end
-		machine.body.part.Transparency = if torn then 0 else 1
 		place(machine.body, frame * CFrame.new(machine.body.at * size), size)
-		-- Past 46 px it is torn off and flies away. Reduced motion: it is just gone.
-		machine.strip.part.Transparency = if strip and not (reducedMotion and strip.x > 46) then 0 else 1
-		if strip then
-			place(
-				machine.strip,
-				frame
-					* CFrame.new(machine.strip.at * size + Vector3.new(strip.x, -strip.y, 0) / PX)
-					* CFrame.Angles(0, 0, -math.rad(strip.rotation)),
-				size * strip.sx
-			)
+		if not off then
+			hold, scale = frame, size
 		end
+	end
+	if strip then
+		place(
+			machine.strip,
+			hold
+				* CFrame.new(machine.strip.at * scale + Vector3.new(strip.x, -strip.y, 0) / PX)
+				* CFrame.Angles(0, 0, -math.rad(strip.rotation)),
+			scale * strip.sx
+		)
 	end
 end
 

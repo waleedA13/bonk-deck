@@ -100,3 +100,103 @@ describe("PacksMachine.draw", function()
 		expect(seen(2, true)).toEqual({ 1, 0 })
 	end)
 end)
+
+-- What a screen shows around the stage's middle, in stage px: half its width, then its top and bottom edge. The stage is
+-- fitted into the safe area, so a phone shows a good deal more than the stage.
+local SCREENS = {
+	["Galaxy A06"] = { half = 1588, top = -228, bottom = 1167 },
+	["568 x 320"] = { half = 1171, top = -239, bottom = 1080 },
+	["iPad"] = { half = 960, top = -232, bottom = 1208 },
+	["PC, 1920 x 1080"] = { half = 1014, top = -61, bottom = 1080 },
+}
+
+describe("the torn pack's frame", function()
+	it("covers the whole screen, or it cuts off what flies out of the stage", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		for _, frame in { machine.flight, machine.burst } do
+			local size = frame.Size
+			for _, screen in SCREENS do
+				expect(size.X.Offset / 2 >= screen.half).toBe(true)
+				expect(540 - size.Y.Offset / 2 <= screen.top).toBe(true)
+				expect(540 + size.Y.Offset / 2 >= screen.bottom).toBe(true)
+			end
+		end
+	end)
+
+	it("draws at the machine's scale all the same, or the pack would change size as it leaves the tray", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		local function pxPerStud(frame: ViewportFrame): number
+			local camera = frame.CurrentCamera :: Camera
+			local studs = 2 * camera.CFrame.Position.Z * math.tan(math.rad(camera.FieldOfView / 2))
+			return frame.Size.Y.Offset / studs
+		end
+		for _, frame in { machine.flight, machine.burst } do
+			expect(math.abs(pxPerStud(frame) - pxPerStud(machine.view)) < 0.01).toBe(true)
+		end
+	end)
+end)
+
+describe("the torn-off strip", function()
+	-- where it is on the stage, or nil once it doesn't show
+	local function at(rows: { PacksTiming.Row }, t: number): Vector2?
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		PacksMachine.draw(machine, PacksTimeline.sample(rows, t, 0), Color3.new(), 0, false)
+		if not machine.flight.Visible or machine.strip.part.Transparency == 1 then
+			return nil
+		end
+		local place = machine.strip.part.Position
+		return Vector2.new(960 + place.X * 146, 540 - place.Y * 146)
+	end
+
+	it("flies up and out by itself, not down with the pack", function()
+		for _, name in { "VendMid", "VendBased", "VendGoated" } do
+			local rows, off = (PacksTiming :: any)[name] :: { PacksTiming.Row }, 0
+			for _, r in rows do
+				off = if r.layer == "Strip" then math.max(off, r.t0) else off
+			end
+			local last = assert(at(rows, off + 0.01), "it shows as it comes off")
+			for t = off + 0.05, off + 0.4, 0.05 do
+				local now = assert(at(rows, t), "it still shows")
+				expect(now.X > last.X and now.Y < last.Y).toBe(true)
+				last = now
+			end
+		end
+	end)
+
+	it("flies alone once the pack is gone, even if the frames before were skipped", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		local poses = PacksTimeline.sample(PacksTiming.VendMid, 2.2, 0)
+		expect(poses.PackFly).toBeNil()
+		PacksMachine.draw(machine, poses, Color3.new(), 0, false)
+		for _, part in machine.flight:GetChildren() do
+			if part:IsA("BasePart") then
+				expect(part.Transparency).toBe(if part.Name == "Strip" then 0 else 1)
+			end
+		end
+	end)
+
+	it("comes off without a jump", function()
+		for _, name in { "VendMid", "VendBased", "VendGoated" } do
+			local rows, off = (PacksTiming :: any)[name] :: { PacksTiming.Row }, 0
+			for _, r in rows do
+				off = if r.layer == "Strip" then math.max(off, r.t0) else off
+			end
+			local before, after = assert(at(rows, off - 1e-3), "on"), assert(at(rows, off + 1e-3), "off")
+			expect((before - after).Magnitude < 30).toBe(true)
+		end
+	end)
+
+	it("has left every screen before it stops being drawn", function()
+		for _, name in { "VendMid", "VendBased", "VendGoated" } do
+			local rows, over = (PacksTiming :: any)[name] :: { PacksTiming.Row }, 0
+			for _, r in rows do
+				over = if r.layer == "Strip" then math.max(over, r.t1) else over
+			end
+			local last = assert(at(rows, over - 1e-3), "it shows to the end")
+			for _, screen in SCREENS do
+				-- 310 px: half its length, at its largest
+				expect(last.X - 310 > 960 + screen.half or last.Y + 310 < screen.top).toBe(true)
+			end
+		end
+	end)
+end)
