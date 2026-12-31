@@ -184,6 +184,7 @@ end
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
 -- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
 local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local SQUARE_TOP = 0.25 -- studs: that much higher is its shoulder's flat top, for what lies on it
 local CAPE = 0.72 -- of the way out to a cape's hem: where it hangs behind the middle of the back
 local HAND = 0.5 -- half a skin's hand from corner to corner: what holds it is sized from there, on your own small arms too
 local function square(arm: BasePart, side: string): boolean
@@ -293,7 +294,8 @@ local function drawWorn(
 	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
 		size = Vector3.new(size.Z, size.Y, size.X)
 	end
-	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
+	local up = if piece.level and found.wide == SQUARE_SHOULDER then SQUARE_TOP else 0
+	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y + up, piece.z) * scale) + at, size, fade)
 end
 
 -- `faded`: how far the player's own body is hidden; a spectator's camera sits inside the one it watches.

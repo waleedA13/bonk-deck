@@ -609,15 +609,17 @@ local FINGER: { [string]: Hold } = {
 }
 local THEIR_FINGER: Hold = { x = -0.23, y = -0.54, z = -0.93, pitch = -90, yaw = 0, roll = 0 }
 local THUMB: Curve = { { 0, 0 }, { 0.035, 68 }, { 0.055, 60 }, { 0.1, 0 } } -- degrees down, done before the next shot
+-- Yours gets shorter on the way: seen from behind, a thumb that lies along the finger still points up your screen
+local SHORT: Curve = { { 0, 1 }, { 0.035, 0.6 }, { 0.055, 0.6 }, { 0.1, 1 } }
 local KICK: Curve = { { 0, 0 }, { 0.035, 12 }, { 0.1, 0 } }
 local BANG = 0.1 -- s its three wedges are at the fingertip
 
 local function fingerGuns(list: { Piece }, s: State)
 	local hold = if s.own then FINGER[s.gun or "StarterPistol"] or FINGER.StarterPistol else THEIR_FINGER
 	local size = (if s.own then 0.83 else 1.15) * grown(s, if s.own then SLIP else INFLATE)
-	local kick, thumb = work(KICK, s), work(THUMB, s)
+	local kick, thumb, short = work(KICK, s), work(THUMB, s), work(SHORT, s)
 	if not s.calm and s.did >= s.t then
-		thumb = at(THUMB, s.t - 0.3) -- one click as it lands
+		thumb, short = at(THUMB, s.t - 0.3), at(SHORT, s.t - 0.3) -- one click as it lands
 	end
 	local names = { "FoamGun", "FoamThumb" }
 	if not s.calm and s.did < s.t and s.did < BANG then
@@ -628,6 +630,9 @@ local function fingerGuns(list: { Piece }, s: State)
 		piece.ax, piece.ay, piece.az = hold.x, hold.y, hold.z
 		piece.pitch, piece.yaw, piece.roll = hold.pitch, hold.yaw, hold.roll
 		nod(piece, kick - (if name == "FoamThumb" then 8 + thumb else 0))
+		if s.own and name == "FoamThumb" then
+			piece.sy *= short
+		end
 	end
 	local mitt = put(list, "FoamMitt", "mitt", "RightHand", size * (if s.own then 1.07 else 1))
 	mitt.pitch = -90
@@ -655,7 +660,8 @@ local FACE: { [string]: { pitch: number, yaw: number, y: number } } = {
 	ChickenBlaster = { pitch = 45, yaw = -14, y = -1.1 },
 	NoodleSniper = { pitch = 34, yaw = -14, y = -0.7 },
 }
-local WAVE = 0.06 -- of the screen's height: a full bath along the bottom of your own view
+-- How far down your own screen the bath's edge is, by how full it is: water at once, as its ink alone looks like a fault
+local WAVE: Curve = { { 0, 1.015 }, { 0.06, 0.975 }, { 1, 0.94 } }
 
 local function hotSpring(list: { Piece }, s: State)
 	local towel = put(list, "SpringTowel", "towel", "LeftForearm", 0.82 * grown(s, SLIP))
@@ -678,7 +684,7 @@ local function hotSpring(list: { Piece }, s: State)
 	end
 	if s.own then -- your own tub is under you, so in your view the bath rises along the bottom of the screen
 		local wave = put(list, "SpringWave", "wave", "screen", 1.06)
-		wave.x, wave.y = 0.5, 1.015 - (0.015 + WAVE) * bath
+		wave.x, wave.y = 0.5, at(WAVE, bath)
 		if not s.calm then
 			wave.x += 0.006 * math.sin(1.7 * s.clock)
 			wave.y += 0.003 * math.sin(2.9 * s.clock) * bath - 0.012 * (work(CURL, s) - 1)
