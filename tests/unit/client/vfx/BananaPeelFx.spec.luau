@@ -1,6 +1,7 @@
 --!strict
 -- The peel everyone sees on the floor in place of the server's yellow block (#28).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
@@ -314,6 +315,64 @@ describe("BananaPeelFx", function()
 		Workspace.CurrentCamera = before
 		expect(nearest).toBeGreaterThan(4)
 		expect(last.X).toBeGreaterThan(FLOOR.X + 2) -- your left: the gun is on the right
+	end)
+
+	it("throws the peel of somebody right in front of you away from you", function()
+		local camera = Workspace.CurrentCamera or keep(Instance.new("Camera"))
+		local before, cameraBefore = Workspace.CurrentCamera, camera.CFrame
+		Workspace.CurrentCamera = camera
+		camera.CameraType = Enum.CameraType.Scriptable
+		local eye = FLOOR + Vector3.new(0, 4.5, -2.5) -- they look along -Z, straight at you
+		camera.CFrame = CFrame.lookAt(eye, FLOOR + Vector3.yAxis * 4.5)
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait()
+		local now = os.clock()
+		BananaPeelFx.step(now)
+		BananaPeelFx.step(now + BananaPeelLook.SLIP / 2)
+		local peel = drawn("Peel")[1]
+		camera.CFrame = cameraBefore
+		Workspace.CurrentCamera = before
+		expect(peel.Position.Z).toBeGreaterThan(FLOOR.Z + 1)
+	end)
+
+	it("throws out one peel for one slip when a long frame comes in between", function()
+		BananaPeelFx.start(mesh)
+		local server = block(FLOOR)
+		local victim = bot(FLOOR, -3)
+		task.wait()
+		RunService.Heartbeat:Wait() -- the slip arrives after this frame's step
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.defer(function() -- once the slip was heard of
+			local from = os.clock()
+			repeat
+				local took = os.clock() - from
+			until took > 0.1
+		end)
+		task.wait(0.15)
+		expect(#drawn("Peel")).toBe(1)
+	end)
+
+	it("lets go of a body that left the world, and watches it again when it comes back", function()
+		BananaPeelFx.start(mesh)
+		local victim = bot(FLOOR, -3)
+		local home = victim.Parent
+		task.wait()
+		victim.Parent = nil
+		task.wait()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait(0.15)
+		expect(#drawn("Peel")).toBe(0)
+		victim.Parent = home
+		task.wait()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 2)
+		task.wait(0.15)
+		expect(#drawn("Peel")).toBe(1)
 	end)
 
 	it("throws out one peel for one slip, the one that lay there", function()

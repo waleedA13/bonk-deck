@@ -67,7 +67,7 @@ local lying: { [BasePart]: Peel } = {} -- by the server's block
 local leaving: { Peel } = {}
 local dizzy: { Dizzy } = {}
 local spun: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- the last spin of each body with a peel
-local bodies: { [Model]: RBXScriptConnection } = setmetatable({}, { __mode = "k" }) :: any
+local bodies: { [Model]: { RBXScriptConnection } } = {} -- in the world now
 local running: RBXScriptConnection? = nil
 local stopWarm: (() -> ())? = nil
 
@@ -153,13 +153,16 @@ local function slipper(point: Vector3): (Model?, BasePart?, number)
 end
 
 -- Which way a peel shoots out from under a body: seen from the side, so the hop reads and never comes at your face.
--- To the left, away from your gun, unless they look to the right. Ahead of you when it is under yourself, or under
--- whoever you look out of.
+-- To the left, away from your gun, unless they look to the right. The way you look when it is that close: under
+-- yourself, under whoever you look out of, or under somebody right in front of you.
 local function outWay(from: Vector3, facing: Vector3): Vector3
 	local camera = Workspace.CurrentCamera
-	local view = if camera then (from - camera.CFrame.Position) * Vector3.new(1, 0, 1) else Vector3.zero
-	if view.Magnitude < OWN then
+	if camera == nil then
 		return facing
+	end
+	local view = (from - camera.CFrame.Position) * Vector3.new(1, 0, 1)
+	if view.Magnitude < OWN then
+		return flat(camera.CFrame.LookVector)
 	end
 	local side = view.Unit:Cross(Vector3.yAxis)
 	return if side:Dot(facing) > 0.3 then side else -side
@@ -328,11 +331,14 @@ end
 local function onSpin(body: Model)
 	local mine = folder
 	task.wait(ALONE)
+	if folder ~= mine then
+		return
+	end
+	BananaPeelFx.step(os.clock()) -- after a long frame this comes before the step that gives the spin to its peel
 	local endsAt = body:GetAttribute("SpinEndsAt")
 	local root = body:FindFirstChild("HumanoidRootPart")
 	if
-		folder ~= mine
-		or spun[body] == endsAt
+		spun[body] == endsAt
 		or not SpinRules.isSpinning(endsAt, Workspace:GetServerTimeNow())
 		or not (root and root:IsA("BasePart"))
 	then
@@ -346,11 +352,29 @@ local function onSpin(body: Model)
 	end
 end
 
+local function unwatchBody(body: Model)
+	local watching = bodies[body]
+	bodies[body] = nil
+	if watching then
+		for _, c in watching do
+			c:Disconnect()
+		end
+	end
+end
+
 local function watchBody(body: Model)
 	if not bodies[body] then
-		bodies[body] = body:GetAttributeChangedSignal("SpinEndsAt"):Connect(function()
-			onSpin(body)
-		end)
+		bodies[body] = {
+			body:GetAttributeChangedSignal("SpinEndsAt"):Connect(function()
+				onSpin(body)
+			end),
+			-- An old body may only be unparented, not destroyed: held on to, they pile up with every knockout
+			body.AncestryChanged:Connect(function()
+				if body.Parent == nil then
+					unwatchBody(body)
+				end
+			end),
+		}
 	end
 end
 
@@ -412,7 +436,15 @@ function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, drawOnce: (({ BaseP
 	made.Name = FOLDER
 	made.Parent = Workspace
 	folder = made
-	connections = { Workspace.ChildAdded:Connect(watch), Players.PlayerAdded:Connect(watchPlayer) }
+	connections = {
+		Workspace.ChildAdded:Connect(function(child)
+			watch(child)
+			if child:IsA("Model") and Players:GetPlayerFromCharacter(child) then
+				watchBody(child) -- streamed out and back
+			end
+		end),
+		Players.PlayerAdded:Connect(watchPlayer),
+	}
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end
@@ -431,10 +463,9 @@ function BananaPeelFx.stop()
 		c:Disconnect()
 	end
 	connections = {}
-	for _, c in bodies do
-		c:Disconnect()
+	for body in bodies do
+		unwatchBody(body)
 	end
-	table.clear(bodies)
 	if running then
 		running:Disconnect()
 		running = nil
