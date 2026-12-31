@@ -41,6 +41,7 @@ local HEAD_HEIGHT = 1.5 -- studs above the root when the head isn't loaded
 local localPlayer = Players.LocalPlayer
 local phase: any = nil
 local active = false
+local played = false -- you have been in a round since you pressed PLAY
 local target: number? = nil
 local hidden: { [BasePart | Decal]: number } = {}
 local hiddenFor: Model? = nil
@@ -56,6 +57,8 @@ local nameLabel: TextLabel
 local userLabel: TextLabel
 local headshot: ImageLabel
 local cards: Frame
+local tag: Frame
+local tagText: TextLabel
 local hints: { TextLabel } = {}
 local KEYS = { { Enum.KeyCode.Q, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.E, Enum.KeyCode.ButtonR1 } } -- previous, next
 local context: InputContext? = nil
@@ -271,6 +274,22 @@ local function setActive(on: boolean)
 	end
 end
 
+local function showTag()
+	local bots, waiting = 0, 0
+	for _ in Fighters.bots() do
+		bots += 1
+	end
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("MatchQueued") == true then
+			waiting += 1
+		end
+	end
+	local comes = SpectateRules.seatComes(bots, Workspace:GetAttribute("Round") or 1, waiting)
+	local shown = SpectateRules.tag(localPlayer:GetAttribute("MatchQueued"), played, comes)
+	tagText.Text = shown.text
+	tag.Size = UDim2.fromOffset(shown.width, 22)
+end
+
 -- The round phase from RoundState (the Studio check calls it directly).
 function Spectate.setPhase(next: any)
 	phase = next
@@ -282,6 +301,8 @@ function Spectate.refresh()
 	if gui == nil then
 		return -- not started, or stopped while a delayed refresh was waiting
 	end
+	played = localPlayer:GetAttribute("InMatch") == true and (played or localPlayer:GetAttribute("InRound") == true)
+	showTag()
 	setActive(SpectateRules.active(
 		phase,
 		localPlayer:GetAttribute("InRound") == true,
@@ -358,19 +379,14 @@ local function build()
 	holder.Position = UDim2.fromScale(0.52, 0.5)
 	holder.Size = UDim2.fromScale(0.6, 0.9)
 	holder.Rotation = -2
-	local tagFace, tag = UiKit.sticker("Tag", holder, UiStyle.World.BerryMilk, UDim.new(0, 6))
+	local tagFace
+	tagFace, tag = UiKit.sticker("Tag", holder, UiStyle.World.BerryMilk, UDim.new(0, 6))
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Position = UDim2.new(1, -6, 0, -12) -- wholly above the plate, so it never covers the name
 	tag.Rotation = -4
-	tag.ZIndex = 2
-	local tagText = UiKit.label("Spectating", tagFace, 15)
+	tag.ZIndex = 3 -- over the headshot: on a phone the longest words reach it
+	tagText = UiKit.label("Spectating", tagFace, 15)
 	tagText.Size = UDim2.fromScale(1, 1)
-	local function showTag()
-		local shown = SpectateRules.tag(localPlayer:GetAttribute("MatchQueued"))
-		tagText.Text = shown.text
-		tag.Size = UDim2.fromOffset(shown.width, 22)
-	end
-	showTag()
 	table.insert(connections, localPlayer:GetAttributeChangedSignal("MatchQueued"):Connect(showTag))
 
 	-- Who you are watching, like any spectate bar: their avatar headshot bursting out of the plate's left edge,
