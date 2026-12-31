@@ -186,7 +186,7 @@ describe("the health bar, played cards and round timer while you look through th
 
 	local function build(hands: boolean): Hud.Hud
 		local hud = Hud.new(holder, { memeMode = true, reducedMotion = true, hands = hands })
-		for i = 1, HudModel.PLAYED_MAX do
+		for i = 1, if hands then HudModel.PLAYED_MAX else HudModel.FAN_MAX_CARDS do
 			Hud.addCard(hud, { name = `C{i}`, tier = "Common" })
 		end
 		return hud

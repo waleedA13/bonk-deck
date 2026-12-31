@@ -471,12 +471,14 @@ function Hud.setTouch(hud: Hud, touch: boolean)
 	end
 end
 
--- The owned cards: a tilted fan, or with hands on the straight row of played ones, which follows the screen.
+-- The owned cards: a tilted fan, or with hands on the straight row of played ones, which follows the screen. Both end
+-- before a scope's glass on every phone and tablet (HudModel.beside).
 local function layoutFan(hud: Hud)
+	local beside = if hud.glass then HudModel.beside(hud.safeArea, hud.glass) else nil
 	if hud.options.hands then
 		local size, step = HudModel.playedRow(hud.safeArea)
-		if hud.glass and #hud.fanCards > 1 then
-			step = math.min(step, (HudModel.beside(hud.safeArea, hud.glass) - size.X) / (#hud.fanCards - 1))
+		if beside and #hud.fanCards > 1 then
+			step = math.min(step, (beside - size.X) / (#hud.fanCards - 1))
 		end
 		hud.fan.Size = UDim2.fromOffset(math.ceil(size.X + step * (HudModel.PLAYED_MAX - 1)), size.Y)
 		for i, card in hud.fanCards do
@@ -486,7 +488,7 @@ local function layoutFan(hud: Hud)
 		end
 		return
 	end
-	local slots = HudModel.fan(#hud.fanCards)
+	local slots = HudModel.fan(#hud.fanCards, beside)
 	for i, card in hud.fanCards do
 		card.Position = UDim2.fromOffset(slots[i].x, 0)
 		card.Rotation = slots[i].rotation
