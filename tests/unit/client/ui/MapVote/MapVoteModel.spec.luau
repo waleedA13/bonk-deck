@@ -243,27 +243,15 @@ describe("MapVoteModel.layout", function()
 		end
 	end)
 
-	it("keeps the cards on the screen, apart and under the title, with and without the pack strip", function()
+	it("keeps the cards on the screen, in the middle, apart and under the title", function()
 		for _, area in PHONES do
-			for _, beside in { 0, MapVoteModel.PACK_STRIP } do
-				local layout = assert(MapVoteModel.layout(area, beside))
-				local reach = half(layout.size)
-				local at = `{area} {beside}`
-				expect(`{at} left {layout.left - reach >= EDGE}`).toBe(`{at} left true`)
-				expect(`{at} right {layout.right + reach <= area.X - math.max(beside, EDGE)}`).toBe(`{at} right true`)
-				expect(`{at} apart {layout.right - layout.left >= 2 * reach}`).toBe(`{at} apart true`)
-				expect(`{at} top {layout.y - reach >= MapVoteModel.TITLE_ROW}`).toBe(`{at} top true`)
-				expect(`{at} bottom {layout.y + reach <= area.Y - EDGE}`).toBe(`{at} bottom true`)
-			end
-		end
-	end)
-
-	it("keeps the size when a pack waits, and centres the cards when none does", function()
-		for _, area in PHONES do
-			local alone = assert(MapVoteModel.layout(area))
-			local packed = assert(MapVoteModel.layout(area, MapVoteModel.PACK_STRIP))
-			expect(packed.size).toBe(alone.size)
-			expect((alone.left + alone.right) / 2).toBeCloseTo(area.X / 2)
+			local layout = assert(MapVoteModel.layout(area))
+			local reach = half(layout.size)
+			expect(`{area} left {layout.left - reach >= EDGE}`).toBe(`{area} left true`)
+			expect((layout.left + layout.right) / 2).toBeCloseTo(area.X / 2)
+			expect(`{area} apart {layout.right - layout.left >= 2 * reach}`).toBe(`{area} apart true`)
+			expect(`{area} top {layout.y - reach >= MapVoteModel.TITLE_ROW}`).toBe(`{area} top true`)
+			expect(`{area} bottom {layout.y + reach <= area.Y - EDGE}`).toBe(`{area} bottom true`)
 		end
 	end)
 end)
