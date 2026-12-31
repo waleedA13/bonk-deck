@@ -265,6 +265,30 @@ describe("CardPieceFx", function()
 		expect(next(shown()) == nil).toBe(true)
 	end)
 
+	it("snaps the foam thumb at the pace of the shots", function()
+		models({ "FoamGun", "FoamThumb" })
+		local model = body(Vector3.zero)
+		local hand = Instance.new("Part")
+		hand.Name = "LeftHand"
+		hand.Size = Vector3.one * 0.58 -- a skin's
+		hand.Anchored = true
+		hand.CFrame = CFrame.new(-1, 3, 0)
+		hand.Parent = model
+		CardPieceFx.wear(BOT, "FingerGuns", false, 0)
+		local now = os.clock() + 5
+		local function apart(at: number): number -- degrees between the thumb and its hand
+			CardPieceFx.step(at)
+			local thumb, gun = shown().FoamThumb[1].CFrame.UpVector, shown().FoamGun[1].CFrame.UpVector
+			return math.deg(math.acos(math.clamp(thumb:Dot(gun), -1, 1)))
+		end
+		local rest = apart(now)
+		for shot = 0, 2 do -- 14 a second
+			CardPieceFx.worked(BOT, "FingerGuns", now + 0.073 * shot)
+		end
+		expect(apart(now + 0.146 + 0.02) - rest).toBeGreaterThan(40)
+		expect(apart(now + 0.146 + 0.07) - rest).toBeLessThan(3)
+	end)
+
 	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()
 		local model = body(Vector3.zero)
 		for name, x in { LeftHand = -1, RightHand = 1 } :: { [string]: number } do

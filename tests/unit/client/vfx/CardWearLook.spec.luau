@@ -4,6 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local CardWearLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardWearLook)
 local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
 local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
@@ -709,7 +712,7 @@ describe("CardWearLook", function()
 			expect(long(0.08)).toBeCloseTo(if own then 0.6 else 1, 2)
 			expect(long(0.15)).toBeCloseTo(1, 2)
 			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
-			expect(apart("FoamThumb", 0.15)).toBeLessThan(2) -- ready again for the fastest gun with every card for it
+			expect(apart("FoamThumb", 0.15)).toBeLessThan(2) -- ready again
 			local landing = one("FingerGuns", "FoamThumb", { own = own, t = 0.1, did = 99 })
 			expect(landing.pitch).toBeCloseTo(part("FoamThumb", 99).pitch, 1) -- and up while the hand slips on
 			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)
@@ -720,6 +723,28 @@ describe("CardWearLook", function()
 			expect(part("FoamBang", 0.03)).never.toBeNil()
 			expect(part("FoamBang", 0.12)).toBeNil()
 			expect(part("FoamBang", 0.03, true)).toBeNil()
+		end
+	end)
+
+	it("Finger Guns: the thumb keeps up with the shots, however many fire rate cards you hold", function()
+		-- s between two shots of the Chicken Blaster: this card alone, with one and with three Spam Clickers, three of each
+		for _, beat in { 0.192, 0.154, 0.109, 0.073 } do
+			local function part(name: string, did: number): any
+				return one("FingerGuns", name, { own = true, did = did, beat = beat })
+			end
+			local function up(name: string, did: number): Vector3 -- where its thumb side points, in the hand
+				local piece = part(name, did)
+				local turn = CFrame.fromEulerAnglesYXZ(math.rad(piece.pitch), math.rad(piece.yaw), math.rad(piece.roll))
+				return turn.UpVector
+			end
+			local function down(did: number): number -- degrees between the thumb and the finger's hand
+				return math.deg(math.acos(math.clamp(up("FoamThumb", did):Dot(up("FoamGun", did)), -1, 1)))
+			end
+			expect(down(0.3 * beat) - down(99)).toBeGreaterThan(40)
+			expect(down(0.95 * beat) - down(99)).toBeLessThan(2)
+			expect(part("FoamThumb", 0.95 * beat).sy).toBeCloseTo(part("FoamThumb", 99).sy, 2)
+			expect(part("FoamBang", 0.3 * beat)).never.toBeNil()
+			expect(part("FoamBang", 0.95 * beat)).toBeNil()
 		end
 	end)
 
@@ -844,21 +869,60 @@ describe("CardWearLook", function()
 			expect(heart(0.5)).never.toBeNil()
 			expect(heart(0.5, true).sx).toBe(heart(0.08, true).sx)
 		end
-		-- In your own view it stays off the crosshair, and on a small phone left of the ammo box (0.46 to 0.6 of the width)
-		for _, phone in { true, false } do
-			for frame = 0, 60 do
-				local heart = one("HotSpring", "SpringHeart", { own = true, bath = 1, did = frame / 60, phone = phone })
-				if heart then
-					expect(heart.at).toBe("screen")
-					expect(heart.y - heart.sx / 2).toBeGreaterThan(0.55)
-					if phone then
-						expect(heart.x + heart.sx / 2).toBeLessThan(0.45)
-						expect(heart.x - heart.sx / 2).toBeGreaterThan(0.2) -- and right of the stick
+	end)
+
+	it(
+		"Hot Spring: your own heart is never behind your cards, the ammo box or the stick, nor on the crosshair",
+		function()
+			local screens = {
+				{ size = Vector2.new(705, 338), touch = true }, -- Galaxy A06
+				{ size = Vector2.new(844, 390), touch = true }, -- iPhone 14
+				{ size = Vector2.new(1024, 768), touch = true }, -- tablets
+				{ size = Vector2.new(1180, 820), touch = true },
+				{ size = Vector2.new(1280, 800), touch = true },
+				{ size = Vector2.new(1366, 768), touch = false },
+				{ size = Vector2.new(1920, 1080), touch = false },
+			}
+			for _, screen in screens do
+				local size, small = screen.size, CardBarModel.isPhone(screen.size)
+				local scale = HudModel.scale(size)
+				local left, right, top, bottom = math.huge, 0, math.huge, 0
+				for frame = 0, 60 do
+					local more = { own = true, bath = 1, did = frame / 60, phone = screen.touch, small = small }
+					local heart = one("HotSpring", "SpringHeart", more)
+					if heart then
+						expect(heart.at).toBe("screen")
+						local half = heart.sx * size.Y / 2 -- its size is in screen heights
+						left, right = math.min(left, heart.x * size.X - half), math.max(right, heart.x * size.X + half)
+						top, bottom = math.min(top, heart.y * size.Y - half), math.max(bottom, heart.y * size.Y + half)
+					end
+				end
+				local function covers(position: Vector2, box: Vector2): boolean
+					return left < position.X + box.X
+						and right > position.X
+						and top < position.Y + box.Y
+						and bottom > position.Y
+				end
+				expect(top / size.Y).toBeGreaterThan(0.55)
+				expect(left / size.X).toBeGreaterThan(0.2) -- right of the stick
+				if screen.touch then
+					local up = Vector2.new(0, WeaponBarModel.TOUCH_HEIGHT * scale)
+					local box = Vector2.new(WeaponBarModel.reloadLeft(size.X, scale), size.Y) - up
+					expect(covers(box, WeaponBarModel.RELOAD * scale)).toBe(false)
+				end
+				for count = 1, CardBarModel.MAX_SHOWN do
+					for _, shape in { "Folded", "Open" } :: { any } do
+						local card, places, lifted = CardBarModel.layout(count, count, size, screen.touch, shape)
+						local margin = Vector2.new(CardBarModel.MARGIN, 0)
+						expect(covers(lifted.position + margin, lifted.size)).toBe(false)
+						for _, place in places do
+							expect(covers(place.position + margin, card)).toBe(false)
+						end
 					end
 				end
 			end
 		end
-	end)
+	)
 
 	it("Bubble Wrap Armor: counts its bubbles from the shield the server sends, and fills up again", function()
 		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
