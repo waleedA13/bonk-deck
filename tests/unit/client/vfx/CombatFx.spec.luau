@@ -246,6 +246,29 @@ describe("CombatFx event to effect", function()
 		expect(share(35) > 0.06).toBe(true) -- 20 px on a Galaxy A06
 	end)
 
+	it("holds a heavy hit's ring to a third of the view near the camera, and opens it all the way far off", function()
+		local function width(studs: number, fov: number): number
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.new(0, 0, -studs)), ME, Vector3.zero, true, nil, nil, fov)
+			local rig = CombatFx.lastRig("HitRing") :: any
+			if rig == nil then
+				error("a heavy hit has a ring of its own")
+			end
+			local widest = 0
+			for _, point in rig.emitters.Ring.Size.Keypoints do
+				widest = math.max(widest, 2 * point.Value) -- a particle's Size is half its width
+			end
+			return widest
+		end
+		for _, fov in { 35, 70, 80 } do -- 35: through the scope
+			for _, studs in { 3, 12, 25 } do
+				local share = width(studs, fov) / (2 * studs * math.tan(math.rad(fov / 2)))
+				expect(share > 0.2 and share < 0.34).toBe(true)
+			end
+		end
+		expect(width(60, 70)).toBeCloseTo(13)
+	end)
+
 	-- How far the splat of your own hit at `position` sits under it on the screen, in its own widths. The camera is at zero.
 	local function drop(position: Vector3, heavy: boolean?): number
 		CombatFx.reset()
@@ -301,9 +324,11 @@ describe("CombatFx event to effect", function()
 		local heavy = CombatFx.lastRig("HitHeavy") :: any
 		expect(heavy).never.toBeNil()
 		expect((heavy.part.Position - position).Magnitude < 0.5).toBe(true)
+		expect(((CombatFx.lastRig("HitRing") :: any).part.Position - position).Magnitude < 0.5).toBe(true)
 		CombatFx.reset()
 		CombatFx.playHit(hit(ME, OTHER, position), ME, nil)
 		expect(CombatFx.lastRig("HitHeavy")).toBeNil()
+		expect(CombatFx.lastRig("HitRing")).toBeNil()
 	end)
 
 	it(
@@ -314,7 +339,7 @@ describe("CombatFx event to effect", function()
 			expect(CombatFx.lastRig("HitLines")).never.toBeNil()
 			CombatFx.reset()
 			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true, true)
-			expect(CombatFx.lastRig("HitHeavy")).never.toBeNil()
+			expect(CombatFx.lastRig("HitRing")).never.toBeNil()
 			expect(CombatFx.lastRig("HitLines")).toBeNil()
 			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil)
 			expect(CombatFx.lastRig("HitLines")).toBeNil() -- a light hit has none
@@ -336,17 +361,14 @@ describe("CombatFx event to effect", function()
 			expect(CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true, false, true)).toBe(true) -- true: it still sounds
 			expect(CombatFx.lastRig("Hit")).toBeNil()
 			expect(CombatFx.lastRig("HitHeavy")).toBeNil()
+			expect(CombatFx.lastRig("HitRing")).toBeNil()
 			expect(CombatFx.lastRig("HitLines")).never.toBeNil()
 		end
 	)
 
 	it("draws the heavy burst's ring with a built-in sprite until the drawn texture is uploaded", function()
 		expect(CombatFx.Images.Ring).toBe("")
-		for _, burst in CombatFx.Recipes.HitHeavy.bursts do
-			if burst.name == "Ring" then
-				expect(string.sub(burst.props.Texture, 1, 9)).toBe("rbxasset:")
-			end
-		end
+		expect(string.sub(CombatFx.Recipes.HitRing.bursts[1].props.Texture, 1, 9)).toBe("rbxasset:")
 	end)
 
 	it("uses an uploaded picture's flipbook only once it is there", function()
@@ -649,7 +671,7 @@ describe("CombatFx recipes", function()
 		local pieces = 0
 		for _, recipe in { CombatFx.Recipes.Hit, CombatFx.Recipes.HitHeavy } do
 			for _, burst in recipe.bursts do
-				if not table.find({ "Flash", "Foam", "Ring" }, burst.name) then
+				if not table.find({ "Flash", "Foam" }, burst.name) then
 					expect(burst.image).toBe("HeadStar")
 					expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
 					pieces += burst.count
