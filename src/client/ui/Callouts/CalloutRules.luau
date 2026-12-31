@@ -53,6 +53,7 @@ export type Line = {
 CalloutRules.LINES = {
 	LeaderDown = { { text = "Leader down! Clean-up on aisle one." } },
 	RoundStart = {
+		{ text = "Last one standing wins!" }, -- first, so a new player's first round says how to win (#28)
 		{ text = "Trays up. Bonk!" },
 		{ text = "Lunch rush! Go, go, go!" },
 	},
