@@ -38,6 +38,7 @@ local KEY = 30 -- px, the use key's cap
 local SHAKE = TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out)
 local SHAKE_ANGLE = 4 -- degrees
 local REASON_SECONDS = 1.6
+local HINT, HINT_TEXT = 28, 18 -- px, the line over the raised card: two rows of the smallest text, for a longer language
 local SHADE = 0.4 -- transparency of the ink over cards you can't play now, as the draft dims a card
 local PORTRAIT = 0.4 -- of the card's width, the character card's portrait corner
 
@@ -48,6 +49,7 @@ export type Bar = {
 	lifted: TextButton,
 	liftScale: UIScale,
 	rim: Frame, -- round the lifted card while it is a Curse ready to throw
+	hint: TextLabel, -- "Tap to play" over the lifted card (CardBarModel.tapHint)
 	key: Frame,
 	keyText: TextLabel,
 	count: TextLabel,
@@ -151,6 +153,14 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	rimEdge.Thickness = RIM
 	rimEdge.Parent = rim
 
+	local hint = UiKit.label("Hint", lifted, HINT_TEXT)
+	hint.AnchorPoint = Vector2.new(0.5, 1)
+	hint.Size = UDim2.new(1, 2 * MARGIN, 0, HINT)
+	hint.TextYAlignment = Enum.TextYAlignment.Bottom
+	hint.TextColor3 = Colors.Action
+	hint.Text = "Tap to play"
+	hint.Visible = false
+
 	-- The use key, as a key cap: a letter, not a word, so it needs no translation.
 	local key = Instance.new("Frame")
 	key.Name = "UseKey"
@@ -213,6 +223,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		lifted = lifted,
 		liftScale = liftScale,
 		rim = rim,
+		hint = hint,
 		key = key,
 		keyText = keyText,
 		count = count,
@@ -405,6 +416,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?, shape
 		bar.lifted.Position = position
 	end
 	bar.rim.Visible = hand.armed
+	bar.hint.Position = UDim2.new(0.5, 0, 0, -lifted.rise - CardBarModel.REASON_GAP) -- where the reason line ends
 	bar.lifted.Size = UDim2.fromOffset(lifted.size.X, lifted.size.Y)
 	-- beside the lifted card's top corner, clear of the stack
 	bar.key.Position =

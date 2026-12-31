@@ -254,6 +254,27 @@ describe("CardBar on a phone", function()
 		holder:Destroy()
 	end)
 
+	it("writes Tap to play over the raised card, where the line that says why not covers it (#28)", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1024, 710) } do
+			local holder, bar, hand = new(true)
+			bar.gui = { AbsoluteSize = screen, Enabled = false } :: any
+			CardBar.render(bar, hand, true, "Open")
+			local hint, name = bar.hint, `{screen.X}`
+			expect(hint.Text).toBe("Tap to play")
+			expect(hint.Active).toBe(false) -- a thumb goes through it
+			expect(hint.Parent).toBe(bar.lifted) -- so it is gone while the deck rests
+			local raised, wide = bar.lifted, hint.Size.X.Scale * bar.lifted.Size.X.Offset + hint.Size.X.Offset
+			local left = raised.Position.X.Offset + raised.Size.X.Offset / 2 - wide / 2
+			local bottom = raised.Position.Y.Offset + hint.Position.Y.Offset
+			local top = bottom - hint.Size.Y.Offset
+			expect(`{name} {left >= 0 and bottom < raised.Position.Y.Offset}`).toBe(`{name} true`)
+			local reason = bar.reason
+			local over, under = reason.Position.Y.Offset, reason.Position.Y.Offset + reason.Size.Y.Offset
+			expect(`{name} {top >= over and bottom <= under}`).toBe(`{name} true`)
+			holder:Destroy()
+		end
+	end)
+
 	it("moves them there, or puts them there with Reduced Motion", function()
 		local still, stillBar, stillHand = new(true)
 		CardBar.render(stillBar, stillHand, true, "Folded")

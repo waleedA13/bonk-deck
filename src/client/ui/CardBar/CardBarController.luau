@@ -74,6 +74,7 @@ local function redraw(s: State)
 	local open = #s.hand.ids > 0 and not (playerGui and covered(playerGui))
 	s.hand.armed = s.hand.armed and open and not s.blocked
 	CardBar.render(s.bar, s.hand, touch or s.player:GetAttribute("Spectating") == true, shape(s))
+	s.bar.hint.Visible = CardBarModel.tapHint(s.hand, touch, s.blocked ~= nil)
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
 	CurseMark.show(s.mark, s.hand.armed, s.bar.lifted)
