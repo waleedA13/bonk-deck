@@ -41,7 +41,7 @@ describe("Config", function()
 	it("has the plan's match rules", function()
 		expect(Config.Match.MaxPlayers).toBe(6)
 		expect(Config.Match.WinsNeeded).toBe(3)
-		expect(Config.Match.MaxRounds).toBe(7)
+		expect(Config.Match.MaxRounds).toBe(5) -- hands (#105); 7 with the draft
 	end)
 
 	it("has the plan's draft rules", function()
@@ -103,8 +103,8 @@ describe("Config", function()
 		expect(table.find(Config.Deck.StarterCards, "NoodleSniper") ~= nil).toBe(true)
 	end)
 
-	it("has the hand rules from the design note, switched off (#105)", function()
-		expect(Config.Hands.Enabled).toBe(false) -- today's draft until #108's playtest
+	it("has the hand rules from the design note, switched on (#105, #108)", function()
+		expect(Config.Hands.Enabled).toBe(true) -- on for #108's playtest
 		expect(Config.Hands.FirstDeal).toBe(6)
 		expect(Config.Hands.LaterDeal).toBe(3)
 		expect(Config.Hands.MaxCards).toBe(10)
