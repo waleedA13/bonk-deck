@@ -48,6 +48,15 @@ describe("CurseFx.characterOf", function()
 end)
 
 describe("CurseFx.hangBeside (#266)", function()
+	local parts: { Part } = {}
+
+	afterEach(function()
+		for _, part in parts do
+			part:Destroy()
+		end
+		table.clear(parts)
+	end)
+
 	it("moves the curse card next to its target's icons, and back over the head without them", function()
 		local screens = Instance.new("Folder")
 		local icon = Instance.new("BillboardGui")
@@ -65,6 +74,31 @@ describe("CurseFx.hangBeside (#266)", function()
 		icons.Enabled = false
 		CurseFx.hangBeside(icon, screens, -5)
 		expect(icon.SizeOffset).toEqual(Vector2.zero)
+	end)
+
+	it("hides the card while a wall hides the head it hangs over", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		local head = Instance.new("Part")
+		head.Anchored = true
+		head.CanCollide = false
+		head.CFrame = camera.CFrame * CFrame.new(0, 0, -20)
+		head.Parent = Workspace
+		local wall = head:Clone()
+		wall.CanCollide = true
+		wall.Transparency = 1 -- the maps' cover is an unseen box under the art
+		wall.Size = Vector3.new(6, 6, 1)
+		wall.CFrame = camera.CFrame * CFrame.new(0, 0, -10)
+		wall.Parent = Workspace
+		parts = { head, wall }
+		local icon = Instance.new("BillboardGui")
+		icon.Adornee = head
+		task.wait()
+		CurseFx.hangBeside(icon, nil, -5)
+		expect(icon.Enabled).toBe(false)
+		wall:Destroy()
+		task.wait()
+		CurseFx.hangBeside(icon, nil, -5)
+		expect(icon.Enabled).toBe(true)
 	end)
 end)
 
@@ -246,10 +280,21 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 			curse("ButterFingers", BOT, 1)
 			curse(nil) -- the last use is spent, and ReloadEndsAt is not here yet
 			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
-			task.wait(CurseModel.SPENT + 0.15) -- a bot's never comes
+			task.wait(CurseModel.SPENT + 0.15) -- this body has none
 			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
 		end
 	)
+
+	it("keeps a bot's last hand in butter for as long as the server says its reload runs (#430)", function()
+		local body = CurseFx.characterOf(BOT) :: Model
+		curse("ButterFingers", BOT, 1)
+		curse(nil)
+		body:SetAttribute("ReloadEndsAt", Workspace:GetServerTimeNow() + CurseModel.SPENT + 0.6)
+		task.wait(CurseModel.SPENT + 0.15)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		task.wait(0.7)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+	end)
 
 	it("a new Curse's look comes on as its card hits, not before", function()
 		local throw = ViewmodelCard.TIMES.activate + CardPlayLook.FLIGHT

@@ -11,6 +11,7 @@ local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
 local LunchScene = require(Packs.Parent.MainMenu.LunchScene)
 local PacksModel = require(Packs.PacksModel)
 local PacksScreen = require(Packs.PacksScreen)
+local PacksSounds = require(Packs.PacksSounds)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -419,6 +420,33 @@ describe("PacksScreen.step", function()
 		expect(tear.flash.ZIndex > tear.machine.flight.ZIndex).toBe(true)
 	end)
 
+	it("lets the hit's light fade in the best card's colour", function()
+		expect(at(1.3, "Reveal").flash.BackgroundColor3).toEqual(Color3.new(1, 1, 1))
+		local fading = at(1.4, "Reveal")
+		local best = assert(fading.slots[3].shown, "the third card is known")
+		expect(fading.flash.Visible).toBe(true)
+		expect(fading.flash.BackgroundColor3).toEqual(UiStyle.rarity(best.tier).color)
+	end)
+
+	it("keeps the backs leaning from where they fell until each one's turn, without a jump", function()
+		local screen = at(0, "Vend")
+		local clock = assert(screen.clock, "a pack is open")
+		local function lean(t: number, i: number): number
+			PacksScreen.step(screen, screen.startedAt + t)
+			return screen.slots[i].back.Rotation
+		end
+		for i = 1, 3 do
+			local fallen = lean(clock.flips[1] - 0.001, i)
+			expect(math.abs(fallen - PacksModel.LEAN[i]) < 0.1).toBe(true)
+			expect(math.abs(lean(clock.flips[i] + 0.001, i) - fallen) < 0.5).toBe(true)
+		end
+		expect(math.abs(lean(clock.flips[3] + 0.3, 3) - -5) < 0.2).toBe(true) -- then the reveal's own lean, nothing added
+		screen.reducedMotion = true
+		for _, t in { clock.flips[1] - 0.001, clock.flips[1] + 0.001, clock.flips[2] + 0.001 } do
+			expect(lean(t, 2)).toBe(0)
+		end
+	end)
+
 	it("forgets on closing which button opened it, so the next opening can't send a gamepad there", function()
 		local screen = build()
 		screen.from = Instance.new("TextButton")
@@ -584,6 +612,92 @@ describe("PacksScreen.step", function()
 		skipped.startedAt -= 0.5
 		PacksScreen.close(skipped)
 		expect(skipped.gui.Enabled).toBe(false)
+	end)
+
+	it("clicks once for a press X or DONE takes, and not for one they ignore", function()
+		local clicks = 0
+		local function click()
+			clicks += 1
+		end
+		local summary = at(1, "Summary")
+		summary.callbacks.click = click
+		PacksScreen.finish(summary)
+		PacksScreen.finish(summary) -- the cards are already leaving
+		expect(clicks).toBe(1)
+
+		local fresh = at(0.1, "Summary")
+		fresh.callbacks.click, fresh.gui.Enabled = click, true
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(1) -- a skip's double press
+		fresh.startedAt -= 0.5
+		PacksScreen.close(fresh)
+		expect(clicks).toBe(2)
+
+		local match = at(1, "Summary")
+		match.callbacks.click, match.match = click, true
+		PacksScreen.finish(match) -- DONE between two matches closes the screen
+		expect(clicks).toBe(3)
+	end)
+
+	it("moves on by one beat a tap: the pack tears, a card comes, a card turns, the summary", function()
+		local screen, cuts = at(0, "Vend"), 0
+		screen.callbacks.skipped = function()
+			cuts += 1
+		end
+		local clock = screen.clock :: PacksModel.Clock
+		local tear, flips = clock.beats[1], clock.flips
+		local function tap(from: number, to: number)
+			local before = os.clock()
+			screen.startedAt = before - from
+			PacksScreen.skip(screen)
+			local shown = screen.startedAt + to -- the moment `to` shows: during this tap, however slow the machine is
+			expect(`{from}: {shown > before - 0.01 and shown < os.clock() + 0.01}`).toBe(`{from}: true`)
+		end
+		tap(0.4, 0.4) -- the second tap of a double tap on VEND
+		tap(0.6, tear)
+		tap(tear + 0.4, tear + 0.4)
+		tap(tear + 0.55, flips[1])
+		tap(flips[1] + 0.55, flips[1] + 0.55) -- a Mid card, turned 0.4 s ago
+		tap(flips[1] + 0.7, flips[2])
+		tap(flips[2] + 0.7, flips[3])
+		tap(flips[3] + 0.55, flips[3] + 1.2) -- the Goated card's long build
+		tap(flips[3] + 1.6, flips[3] + 1.6)
+		tap(flips[3] + 1.75, clock.summary)
+		tap(clock.summary + 0.6, clock.summary + 0.6)
+		expect(cuts).toBe(6)
+	end)
+
+	it("shows every card to a thumb that hammers", function()
+		local screen, heard = at(0, "Vend"), {} :: { [string]: number }
+		screen.callbacks.cue = function(rows: string, from: number, to: number)
+			for _, name in PacksSounds.between(rows, from, to, false) do
+				heard[name] = (heard[name] or 0) + 1
+			end
+		end
+		local clock, taps = screen.clock :: PacksModel.Clock, 0
+		while os.clock() - screen.startedAt < clock.summary and taps < 100 do
+			taps += 1
+			screen.startedAt -= 0.2
+			PacksScreen.skip(screen)
+			PacksScreen.step(screen)
+		end
+		PacksScreen.step(screen)
+		expect(heard.PackOpen).toBe(1)
+		expect(heard.RevealMid).toBe(2)
+		expect(heard.RevealGoatedSlam).toBe(1)
+		expect(heard.Summary).toBe(1)
+		expect(taps < 25).toBe(true) -- under 5 s, untouched it takes 9
+	end)
+
+	it("starts only the new beat's sounds after a tap", function()
+		local screen, heard = at(1, "Vend"), {} :: { string }
+		screen.callbacks.cue = function(rows: string, from: number, to: number)
+			table.insert(heard, table.concat(PacksSounds.between(rows, from, to, false), " "))
+		end
+		screen.last = { rows = "Idle", t = 1 } -- no frame drawn since the pack came
+		PacksScreen.skip(screen)
+		PacksScreen.step(screen)
+		expect(heard).toEqual({ "PackOpen" }) -- without the shake, the drop and the hints it jumped over
 	end)
 
 	it("keeps the sticker and its level bar over the card while it slides back into the row", function()

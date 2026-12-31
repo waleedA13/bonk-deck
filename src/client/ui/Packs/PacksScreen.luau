@@ -49,7 +49,7 @@ local SHINE_WIDTH = 820
 local CARD_SCALE = 2.4 -- UiKit.card is built at 1 / this, so its words and outlines grow with it
 local SUMMARY_HOLD = 0.6 -- the summary waits here for the player; after it the timeline closes
 local SLOTS = 3 -- shortcut: the timeline spreads exactly three cards, retime it if Config.Packs.CardsPerPack changes
-local TAP_GUARD = 0.5 -- seconds a new button ignores presses, so a double tap on VEND can't skip the show or open another
+local TAP_GUARD = 0.5 -- seconds a new button or beat ignores presses: a double tap can't skip one or open another pack
 local CELLS = Config.Packs.MaxCardLevel
 local CELL_STEP = 58
 
@@ -140,10 +140,11 @@ local CRACKS = {
 export type Callbacks = {
 	vend: () -> (),
 	idle: () -> (), -- the machine is ready again
-	skipped: () -> (), -- the show was cut short
+	skipped: () -> (), -- a press moved the show on
 	toVote: () -> (), -- the vote's clock was pressed
 	-- Sounds for the part of a phase between two local times (PacksSounds); never the only signal.
 	cue: ((rows: string, from: number, to: number, levelUp: boolean) -> ())?,
+	click: (() -> ())?, -- X or DONE took a press
 }
 
 type Plate = { button: ImageButton, word: TextLabel, cell: number }
@@ -393,6 +394,13 @@ local tint = PacksModel.tint
 local function fresh(screen: Screen): boolean
 	local clock = screen.clock
 	return clock ~= nil and os.clock() - screen.startedAt < clock.summary + TAP_GUARD
+end
+
+local function click(screen: Screen)
+	local play = screen.callbacks.click
+	if play then
+		play()
+	end
 end
 
 local function memeMode(): boolean
@@ -796,7 +804,7 @@ local function layoutPhone(screen: Screen, size: Vector2, scale: number)
 	local room = size.X - PHONE.edge - PHONE.gap - column - PHONE.right
 	local wide = (room - (SLOTS - 1) * PHONE.gap) / SLOTS
 	local high = math.min(size.Y - PHONE.over - PHONE.edge, wide / PHONE.thin)
-	wide = math.min(wide, (SLOT_GAP * scale - 2) * held.sx / REST) -- waiting in their row, they stay 2 px apart
+	wide = math.min(wide, (SLOT_GAP * scale - 2) * held.sx / REST) -- 2 px between them if they stood straight; leaning corners may cross
 	screen.card = Vector2.new(wide, high) / held.sx / scale
 
 	local middle = (Vector2.new(PHONE.edge + room / 2, size.Y - PHONE.edge - high / 2) - size / 2) / scale
@@ -927,6 +935,7 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 	screen.flash.Visible = flash ~= nil and not screen.reducedMotion
 	if flash then
 		screen.flash.BackgroundTransparency = flash.transparency
+		screen.flash.BackgroundColor3 = tint(flash.tint, accent)
 		screen.flash.ZIndex = if flipping then 14 else 18 -- behind a turned card (15 up), over the torn pack
 	end
 	local shake: Pose? = poses.ShakeRoot
@@ -1041,17 +1050,23 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 	for i, slot in screen.slots do
 		local x = slotX(i)
 		local active = phase == "Flip" and i == flip
+		local lean = if screen.reducedMotion then 0 else PacksModel.LEAN[i]
 		local rest: Place = { sx = REST, sy = REST, rotation = 0, transparency = 0, x = x, y = 0 }
 		local back: Place?, face: Place? = nil, nil
 		if phase == "Vend" then
 			back = poses[`Spread{i}`]
+			if back and screen.reducedMotion then
+				back.rotation = 0
+			end
 		elseif phase == "Summary" then
 			face = poses[`Face{i}`]
 		elseif active and turning then
 			local place: Place = {
 				sx = turning.sx * wide,
 				sy = turning.sy,
-				rotation = turning.rotation,
+				-- its lean goes as the other cards do
+				rotation = turning.rotation
+					+ (if turning.face or not others then 0 else lean * (1 - others.transparency)),
 				transparency = 0,
 				x = turning.x,
 				y = turning.y,
@@ -1067,6 +1082,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 		elseif restShows and i < flip then
 			face = rest
 		elseif restShows then
+			rest.rotation = lean
 			back = rest
 		end
 
@@ -1409,6 +1425,7 @@ end
 -- X. A double tap that skips to the summary must not close it too.
 function PacksScreen.close(screen: Screen)
 	if not (screen.phase == "Open" and fresh(screen)) then
+		click(screen)
 		PacksScreen.hide(screen)
 	end
 end
@@ -1604,13 +1621,25 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 	focus(screen, screen.skipButton)
 end
 
--- Straight to the summary. Nothing is lost: the server saved the cards before it answered.
+-- A press moves the show on to its next beat, not straight to the end: a thumb keeps tapping on a phone, and one stray
+-- tap threw the whole opening away (playtest, 29 Dec 2026). A card's turn is a beat too, or the best one never turned.
 function PacksScreen.skip(screen: Screen)
 	local clock = screen.clock
-	local elapsed = os.clock() - screen.startedAt
-	if screen.phase == "Open" and clock and elapsed >= TAP_GUARD and elapsed < clock.summary then
-		screen.startedAt = os.clock() - clock.summary
-		screen.callbacks.skipped()
+	if screen.phase ~= "Open" or clock == nil then
+		return
+	end
+	local elapsed, began = os.clock() - screen.startedAt, 0
+	for _, beat in clock.beats do
+		if elapsed < beat then
+			if elapsed - began >= TAP_GUARD then
+				local _, rows, t = moment(clock, beat)
+				screen.startedAt = os.clock() - beat - 0.001 -- past it, so rounding can't draw what came before
+				screen.last = { rows = rows, t = t - 0.01 } -- no sound of what was jumped over
+				screen.callbacks.skipped()
+			end
+			return
+		end
+		began = beat
 	end
 end
 
@@ -1618,6 +1647,7 @@ end
 function PacksScreen.finish(screen: Screen)
 	local clock = screen.clock
 	if screen.phase == "Open" and clock and not fresh(screen) then
+		click(screen)
 		if screen.match then
 			PacksScreen.hide(screen)
 			return

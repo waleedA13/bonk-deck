@@ -8,7 +8,8 @@
 -- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
 -- custom camera and never turns the mouse's view. Nothing here is sent to the server: the server still checks every
 -- shot, and a modified client gains nothing it couldn't do by moving its own camera.
--- Targets: other players' and bots' (#22) living characters that aren't ragdolled.
+-- Targets: other players' and bots' (#22) living characters that aren't ragdolled, and in the Practice Range (#24)
+-- whatever stands there.
 -- Spec (targets): tests/unit/client/Input/AimController.spec.luau
 
 local GuiService = game:GetService("GuiService")
@@ -40,7 +41,12 @@ local MOUSE_INPUTS = {
 
 local AimController = {}
 
-local function addTarget(positions: { Vector3 }, models: { Model }, character: Model?)
+export type PracticeTarget = { model: Model, at: Vector3, width: number } -- where to aim and how wide it is, in studs
+
+-- The Practice Range's targets that stand right now: RangeController sets this, nil elsewhere.
+AimController.practiceTargets = nil :: (() -> { PracticeTarget })?
+
+local function addTarget(positions: { Vector3 }, models: { Model }, widths: { number }, character: Model?)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if
@@ -53,20 +59,29 @@ local function addTarget(positions: { Vector3 }, models: { Model }, character: M
 	then
 		table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
 		table.insert(models, character)
+		table.insert(widths, BODY_WIDTH)
 	end
 end
 
-function AimController.targetsOf(me: Player): ({ Vector3 }, { Model })
-	local positions, models = {}, {}
+function AimController.targetsOf(me: Player): ({ Vector3 }, { Model }, { number })
+	local positions, models, widths = {}, {}, {}
 	for _, other in Players:GetPlayers() do
 		if other ~= me then
-			addTarget(positions, models, other.Character)
+			addTarget(positions, models, widths, other.Character)
 		end
 	end
 	for _, body in Fighters.bots() do
-		addTarget(positions, models, body)
+		addTarget(positions, models, widths, body)
 	end
-	return positions, models
+	local practiceTargets = AimController.practiceTargets
+	if practiceTargets then
+		for _, target in practiceTargets() do
+			table.insert(positions, target.at)
+			table.insert(models, target.model)
+			table.insert(widths, target.width)
+		end
+	end
+	return positions, models, widths
 end
 
 function AimController.start()
@@ -144,15 +159,21 @@ function AimController.start()
 		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
 		local auto = false
 		if device == Enum.PreferredInput.Touch and SettingsController.get("AutoFire") == 1 then
-			local positions, models = AimController.targetsOf(player)
+			local positions, models, widths = AimController.targetsOf(player)
 			-- shortcut: a body behind cover hides a farther one in the open; pick again past it if players notice
-			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange)
+			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange, widths)
 			if index then
 				sight.FilterDescendantsInstances = { character }
 				local hit = workspace:Raycast(origin, positions[index] - origin, sight)
 				local visible = not hit or hit.Instance:IsDescendantOf(models[index]) -- never through cover
 				auto = visible
-					and AimRules.shouldAutoFire(device, true, angle, (positions[index] - origin).Magnitude, BODY_WIDTH)
+					and AimRules.shouldAutoFire(
+						device,
+						true,
+						angle,
+						(positions[index] - origin).Magnitude,
+						widths[index]
+					)
 			end
 		end
 		if auto then

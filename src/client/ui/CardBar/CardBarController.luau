@@ -4,6 +4,8 @@
 --   PC       mouse wheel switches, keys 3 to 7 jump to a card, F uses it (1 and 2 are the weapons, Q and E taken)
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
+-- A phone's hand rests as a small deck (after the playtest of 29 December 2026): the first press only opens it, whatever
+-- it was, and it folds again a few seconds after the last one.
 -- A Curse takes two uses: the first readies it, the second throws it at whoever the crosshair is on (CurseAim, CurseMark).
 -- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
 -- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
@@ -12,6 +14,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
+local TouchControls = require(script.Parent.Parent.Parent.Input.TouchControls)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
@@ -54,6 +57,10 @@ local function covered(playerGui: Instance): boolean
 	return panel ~= nil and panel:IsA("GuiObject") and panel.Visible
 end
 
+local function shape(s: State): CardBarModel.Shape
+	return CardBarModel.shape(s.hand, s.bar.gui.AbsoluteSize, os.clock())
+end
+
 local function redraw(s: State)
 	local playerGui = s.bar.gui.Parent
 	CardBar.setKey(
@@ -65,14 +72,27 @@ local function redraw(s: State)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local open = #s.hand.ids > 0 and not (playerGui and covered(playerGui))
 	s.hand.armed = s.hand.armed and open and not s.blocked
-	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true)
+	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true, shape(s))
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
 	CurseMark.show(s.mark, s.hand.armed, s.bar.lifted)
 end
 
+-- See CardBarModel.wake.
+local function wake(s: State): boolean
+	task.delay(CardBarModel.OPEN_SECONDS + 0.05, function()
+		if state == s and s.bar.shape ~= shape(s) then
+			redraw(s)
+		end
+	end)
+	return CardBarModel.wake(s.hand, s.bar.gui.AbsoluteSize, os.clock())
+end
+
 local function use(s: State)
 	if not s.bar.gui.Enabled then
+		return
+	elseif wake(s) then
+		redraw(s)
 		return
 	end
 	if s.blocked then
@@ -113,6 +133,9 @@ function CardBarController.setHand(ids: { string }, character: string?, dealt: b
 		local before = s.hand.ids
 		CardBarModel.setHand(s.hand, ids, character)
 		local places: { number } = if dealt then CardBarModel.dealt(before, s.hand.ids) else {}
+		if #places > 0 then
+			wake(s) -- so you see what you got
+		end
 		CardBar.deal(s.bar, s.hand, places)
 		redraw(s)
 		if s.bar.gui.Enabled then
@@ -142,6 +165,7 @@ function CardBarController.giveBack(id: string, reason: string?)
 			if CurseAim.aims(id) then
 				CardBarModel.arm(s.hand) -- one more press throws it again
 			end
+			wake(s)
 			redraw(s)
 			CardBar.say(s.bar, Refusals.text(reason), true)
 		end
@@ -166,7 +190,9 @@ function CardBarController.start()
 	local s: State
 	s = {
 		bar = CardBar.new(playerGui, function(place: number)
-			CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
+			if not wake(s) then
+				CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
+			end
 			redraw(s)
 		end, GuiService.ReducedMotionEnabled),
 		mark = CurseMark.new(playerGui),
@@ -177,8 +203,17 @@ function CardBarController.start()
 		connections = {},
 	}
 	state = s
-	s.bar.lifted.Activated:Connect(function()
-		use(s)
+	local landed, from = 0, Vector3.zero
+	s.bar.lifted.InputBegan:Connect(function(input: InputObject)
+		if TouchControls.isPress(input.UserInputType, input.UserInputState) then -- not one that slides on
+			landed, from = os.clock(), input.Position
+		end
+	end)
+	s.bar.lifted.Activated:Connect(function(input: InputObject)
+		local touch = input.UserInputType == Enum.UserInputType.Touch
+		if not touch or CardBarModel.isTap(os.clock() - landed, (input.Position - from).Magnitude) then
+			use(s)
+		end
 	end)
 
 	action(context, "Use", USE, function()
@@ -186,13 +221,15 @@ function CardBarController.start()
 	end)
 	for name, step in STEPS do
 		action(context, name, { step[2] }, function()
-			CardBarModel.scroll(s.hand, step[1])
+			if not wake(s) then
+				CardBarModel.scroll(s.hand, step[1])
+			end
 			redraw(s)
 		end)
 	end
 	for place, key in JUMP do
 		action(context, `Card{place}`, { key }, function()
-			if CardBarModel.select(s.hand, place) then
+			if wake(s) or CardBarModel.select(s.hand, place) then
 				redraw(s)
 			end
 		end)
@@ -212,7 +249,9 @@ function CardBarController.start()
 		s.connections,
 		UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
 			if input.UserInputType == Enum.UserInputType.MouseWheel and not processed and s.bar.gui.Enabled then
-				CardBarModel.scroll(s.hand, if input.Position.Z < 0 then 1 else -1)
+				if not wake(s) then
+					CardBarModel.scroll(s.hand, if input.Position.Z < 0 then 1 else -1)
+				end
 				redraw(s)
 			end
 		end)
