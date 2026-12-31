@@ -134,21 +134,20 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 		clip28({ { 9116546067, 0.18, 0 } }, 0.95, 0.15, 0.36),
 		clip28({ { 9116546067, 0.1, 0 } }, 1.1, 0.12, 0.53),
 	}),
-	-- ba-da-BONK: two taps on a drum, then the big one with a rising chime on it
-	RoundStart = stack(clip28({ { 9125514525, 0.25, 0 } }, 1.3, 0.2), true, {
-		clip28({ { 9125514525, 0.32, 0 } }, 1.3, 0.2, 0.11),
+	-- Drums only, no notes: these two are heard over the match's music, which is in another key than our chimes.
+	-- ba-da-BONK: two taps, each higher, then the big hollow one with a tray under it
+	RoundStart = stack(clip28({ { 9125514525, 0.25, 0 } }, 1.15, 0.2), true, {
+		clip28({ { 9125514525, 0.32, 0 } }, 1.35, 0.2, 0.11),
 		clip28({ { 9125514525, 0.5, 0 } }, 0.9, 0.323, 0.22),
-		clip28({ { 9114578351, 0.3, 0 } }, 0.85, 0.223, 0.22),
-		clip28({ { 9114024181, 0.3, 0.001 } }, 1.1, 0.8, 0.22),
-		clip28({ { 9117043866, 0.35, 0.586 } }, 0.998, 0.6, 0.22),
-		clip28({ { 9117042092, 0.4, 0.175 } }, 0.794, 0.7, 0.32),
+		clip28({ { 9114578351, 0.4, 0 } }, 0.85, 0.223, 0.22),
+		clip28({ { 9113535217, 0.5, 0.028 } }, 1, 0.15, 0.22),
+		clip28({ { 9116546067, 0.15, 0 } }, 0.9, 0.2, 0.22),
 	}),
-	-- the same drum and chime the other way round: three notes down to where they rest
-	RoundEnd = stack(clip28({ { 9125514525, 0.4, 0 } }, 0.8, 0.323), true, {
-		clip28({ { 9117043866, 0.4, 0.586 } }, 0.998, 0.4),
-		clip28({ { 9117043866, 0.4, 0.586 } }, 0.839, 0.4, 0.14),
-		clip28({ { 9117042664, 0.45, 0.816 } }, 0.999, 1, 0.28),
-		clip28({ { 9114024181, 0.2, 0.001 } }, 0.9, 0.99, 0.28),
+	-- ba-dum-tss: the drummer's comment on a joke, two drums down and a cymbal
+	RoundEnd = stack(clip28({ { 9125514525, 0.4, 0 } }, 1.05, 0.25), true, {
+		clip28({ { 9125514525, 0.5, 0 } }, 0.8, 0.323, 0.17),
+		clip28({ { 9125514525, 0.2, 0 } }, 1.5, 0.15, 0.42),
+		clip28({ { 9114024181, 0.4, 0.001 } }, 1.15, 0.9, 0.42),
 	}),
 }
 
