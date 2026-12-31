@@ -150,6 +150,27 @@ describe("Callouts on a phone (#347)", function()
 		expect(seen()).toBeNil()
 	end)
 
+	it("hasn't taught you anything while a knockout's pop-up hid it (#28)", function()
+		local read = CalloutRules.STORM_READ
+		CalloutRules.STORM_READ = 0
+		cover(true)
+		Callouts.storm(true, true)
+		Callouts.storm(false, true)
+		cover(false)
+		Callouts.storm(true, true)
+		CalloutRules.STORM_READ = read
+		expect(seen()).toBe(said("Storm"))
+	end)
+
+	it("doesn't take the place of how the round ended behind a knockout's pop-up (#28)", function()
+		cover(true)
+		Callouts.storm(true, true)
+		Callouts.call("RoundNoWinner")
+		Callouts.storm(false, false)
+		cover(false)
+		expect(seen()).toBe(said("RoundNoWinner"))
+	end)
+
 	it("makes room for how the round ended when it ends with you in the storm (#28)", function()
 		Callouts.storm(true, true)
 		Callouts.call("RoundNoWinner")

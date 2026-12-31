@@ -1,7 +1,8 @@
 --!strict
 -- The pop-up words (#23) for a round's start and end, a match win, a Leader cursed or down and your first time in the
--- storm: a sticker with an icon, so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which event, which line, and which
--- waits: one pop-up at a time. Your own knockouts have their own pop-up and card (ui/Knockouts, #278).
+-- storm: a sticker with an icon, so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which
+-- event, which line, and which waits: one pop-up at a time. Your own knockouts have their own pop-up and card
+-- (ui/Knockouts, #278).
 
 local GuiService = game:GetService("GuiService")
 local LocalizationService = game:GetService("LocalizationService")
@@ -212,20 +213,15 @@ function Callouts.call(event: string)
 end
 
 -- The HUD says every frame whether you stand outside the circle, with its red glow. The line comes up once each time you
--- step out, and goes as soon as you are back or down.
+-- step out, and goes as soon as you are back or down. Behind your knockout's pop-up nobody reads it: it comes after that.
 function Callouts.storm(out: boolean, alive: boolean)
 	local was = inStorm
-	inStorm = CalloutRules.storm(state, out, alive, os.clock())
+	inStorm = CalloutRules.storm(state, out, alive and not covered, os.clock())
 	if inStorm and not was then
 		Callouts.call("Storm")
-	elseif was and not inStorm then
-		if state.pending and state.pending.event == "Storm" then
-			state.pending = nil
-		end
-		if showing == "Storm" then
-			task.cancel(hideTimer :: thread)
-			hide()
-		end
+	elseif not inStorm and showing == "Storm" then
+		task.cancel(hideTimer :: thread)
+		hide()
 	end
 end
 
