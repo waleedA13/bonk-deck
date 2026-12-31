@@ -52,6 +52,12 @@ MenuModel.MODES = table.freeze({
 	}),
 }) :: { Mode }
 
+-- Whether MENU asks LEAVE THE MATCH? first. Not once the match is over: the cards are gone and the XP is paid, so there
+-- is nothing to lose, and the menu is where packs open (#28).
+function MenuModel.asksToLeave(phase: unknown): boolean
+	return phase ~= "MatchEnd"
+end
+
 -- The modes a player can start now, in their order: the menu hangs a sign and lays a card for each. `shut` closes one
 -- whose way in isn't in the game yet (#135: the Practice Range until its place exists), which would close the menu onto
 -- a player with no body.
