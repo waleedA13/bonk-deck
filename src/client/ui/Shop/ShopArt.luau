@@ -15,8 +15,8 @@ ShopArt.SHEETS = {
 export type Cell = { sheet: string, px: Vector2, size: Vector2, x: number, z: number, w: number, h: number }
 
 -- The room's own colours, past the edges of its picture.
-ShopArt.WALL = Color3.fromRGB(121, 221, 217)
-ShopArt.COUNTER = Color3.fromRGB(47, 160, 245)
+ShopArt.WALL = Color3.fromRGB(101, 191, 195)
+ShopArt.COUNTER = Color3.fromRGB(57, 160, 244)
 
 ShopArt.DOORS = table.freeze({
 	{ name = "PopL", hinge = "Left" },
@@ -40,32 +40,32 @@ local function cell(
 end
 
 -- SHOP's tray on the home screen (LunchScene): the lunch trays' own picture in purple.
-ShopArt.TRAY = cell("pieces1", 0, 0, 8, 8, 0, 0, 3.089, 2.319)
+ShopArt.TRAY = cell("pieces2", 420, 701, 343, 258, 0, 0, 3.089, 2.319)
 
 ShopArt.CELLS = table.freeze({
-	back1 = cell("back1", 0, 0, 8, 8, -7.1, 6.1, 14.2, 13.8),
-	back2 = cell("back2", 0, 0, 8, 8, 7.1, 6.1, 14.2, 13.8),
-	bell = cell("pieces1", 0, 0, 8, 8, 6.2, 3.7, 1.8, 1.2),
-	ding = cell("pieces1", 0, 0, 8, 8, 6.2, 4.6, 2.8, 1.4),
-	itemBigCheese = cell("pieces1", 0, 0, 8, 8, -7.6, 5.4, 2.6, 3),
-	itemPopQuiz = cell("pieces1", 0, 0, 8, 8, -2.55, 6, 3.2, 4.2),
-	itemToasted = cell("pieces1", 0, 0, 8, 8, 2.2, 5.6, 2.9, 3.4),
-	kernel1 = cell("pieces1", 0, 0, 8, 8, -4.1, 7.2, 0.9, 0.9),
-	kernel2 = cell("pieces1", 0, 0, 8, 8, -0.7, 7.4, 0.9, 0.9),
-	kernel3 = cell("pieces1", 0, 0, 8, 8, -0.6, 5.9, 0.9, 0.9),
-	kernel4 = cell("pieces1", 0, 0, 8, 8, -4.2, 5, 0.9, 0.9),
-	kernel5 = cell("pieces1", 0, 0, 8, 8, -1.9, 7.9, 0.9, 0.9),
-	lamp = cell("pieces1", 0, 0, 8, 8, -2.4, 9, 3, 8),
-	leafCheese = cell("pieces1", 0, 0, 8, 8, -9.7, 5.3, 1, 4.4),
-	leafPopL = cell("pieces1", 0, 0, 8, 8, -5.4, 5.5, 1, 4.9),
-	leafPopR = cell("pieces1", 0, 0, 8, 8, 0.5, 5.5, 1, 4.9),
-	leafToast = cell("pieces1", 0, 0, 8, 8, 4.6, 5.3, 1, 4.4),
-	pose1 = cell("pieces1", 0, 0, 8, 8, 8, 5.3, 6, 5.5),
-	pose2 = cell("pieces1", 0, 0, 8, 8, 8, 5.2, 6, 5.3),
-	shutCheese = cell("pieces1", 0, 0, 8, 8, -7.1, 5.35, 4.1, 4),
-	shutPopL = cell("pieces1", 0, 0, 8, 8, -3.75, 5.55, 2.5, 4.4),
-	shutPopR = cell("pieces1", 0, 0, 8, 8, -1.25, 5.55, 2.5, 4.4),
-	shutToast = cell("pieces1", 0, 0, 8, 8, 2.1, 5.35, 4.1, 4),
+	back1 = cell("back1", 0, 0, 1024, 994, -7.103, 6.103, 14.205, 13.795),
+	back2 = cell("back2", 0, 0, 1024, 994, 7.103, 6.103, 14.205, 13.795),
+	bell = cell("pieces1", 246, 518, 150, 109, 6.205, 3.647, 1.923, 1.397),
+	ding = cell("pieces2", 0, 707, 263, 84, 6.237, 4.231, 3.372, 1.077),
+	itemBigCheese = cell("pieces1", 774, 690, 246, 224, -7.359, 4.974, 3.154, 2.872),
+	itemPopQuiz = cell("pieces2", 145, 377, 273, 328, -2.660, 5.564, 3.500, 4.205),
+	itemToasted = cell("pieces1", 0, 518, 244, 281, 2.269, 5.340, 3.128, 3.603),
+	kernel1 = cell("pieces2", 914, 453, 73, 74, -4.660, 6.590, 0.936, 0.949),
+	kernel2 = cell("pieces2", 914, 370, 76, 81, -1.282, 7.237, 0.974, 1.038),
+	kernel3 = cell("pieces2", 914, 603, 63, 65, -0.865, 5.776, 0.808, 0.833),
+	kernel4 = cell("pieces2", 914, 529, 70, 72, -4.436, 4.333, 0.897, 0.923),
+	kernel5 = cell("pieces1", 246, 629, 67, 64, -2.558, 7.436, 0.859, 0.821),
+	lamp = cell("pieces1", 0, 0, 433, 516, -2.045, 9.692, 5.551, 6.615),
+	leafCheese = cell("pieces1", 853, 0, 97, 343, -9.571, 5.327, 1.244, 4.397),
+	leafPopL = cell("pieces2", 0, 0, 71, 382, -5.250, 5.526, 0.910, 4.897),
+	leafPopR = cell("pieces2", 73, 0, 70, 381, 0.128, 5.532, 0.897, 4.885),
+	leafToast = cell("pieces1", 853, 345, 91, 343, 4.429, 5.327, 1.167, 4.397),
+	pose1 = cell("pieces1", 435, 0, 416, 374, 8.115, 5.551, 5.333, 4.795),
+	pose2 = cell("pieces2", 145, 0, 418, 375, 8.128, 5.558, 5.359, 4.808),
+	shutCheese = cell("pieces2", 565, 370, 347, 329, -7.237, 5.340, 4.449, 4.218),
+	shutPopL = cell("pieces2", 565, 0, 221, 368, -3.904, 5.538, 2.833, 4.718),
+	shutPopR = cell("pieces2", 788, 0, 222, 368, -1.205, 5.538, 2.846, 4.718),
+	shutToast = cell("pieces1", 435, 376, 337, 329, 2.186, 5.340, 4.321, 4.218),
 }) :: { [string]: Cell }
 
 return ShopArt

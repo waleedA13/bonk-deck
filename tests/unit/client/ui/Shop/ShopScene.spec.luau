@@ -47,8 +47,11 @@ describe("ShopScene", function()
 	end)
 
 	it("rings the counter bell first, and has every locker open and every item landed within a second", function()
+		ShopScene.step(scene, 0, true)
+		expect(scene.poses[1].image.Visible).toBe(true) -- his hand comes down
+		expect(scene.ding.image.Visible).toBe(false)
 		ShopScene.step(scene, 0.1, true)
-		expect(scene.poses[2].image.Visible).toBe(true) -- his hand is on the bell
+		expect(scene.poses[2].image.Visible).toBe(true) -- and rests on the bell from here on
 		expect(scene.ding.image.Visible).toBe(true)
 		ShopScene.step(scene, 1, true)
 		local early = {}
@@ -58,7 +61,7 @@ describe("ShopScene", function()
 			end
 		end
 		ShopScene.step(scene, 5, true)
-		expect(scene.poses[1].image.Visible).toBe(true)
+		expect(scene.poses[2].image.Visible).toBe(true)
 		expect(scene.ding.image.Visible).toBe(false)
 		for image, size in early do
 			expect(image.Size.X.Scale).toBeCloseTo(size.X.Scale, 2)

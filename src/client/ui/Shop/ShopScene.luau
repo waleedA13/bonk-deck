@@ -21,7 +21,7 @@ local LEFT, HIGH = -15, 13
 
 -- The opening: he taps the bell, the lockers pop open, the items jump up. All of it within a second.
 local STILL = 60 -- s: long after everything has landed
-local LIFTED = 0.24 -- s his hand is off the bell again
+local HIT = 0.06 -- s his hand lands on the bell, and stays there
 local DING_END = 0.38
 local DOOR_AT = { 0.08, 0.08, 0.14, 0.2 } -- s each of ShopArt.DOORS starts to open
 local DOOR_TIME = 0.26
@@ -101,7 +101,19 @@ function ShopScene.new(parent: Frame): Scene
 		draw(piece(stage, `back{i}`), 0, 0, 1, 1)
 	end
 
-	local rim = Instance.new("Frame")
+	local items: { [string]: Piece } = {}
+	for _, item in ShopModel.ITEMS do
+		items[item.id] = piece(stage, `item{item.id}`, Vector2.new(0.5, 1))
+	end
+	local doors = {}
+	for i, door in ShopArt.DOORS do
+		local hinge = if door.hinge == "Left" then 0 else 1
+		doors[i] = {
+			shut = piece(stage, `shut{door.name}`, Vector2.new(hinge, 0.5)),
+			leaf = piece(stage, `leaf{door.name}`, Vector2.new(1 - hinge, 0.5)), -- opened, it hangs on the other side
+		}
+	end
+	local rim = Instance.new("Frame") -- after the doors: it runs over their edges, all the way round
 	rim.Name = "Picked"
 	rim.BackgroundTransparency = 1
 	rim.Active = false
@@ -123,18 +135,6 @@ function ShopScene.new(parent: Frame): Scene
 		rimLines[i] = stroke
 	end
 
-	local items: { [string]: Piece } = {}
-	for _, item in ShopModel.ITEMS do
-		items[item.id] = piece(stage, `item{item.id}`, Vector2.new(0.5, 1))
-	end
-	local doors = {}
-	for i, door in ShopArt.DOORS do
-		local hinge = if door.hinge == "Left" then 0 else 1
-		doors[i] = {
-			shut = piece(stage, `shut{door.name}`, Vector2.new(hinge, 0.5)),
-			leaf = piece(stage, `leaf{door.name}`, Vector2.new(1 - hinge, 0.5)), -- opened, it hangs on the other side
-		}
-	end
 	local lamp = piece(stage, "lamp", Vector2.new(0.5, 0))
 	local bell, ding = piece(stage, "bell", Vector2.new(0.5, 1)), piece(stage, "ding", Vector2.new(0.5, 1))
 	local poses, kernels = {}, {}
@@ -182,7 +182,7 @@ function ShopScene.fit(scene: Scene, at: ShopModel.Layout, lamp: boolean)
 	scene.stage.Position = UDim2.fromOffset(at.origin.X + LEFT * unit, at.origin.Y - HIGH * unit)
 	scene.stage.Size = UDim2.fromOffset(ShopScene.SIZE.X * unit, ShopScene.SIZE.Y * unit)
 	scene.lamp.image.ImageTransparency = if lamp then 0 else 1
-	scene.rimLines[1].Thickness, scene.rimLines[2].Thickness = 0.28 * unit, 0.17 * unit
+	scene.rimLines[1].Thickness, scene.rimLines[2].Thickness = 0.24 * unit, 0.14 * unit
 end
 
 -- From 0 to 1, a little past it, and back.
@@ -202,14 +202,15 @@ function ShopScene.step(scene: Scene, t: number, still: boolean)
 		return if still then 0 else math.sin(t * 2 * math.pi / seconds + shift)
 	end
 
-	local pose = if t < LIFTED then 2 else 1
+	local pose = if t < HIT then 1 else 2
 	for i, p in scene.poses do
 		draw(p, 0, 0, 1, 1 + 0.006 * sway(2.6, 0))
 		p.image.Visible = i == pose
 	end
-	local ring = math.exp(-7 * t) * math.cos(42 * t)
+	local rung = math.max(t - HIT, 0)
+	local ring = if rung > 0 then math.exp(-7 * rung) * math.cos(42 * rung) else 0
 	draw(scene.bell, 0, 0, 1 + 0.05 * ring, 1 - 0.07 * ring)
-	local ding = if t < DING_END then 0.7 + 0.3 * math.min(t / 0.1, 1) else 0
+	local ding = if rung > 0 and t < DING_END then 0.7 + 0.3 * math.min(rung / 0.1, 1) else 0
 	draw(scene.ding, 0, 0, ding, ding)
 	for i, door in scene.doors do
 		drawDoor(door, overshoot((t - DOOR_AT[i]) / DOOR_TIME))
