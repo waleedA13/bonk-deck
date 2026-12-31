@@ -253,9 +253,20 @@ describe("PacksModel.clock", function()
 		expect(mixed.keys).toEqual({ "Mid", "Mid", "Goated" })
 	end)
 
-	it("keeps a three-card open between 4 and 11 seconds (a tap skips it)", function()
+	it("keeps a three-card open between 4 and 11 seconds (taps shorten it)", function()
 		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
 		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 11).toBe(true)
+	end)
+
+	it("lists the show's beats: the pack tears, each card comes and turns, the summary", function()
+		local beats = clockOf("Mid", "Mid", "Goated").beats
+		local expected = { 3.13, 4.41, 4.57, 5.28, 5.44, 6.15, 7.35, 8.95 }
+		expect(#beats).toBe(#expected)
+		for i, beat in expected do
+			expect(`{i}: {near(beats[i], beat)}`).toBe(`{i}: true`)
+		end
+		expect(near(clockOf("Mid", "Mid", "Mid").beats[1], 1.88)).toBe(true)
+		expect(near(clockOf("Mid", "Mid", "Based").beats[1], 2.43)).toBe(true)
 	end)
 
 	it("lets a pack be opened between matches only while the longest one still ends before the fight", function()
