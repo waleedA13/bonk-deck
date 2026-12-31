@@ -4,6 +4,9 @@
 --   PC       mouse wheel switches, keys 3 to 7 jump to a card, F uses it (1 and 2 are the weapons, Q and E taken)
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
+-- A phone's hand rests as a small deck (after the playtest of 29 December 2026): the first press only opens it, whatever
+-- it was, and it folds again a few seconds after the last one. It opens by itself for a deal and as a round starts.
+-- A Curse takes two uses: the first readies it, the second throws it at whoever the crosshair is on (CurseAim, CurseMark).
 -- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
 -- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
 
@@ -11,8 +14,12 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
+local TouchControls = require(script.Parent.Parent.Parent.Input.TouchControls)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
+local CurseAim = require(script.Parent.CurseAim)
+local CurseMark = require(script.Parent.CurseMark)
 local Refusals = require(script.Parent.Refusals)
 
 local CardBarController = {}
@@ -27,9 +34,11 @@ local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "Packs", "LeaveBox" }
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
 type State = {
+	player: Player,
 	bar: CardBar.Bar,
+	mark: CurseMark.Mark,
 	hand: CardBarModel.Hand,
-	send: (cardId: string) -> (),
+	send: (cardId: string, target: number?) -> (),
 	blocked: string?, -- why no card can be played now (Refusals); you can still switch and read them
 	context: InputContext,
 	connections: { RBXScriptConnection },
@@ -49,6 +58,10 @@ local function covered(playerGui: Instance): boolean
 	return panel ~= nil and panel:IsA("GuiObject") and panel.Visible
 end
 
+local function shape(s: State): CardBarModel.Shape
+	return CardBarModel.shape(s.hand, s.bar.gui.AbsoluteSize, os.clock())
+end
+
 local function redraw(s: State)
 	local playerGui = s.bar.gui.Parent
 	CardBar.setKey(
@@ -58,26 +71,47 @@ local function redraw(s: State)
 			else nil
 	)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true)
-	local open = s.bar.gui.Enabled and not (playerGui and covered(playerGui))
+	local open = #s.hand.ids > 0 and not (playerGui and covered(playerGui))
+	s.hand.armed = s.hand.armed and open and not s.blocked
+	CardBar.render(s.bar, s.hand, touch or s.player:GetAttribute("Spectating") == true, shape(s))
+	s.bar.hint.Visible = CardBarModel.tapHint(s.hand, touch, s.blocked ~= nil)
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
+	CurseMark.show(s.mark, s.hand.armed, s.bar.lifted)
+end
+
+-- See CardBarModel.wake.
+local function wake(s: State): boolean
+	task.delay(CardBarModel.OPEN_SECONDS + 0.05, function()
+		if state == s and s.bar.shape ~= shape(s) then
+			redraw(s)
+		end
+	end)
+	return CardBarModel.wake(s.hand, s.bar.gui.AbsoluteSize, os.clock())
 end
 
 local function use(s: State)
 	if not s.bar.gui.Enabled then
+		return
+	elseif wake(s) then
+		redraw(s)
 		return
 	end
 	if s.blocked then
 		CardBar.say(s.bar, Refusals.text(s.blocked))
 		return
 	end
-	local id = CardBarModel.use(s.hand)
-	if id then
+	local press = CurseAim.press(s.hand, function()
+		return (CurseMark.aimed())
+	end, os.clock())
+	if press.refused then
+		CardBar.say(s.bar, Refusals.text(press.refused))
+		return -- nothing changed, and a redraw would end the shake
+	elseif press.id then
 		CardBar.playBurst(s.bar)
-		s.send(id)
-		redraw(s)
+		s.send(press.id, press.target)
 	end
+	redraw(s)
 end
 
 local function action(context: InputContext, name: string, keys: { Enum.KeyCode }, onPress: () -> ())
@@ -93,12 +127,24 @@ local function action(context: InputContext, name: string, keys: { Enum.KeyCode 
 	a.Parent = context
 end
 
--- What you hold now: the server's deal (#105), or the preview's stand-in.
-function CardBarController.setHand(ids: { string }, character: string?)
+-- What you hold now: the server's word (#105), or the preview's stand-in. `dealt`: the cards new in it were just dealt,
+-- so they fly in.
+function CardBarController.setHand(ids: { string }, character: string?, dealt: boolean?)
 	local s = state
 	if s then
+		local before = s.hand.ids
 		CardBarModel.setHand(s.hand, ids, character)
+		local places: { number } = if dealt then CardBarModel.dealt(before, s.hand.ids) else {}
+		if #places > 0 then
+			wake(s) -- so you see what you got
+		end
+		CardBar.deal(s.bar, s.hand, places)
 		redraw(s)
+		if s.bar.gui.Enabled then
+			for n in places do
+				task.delay(CardBarModel.dealStart(n, #places), Sfx.play, "AwardsDeal")
+			end
+		end
 	end
 end
 
@@ -108,6 +154,11 @@ function CardBarController.setBlocked(reason: string?)
 	if s and s.blocked ~= reason then
 		s.blocked = reason
 		s.bar.blocked = reason ~= nil
+		-- The round starts for you: a new player sees the cards while they can be played (#28). The raised card comes up
+		-- under a finger that was about to open the deck, so it doesn't listen at once.
+		if reason == nil and wake(s) then
+			s.hand.usedAt = os.clock()
+		end
 		redraw(s)
 	end
 end
@@ -118,37 +169,43 @@ function CardBarController.giveBack(id: string, reason: string?)
 	local s = state
 	if s then
 		if CardBarModel.giveBack(s.hand, id) then
+			if CurseAim.aims(id) then
+				CardBarModel.arm(s.hand) -- one more press throws it again
+			end
+			wake(s)
 			redraw(s)
-			CardBar.say(s.bar, Refusals.text(reason))
+			CardBar.say(s.bar, Refusals.text(reason), true)
 		end
 	end
 end
 
--- Where a played card's id goes (#105's PlayCard; the preview prints it).
-function CardBarController.setSender(send: (cardId: string) -> ())
+-- Where a played card's id goes, with who a Curse is thrown at (#105's PlayCard; the preview prints it).
+function CardBarController.setSender(send: (cardId: string, target: number?) -> ())
 	if state then
 		state.send = send
 	end
 end
 
-function CardBarController.start()
+-- `standIn`: for the spec, which has no local player.
+function CardBarController.start(standIn: Instance?)
 	if state then
 		return
 	end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local player: Player = (standIn :: any) or Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
 	local context = Instance.new("InputContext")
 	context.Name = "Cards"
 	context.Enabled = false
 	local s: State
 	s = {
+		player = player,
 		bar = CardBar.new(playerGui, function(place: number)
-			local id = CardBarModel.tap(s.hand, place)
-			if id then
-				CardBar.playBurst(s.bar)
-				s.send(id)
+			if not wake(s) then
+				CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
 			end
 			redraw(s)
 		end, GuiService.ReducedMotionEnabled),
+		mark = CurseMark.new(playerGui),
 		hand = CardBarModel.new({}),
 		send = function() end,
 		blocked = nil,
@@ -156,8 +213,17 @@ function CardBarController.start()
 		connections = {},
 	}
 	state = s
-	s.bar.lifted.Activated:Connect(function()
-		use(s)
+	local landed, from = 0, Vector3.zero
+	s.bar.lifted.InputBegan:Connect(function(input: InputObject)
+		if TouchControls.isPress(input.UserInputType, input.UserInputState) then -- not one that slides on
+			landed, from = os.clock(), input.Position
+		end
+	end)
+	s.bar.lifted.Activated:Connect(function(input: InputObject)
+		local touch = input.UserInputType == Enum.UserInputType.Touch
+		if not touch or CardBarModel.isTap(os.clock() - landed, (input.Position - from).Magnitude) then
+			use(s)
+		end
 	end)
 
 	action(context, "Use", USE, function()
@@ -165,18 +231,20 @@ function CardBarController.start()
 	end)
 	for name, step in STEPS do
 		action(context, name, { step[2] }, function()
-			CardBarModel.scroll(s.hand, step[1])
+			if not wake(s) then
+				CardBarModel.scroll(s.hand, step[1])
+			end
 			redraw(s)
 		end)
 	end
 	for place, key in JUMP do
 		action(context, `Card{place}`, { key }, function()
-			if CardBarModel.select(s.hand, place) then
+			if wake(s) or CardBarModel.select(s.hand, place) then
 				redraw(s)
 			end
 		end)
 	end
-	context.Parent = Players.LocalPlayer:WaitForChild("PlayerScripts")
+	context.Parent = player:WaitForChild("PlayerScripts")
 
 	local function watch(signal: RBXScriptSignal)
 		table.insert(
@@ -191,14 +259,16 @@ function CardBarController.start()
 		s.connections,
 		UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
 			if input.UserInputType == Enum.UserInputType.MouseWheel and not processed and s.bar.gui.Enabled then
-				CardBarModel.scroll(s.hand, if input.Position.Z < 0 then 1 else -1)
+				if not wake(s) then
+					CardBarModel.scroll(s.hand, if input.Position.Z < 0 then 1 else -1)
+				end
 				redraw(s)
 			end
 		end)
 	)
 	watch(s.bar.gui:GetPropertyChangedSignal("AbsoluteSize"))
 	watch(UserInputService:GetPropertyChangedSignal("PreferredInput"))
-	watch(Players.LocalPlayer:GetAttributeChangedSignal("Spectating"))
+	watch(player:GetAttributeChangedSignal("Spectating"))
 	table.insert(
 		s.connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
@@ -234,6 +304,7 @@ function CardBarController.stop()
 		connection:Disconnect()
 	end
 	s.context:Destroy()
+	CurseMark.destroy(s.mark)
 	CardBar.destroy(s.bar)
 	state = nil
 end

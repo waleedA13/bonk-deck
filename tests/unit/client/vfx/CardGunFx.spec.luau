@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardGunFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardGunFx)
 local CardGunLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardGunLook)
+local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -67,6 +68,7 @@ describe("CardGunFx", function()
 
 	afterEach(function()
 		CardGunFx.stop()
+		CardPieceFx.stop()
 		for _, instance in made do
 			instance:Destroy()
 		end
@@ -116,6 +118,34 @@ describe("CardGunFx", function()
 		expect(gun:FindFirstChild("CardChanged")).toBeNil()
 	end)
 
+	it("gives the plain gun back as a newer card lands, and changes it again once a Curse is over", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		for _, cardId in { "ExtraCrispy", "BiggerMag" } do
+			CardGunFx.play(cardId, WHO, false, 0, function()
+				return gun
+			end)
+			CardPieceFx.wear(WHO, cardId, false, 0)
+			settle(1)
+			expect(plain.Transparency).toBe(if cardId == "ExtraCrispy" then 1 else 0)
+			local count = 0
+			for _, child in gun:GetChildren() do
+				count += if child.Name == "CardChanged" then 1 else 0
+			end
+			expect(count).toBe(1) -- the magazine took the crust off
+		end
+		CardPieceFx.wear(WHO, "SauceTrail", false, 0) -- without its model here: no look, so nothing changes
+		settle(1)
+		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
+		CardPieceFx.wear(WHO, "MelonHead", false, 0)
+		settle(1)
+		expect(gun:FindFirstChild("CardChanged")).toBeNil()
+		expect(plain.Transparency).toBe(0)
+		CardPieceFx.unwear(WHO, "MelonHead")
+		settle(1)
+		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
+	end)
+
 	it("leaves a gun visible that has no fried model, and sets the flame on it", function()
 		local gun = newGun()
 		gun.Name = "NoodleSniper"
@@ -125,6 +155,20 @@ describe("CardGunFx", function()
 		settle(1)
 		expect((gun:FindFirstChild("Mesh") :: BasePart).Transparency).toBe(0)
 		expect((Workspace:FindFirstChild("CardGunFx") :: BasePart):FindFirstChild("Flame")).never.toBeNil()
+	end)
+
+	it("marks the gun while a card's look is on it, so its reload leaves out the toss", function()
+		local gun = newGun()
+		local function current(): Model?
+			return gun
+		end
+		CardGunFx.play("BiggerMag", WHO, false, 0, current)
+		CardGunFx.stepAt(WHO, 0)
+		expect(gun:GetAttribute("CardChanged")).toBeNil()
+		settle(1)
+		expect(gun:GetAttribute("CardChanged")).toBe("BiggerMag")
+		CardGunFx.cancel(WHO)
+		expect(gun:GetAttribute("CardChanged")).toBeNil()
 	end)
 
 	it("hangs the magazine on the plain gun, which stays visible", function()

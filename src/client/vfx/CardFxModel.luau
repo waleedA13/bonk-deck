@@ -1,6 +1,6 @@
 --!strict
--- The card effects' rules (#138), pure: who holds which card (from the server's CardPicked today, its play event later:
--- same { playerId, cardId } shape), when a pick is played, a held card's sounds, a hit far enough for a card, and jumps
+-- The card effects' rules (#138), pure: who holds which card (from the server's CardPicked, or CardPlayed with hands on:
+-- the same { playerId, cardId } shape), when a pick or a card from the hand is played, a held card's sounds, a hit far enough for a card, and jumps
 -- and landings read from motion. Nothing here changes gameplay: the server already applied the card.
 -- Spec: tests/unit/client/vfx/CardFxModel.spec.luau
 
@@ -113,6 +113,22 @@ function CardFxModel.due(w: Waiting, playerId: number, spawnedAt: number?, now: 
 	return pick.cards
 end
 
+-- A card from the hand (#109) has worked by the time it is heard of, so it plays at once, and the next one of that player
+-- once it has hit. One that would come long after it worked isn't played at all: nil.
+CardFxModel.TURN = 0.8 -- s, ViewmodelCard's activate and the slowest hit
+CardFxModel.LATE = 2 -- s
+function CardFxModel.turn(freeAt: number?, now: number): number?
+	local at = math.max(freeAt or now, now)
+	return if at - now <= CardFxModel.LATE then at else nil
+end
+
+-- Seconds until the look of a card that isn't played lands: once the cards in line have hit, or the last of those would
+-- count as the newer one and stay on. Less than a card played right after them needs to land. 0 with nobody in line.
+CardFxModel.BEHIND = 0.25
+function CardFxModel.behind(freeAt: number?, now: number): number
+	return if freeAt and freeAt > now then freeAt - now + CardFxModel.BEHIND else 0
+end
+
 -- A held card's sound (#181) and the moment of its holder's it belongs to. "hit": they hit someone, "hurt": they are hit,
 -- "play": what the card does as it is played (CardFx, over the CardPlay every card shares).
 CardFxModel.SOUNDS = table.freeze({
@@ -150,6 +166,10 @@ CardFxModel.SOUNDS = table.freeze({
 	hit = { VampireFangs = "VampireFangsHeal", ExtraCrispy = "ExtraCrispyHit" },
 	hurt = { ThiccSkin = "ThiccSkinHurt" },
 	reload = { BiggerMag = "BiggerMagReload" },
+	heal = { SnackBreak = "SnackBreakHeal" },
+	bounce = { BouncyBullets = "BulletBounce" },
+	glideOpen = { GravityIsOptional = "GlideOpen" },
+	glideClose = { GravityIsOptional = "GlideClose" },
 } :: { [string]: { [string]: string } })
 
 function CardFxModel.sounds(state: State, playerId: number, moment: string): { string }
@@ -185,11 +205,20 @@ CardFxModel.JUMP_RISE = 15 -- studs/s gained in one step: a jump (gravity alone 
 CardFxModel.LAND_FALL = -12 -- studs/s or faster downward just before touching down: a landing worth showing
 CardFxModel.LAND_AIR = 0.25 -- s airborne at least, so stairs and kerbs don't count
 
-export type Motion = { vy: number, grounded: boolean, air: number }
+export type Motion = { vy: number, grounded: boolean, air: number, gliding: boolean }
 export type MotionEvent = "jump" | "airJump" | "land"
 
 function CardFxModel.newMotion(): Motion
-	return { vy = 0, grounded = true, air = 0 }
+	return { vy = 0, grounded = true, air = 0, gliding = false }
+end
+
+-- Gravity Is Optional starts or stops slowing a fall: nil while nothing changed.
+function CardFxModel.glide(m: Motion, gliding: boolean): string?
+	if gliding == m.gliding then
+		return nil
+	end
+	m.gliding = gliding
+	return if gliding then "glideOpen" else "glideClose"
 end
 
 function CardFxModel.motion(m: Motion, vy: number, grounded: boolean, dt: number): MotionEvent?

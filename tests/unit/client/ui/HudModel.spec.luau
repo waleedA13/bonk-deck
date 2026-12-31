@@ -249,6 +249,8 @@ describe("HudModel.popBox", function()
 		Vector2.new(705, 280),
 		Vector2.new(667, 317),
 		Vector2.new(748, 332),
+		Vector2.new(800, 422), -- a small tablet, a short window: room beside the crosshair, but the aim button is near
+		Vector2.new(960, 542),
 		Vector2.new(1024, 710),
 		Vector2.new(1280, 662),
 		Vector2.new(1920, 1022),
@@ -258,7 +260,7 @@ describe("HudModel.popBox", function()
 		local safe = Vector2.new(1280, 662)
 		local s = HudModel.scale(safe)
 		local box = HudModel.popBox(safe)
-		expect(box.Min.X).toBeCloseTo(safe.X / 2 + HudModel.Sizes.PopGap * s, 3)
+		expect(box.Min.X).toBeCloseTo(safe.X * (0.5 + HudModel.Sizes.PopSide), 3)
 		expect((box.Min.Y + box.Max.Y) / 2).toBeCloseTo(safe.Y / 2, 3)
 		expect(box.Width).toBeCloseTo(HudModel.Sizes.Pop.X * s, 3)
 	end)
@@ -275,6 +277,12 @@ describe("HudModel.popBox", function()
 			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: the weapon slots, room above them
 			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
 			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
+		end
+	end)
+
+	it("leaves the crosshair box free, 16 % of half the screen to each side", function()
+		for _, safe in SAFE do
+			expect(HudModel.popBox(safe).Min.X).toBeGreaterThan(safe.X / 2 * 1.16)
 		end
 	end)
 
@@ -343,6 +351,38 @@ describe("HudModel.stormCountdown", function()
 	it("hides the countdown when the end time is broken", function()
 		expect(HudModel.stormCountdown("Round", 0 / 0, 5)).toBeNil()
 		expect(HudModel.stormCountdown("Round", math.huge, 5)).toBeNil()
+	end)
+end)
+
+describe("HudModel.stormBreaks", function()
+	it("is the moment the countdown you saw reaches 0, once", function()
+		expect(HudModel.stormBreaks(1, 0, true)).toBe(true)
+		expect(HudModel.stormBreaks(0, 0, true)).toBe(false)
+		expect(HudModel.stormBreaks(2, 1, true)).toBe(false)
+	end)
+
+	it("is not a storm that already ran when you came in, nor a round that ends", function()
+		expect(HudModel.stormBreaks(-1, 0, true)).toBe(false) -- nothing shown yet
+		expect(HudModel.stormBreaks(nil, 0, true)).toBe(false)
+		expect(HudModel.stormBreaks(5, nil, true)).toBe(false)
+	end)
+
+	it("stays quiet once you are out: the skip to the round's end starts the storm right after a knockout", function()
+		expect(HudModel.stormBreaks(22, 0, false)).toBe(false)
+		expect(HudModel.stormBreaks(22, 0, true)).toBe(true)
+	end)
+end)
+
+describe("HudModel.stormHurts", function()
+	it("is every loss of health outside the storm's circle (#28)", function()
+		expect(HudModel.stormHurts(100, 95, true)).toBe(true)
+		expect(HudModel.stormHurts(100, 95, false)).toBe(false)
+	end)
+
+	it("is not a heal, nor the loss that knocks you out: that one has its own sound", function()
+		expect(HudModel.stormHurts(50, 80, true)).toBe(false)
+		expect(HudModel.stormHurts(50, 50, true)).toBe(false)
+		expect(HudModel.stormHurts(5, 0, true)).toBe(false)
 	end)
 end)
 

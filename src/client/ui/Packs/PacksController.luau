@@ -191,8 +191,9 @@ function PacksController.frame()
 	if s == nil or not s.match then
 		return
 	end
-	local left = untilFight(now)
-	if left <= 0 or PacksScreen.shown(s, "MainMenu") then
+	local left, phase = untilFight(now), Workspace:GetAttribute("RoundPhase")
+	-- the phase, not `left`: a phase's end may arrive a frame after it, and could close a running opening
+	if (phase ~= "MatchEnd" and phase ~= "Intermission") or PacksScreen.shown(s, "MainMenu") then
 		PacksScreen.hide(s) -- a pack that still opens is saved, its cards are in the deck
 		return
 	end
@@ -200,7 +201,7 @@ function PacksController.frame()
 	local combat = CombatInput.get().Fire.Parent :: InputContext
 	combat.Enabled = false
 	s.late = not PacksModel.fits(left)
-	local voting = PacksScreen.shown(s, "MapVote") and Workspace:GetAttribute("RoundPhase") == "MatchEnd"
+	local voting = PacksScreen.shown(s, "MapVote") and phase == "MatchEnd"
 	local endsAt = Workspace:GetAttribute("PhaseEndsAt") :: number
 	PacksScreen.setVote(s, if voting then math.max(0, math.ceil(endsAt - now)) else nil)
 end
@@ -276,9 +277,13 @@ function PacksController.build(playerGui: Instance, with: Client): PacksScreen.S
 			idle = idle,
 			skipped = skipped,
 			toVote = function()
+				Sfx.play("MenuPress")
 				PacksScreen.hide(s)
 			end,
 			cue = PacksController.cue,
+			click = function()
+				Sfx.play("MenuPress")
+			end,
 		}
 	)
 	screen, client = s, with

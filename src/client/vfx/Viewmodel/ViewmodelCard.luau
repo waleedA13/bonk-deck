@@ -180,7 +180,13 @@ end
 -- The cards that go on yourself. The hand slaps the card on below the bottom edge (`slap`), the arm comes up with what
 -- it left there (`grows`, up by `shown`), and goes back to the gun from `leaves`, a tenth of a second after its last
 -- bubbles are full, to `back`: seconds after TIMES.activate.
-ViewmodelCard.ON_BODY = table.freeze({ BubbleWrapArmor = true, ThiccSkin = true }) :: { [string]: boolean }
+ViewmodelCard.ON_BODY = table.freeze({
+	BubbleWrapArmor = true,
+	FingerGuns = true,
+	HotSpring = true,
+	PaperPlateArmor = true,
+	ThiccSkin = true,
+}) :: { [string]: boolean }
 ViewmodelCard.ONTO = table.freeze({ slap = 0.12, grows = 0.18, shown = 0.25, leaves = 0.55, back = 0.67 })
 local ONTO = ViewmodelCard.ONTO
 
@@ -284,9 +290,16 @@ end
 -- The hand between its place on the gun and the card pose, `weight` off the gun. The two can be almost half a turn
 -- apart, and a dodge that rolls the gun takes them past it, where one Lerp would suddenly turn the other way round. So
 -- it goes through a middle taken from the gun at rest, which no gun motion moves.
-function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number): CFrame
+-- `lean`: a hold with the fingers round the front of the grip (the pistol's) rolls the hand to the right on its way, and
+-- the top of the card with it, through the crosshair box. So the hand leans back this many degrees, then snaps over.
+function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number, lean: number?): CFrame
 	local middle = onRestingGun:Lerp(onCard, 0.5)
-	return onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	local hand = onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	if lean == nil then
+		return hand
+	end
+	local share = 1 - (2 * weight - 1) ^ 6 -- none at either end, nearly all of it in between
+	return hand * ViewmodelCard.HAND:Inverse() * CFrame.Angles(0, 0, math.rad(lean * share)) * ViewmodelCard.HAND
 end
 
 export type Move = { hand: { Key }, gun: { Key } }
@@ -353,28 +366,23 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.36, Q),
 		},
 	},
-	-- A Curse: the card slips, is caught, slips again, then the hand draws back and flicks it at the Leader. The gun
-	-- wobbles as if it slips too.
+	-- A Curse: the card slips, is caught, then the hand draws back and flicks it at whoever is cursed. The gun wobbles
+	-- as if it slips too.
 	ButterFingers = {
 		hand = {
 			k(0),
-			k(0.065, I, -0.13, -0.22, 0, 0, 0, -20),
-			k(0.12, Q, -0.07, 0.04, 0, 0, 0, 7),
-			k(0.15, L, -0.07, 0.04, 0, 0, 0, 7),
-			k(0.21, I, -0.11, -0.18, 0, 0, 0, -16),
-			k(0.275, Q, -0.05, 0.03, 0.16, -10, 0, 4),
-			k(0.345, I, 0, 0.02, -0.45, 14, -10, 0),
-			k(0.4, Q, 0, 0, -0.5, 18, -12, 0),
-			k(0.54, S),
+			k(0.06, I, -0.13, -0.22, 0, 0, 0, -20),
+			k(0.13, Q, -0.13, 0.03, 0.12, -10, 0, 4),
+			k(0.2, I, -0.05, 0.02, -0.45, 14, -10, 0),
+			k(0.26, Q, -0.04, 0, -0.5, 18, -12, 0),
+			k(0.42, S),
 		},
 		gun = {
 			k(0),
 			k(0.07, I, 0.01, -0.02, 0, -1, 2, 9),
 			k(0.14, S, -0.01, 0, 0, 0.5, -2, -9),
-			k(0.2, S, 0.005, -0.01, 0, 0, 1, 5),
-			k(0.31, Q),
-			k(0.35, Q, 0, 0.01, 0.02, 1.5, 0, -3),
-			k(0.45, Q),
+			k(0.21, Q, 0, 0.01, 0.02, 1.5, 0, -3),
+			k(0.32, Q),
 		},
 	},
 	-- A Curse: a wind-up out to the left, then a sideways sauce throw across the front that sags at its end. The gun
@@ -396,7 +404,27 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.42, Q),
 		},
 	},
+	-- A Curse: as heavy as a melon. The hand sinks under it and heaves it up and away. The gun sinks along.
+	MelonHead = {
+		hand = {
+			k(0),
+			k(0.11, Q, 0.02, -0.17, 0.1, -14, 0, 5),
+			k(0.2, I, 0, 0.08, -0.4, 20, 0, -3),
+			k(0.27, Q, 0, 0.11, -0.46, 26, 0, -4),
+			k(0.46, S),
+		},
+		gun = {
+			k(0),
+			k(0.11, Q, 0, -0.04, 0, -3, 0, -4),
+			k(0.21, I, 0, 0.012, 0.02, 1.5, 0, 3),
+			k(0.38, Q),
+		},
+	},
 }) :: { [string]: Move }
+
+-- The thrown Curses leave the hand whole, this many seconds after TIMES.activate, and CardFx flies them on.
+ViewmodelCard.LETS_GO =
+	table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19, MelonHead = 0.2 }) :: { [string]: number }
 
 local NO_MOVE: Move = { hand = {}, gun = {} }
 

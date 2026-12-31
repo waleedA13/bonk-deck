@@ -1,6 +1,5 @@
 --!strict
--- Storm wall math, the rule for the storm warning (#7), and the edge arrow the arrow to the Leader uses. Pure: no
--- services, makes no instances.
+-- Storm wall math and the rule for the storm warning (#7). Pure: no services, makes no instances.
 -- Spec: tests/unit/client/vfx/StormMath.spec.luau
 
 local StormMath = {}
@@ -56,42 +55,6 @@ function StormMath.approach(current: number, target: number, dt: number): number
 		return target
 	end
 	return nextValue
-end
-
--- Where to draw an edge arrow for a point the camera projected to `viewportPoint` (X, Y in pixels, Z = depth;
--- Camera:WorldToViewportPoint). Returns the arrow's position, its rotation in degrees (0 = pointing right,
--- 90 = down) and whether the point is on screen (then no arrow is needed). `look` is the pixel the camera looks at,
--- which the arrow turns around; the viewport's middle if left out.
-function StormMath.edgeArrow(
-	viewportPoint: Vector3,
-	viewport: Vector2,
-	margin: number,
-	look: Vector2?
-): (Vector2, number, boolean)
-	local centre = look or viewport / 2
-	local point = Vector2.new(viewportPoint.X, viewportPoint.Y)
-	local behind = viewportPoint.Z < 0
-	local inside = point.X >= margin
-		and point.X <= viewport.X - margin
-		and point.Y >= margin
-		and point.Y <= viewport.Y - margin
-	if inside and not behind then
-		return point, 0, true
-	end
-	local direction = point - centre
-	if behind then
-		direction = -direction -- a point behind the camera projects mirrored
-	end
-	if direction.Magnitude < 1e-3 then
-		direction = Vector2.new(0, 1) -- straight behind: point down, toward "turn around"
-	end
-	-- Scale the direction until it touches the margin rectangle, on the side it points to.
-	local roomX = if direction.X > 0 then viewport.X - margin - centre.X else centre.X - margin
-	local roomY = if direction.Y > 0 then viewport.Y - margin - centre.Y else centre.Y - margin
-	local sx = if math.abs(direction.X) > 1e-6 then roomX / math.abs(direction.X) else math.huge
-	local sy = if math.abs(direction.Y) > 1e-6 then roomY / math.abs(direction.Y) else math.huge
-	local edge = centre + direction * math.min(sx, sy)
-	return edge, math.deg(math.atan2(direction.Y, direction.X)), false
 end
 
 return StormMath

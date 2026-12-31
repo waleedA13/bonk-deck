@@ -28,7 +28,7 @@ local WinnerPose = require(script.Parent.WinnerPose)
 local Colors = UiStyle.Colors
 local WHITE = Color3.new(1, 1, 1)
 local PUNCH = Color3.fromRGB(224, 32, 122) -- the screen behind it all
-local PLUM, ROSE = Color3.fromRGB(78, 33, 63), Color3.fromRGB(255, 126, 182) -- OPEN PACK: quieter than PLAY AGAIN
+local ROSE = Color3.fromRGB(255, 126, 182) -- OPEN PACK's edge; its fill is PUNCH, the lightest pink white words read on
 local TRACK, CREAM = Color3.fromRGB(64, 67, 98), Color3.fromRGB(255, 241, 174) -- the XP bar
 local JOINED = Color3.fromRGB(73, 201, 93)
 local CENTRE = Vector2.new(0.5, 0.5)
@@ -387,14 +387,15 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
-	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection.
+	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection. Quiet: `again` clicks for a press it
+	-- takes, and the pack machine has its own button sound.
 	self._play = UiKit.button("Play", root, "", "Primary", function()
 		self:again()
-	end)
+	end, true)
 	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
 		self:open()
-	end)
-	pack.BackgroundColor3 = PLUM
+	end, true)
+	pack.BackgroundColor3 = PUNCH
 	local edge = pack:FindFirstChildOfClass("UIStroke")
 	if edge then
 		edge.Color = ROSE
@@ -636,7 +637,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		local gone = AwardsMotion.leave(out, "Big")
 		card.Position = cardHome + UDim2.fromOffset(1.2 * gone * scene.safe.X, -1.25 * above * h)
 		card.Size = UDim2.fromOffset(size.X * grown * (1 + 0.8 * flat), size.Y * grown * (1 - flat))
-		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.TITLE, 3.8, 0) + 18 * gone
+		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.SWAY, 3.8, 0) + 18 * gone
 	end)
 
 	local holder = layer("Winner", hero)
@@ -1493,6 +1494,7 @@ end
 function AwardsScreen.again(self: AwardsScreen)
 	if not self._joined and self:_ready() then
 		self._joined = true
+		self.play("MenuPress")
 		drawPlay(self._play, true, self._unit)
 		if not self.reducedMotion then
 			local scale = scaleOf(self._play:FindFirstChild("Face") :: Frame)

@@ -18,7 +18,10 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardArt = require(script.Parent.CardIcons.CardArt)
+local DraftModel = require(script.Parent.Draft.DraftModel)
+local DraftScreen = require(script.Parent.Draft.DraftScreen)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 
@@ -135,7 +138,8 @@ end
 
 -- The round timer, comic sticker style (vault Design/Bonk Deck Spectate and Knockout Confetti (I-19).md): the
 -- countdown on a tilted HUD-yellow sticker, a berry ROUND x/7 ribbon on its corner, win stars and the storm tag
--- hanging off its bottom edge, and under it one face per player in the round (greyed once knocked out).
+-- hanging off its bottom edge, and under it one face per player in the round (greyed once knocked out). placePill puts
+-- the pieces in their places.
 -- Everything sits inside RoundPill, so CardIcons' fade (it looks the pill up by that name) covers all of it.
 local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, { TextLabel }, { ImageLabel })
 	local pill = empty("RoundPill", root)
@@ -146,8 +150,6 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	local face, sticker = UiKit.sticker("Timer", pill, Colors.Action, UDim.new(0, 12))
 	sticker.AnchorPoint = Vector2.new(0.5, 0)
 	sticker.Position = UDim2.new(0.5, 0, 0, 14)
-	sticker.Size = UDim2.fromOffset(150, 58)
-	sticker.Rotation = -3
 	local clock = UiKit.number("Clock", face, Text.Clock)
 	clock.TextColor3 = Colors.Ink -- ink on HUD yellow, like a printed sticker
 	local clockStroke = clock:FindFirstChildOfClass("UIStroke")
@@ -169,7 +171,6 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	-- Round-win stars: grey until won, then HUD yellow (rewards colour). Shape, not colour alone, says "win".
 	local pipRow = empty("Wins", pill)
 	pipRow.AnchorPoint = Vector2.new(0, 0.5)
-	pipRow.Position = UDim2.new(0.5, -78, 0, 76)
 	pipRow.Size = UDim2.fromOffset(80, Text.Star + 4)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
@@ -191,7 +192,6 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	-- (persona Lucas). Its own ink background is the tag, so hiding the label hides the tag.
 	local storm = UiKit.label("Storm", pill, Text.Storm)
 	storm.AnchorPoint = Vector2.new(0.5, 0.5)
-	storm.Position = UDim2.new(0.5, 64, 0, 76)
 	storm.Size = UDim2.fromOffset(112, 24)
 	storm.Rotation = -4
 	storm.BackgroundTransparency = 0
@@ -207,8 +207,7 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 
 	-- Players still in the round (arena shooters' face row): one headshot each, greyed and slashed once out.
 	local row = empty("Players", pill)
-	row.AnchorPoint = Vector2.new(0.5, 1)
-	row.Position = UDim2.fromScale(0.5, 1)
+	row.AnchorPoint = Vector2.new(0.5, 0.5)
 	row.Size = UDim2.new(1, 0, 0, Sizes.Face + 4)
 	local rowList = Instance.new("UIListLayout")
 	rowList.FillDirection = Enum.FillDirection.Horizontal
@@ -222,7 +221,6 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 		local headshot = Instance.new("ImageLabel")
 		headshot.Name = `Face{i}`
 		headshot.LayoutOrder = i
-		headshot.Size = UDim2.fromOffset(Sizes.Face, Sizes.Face)
 		headshot.BackgroundColor3 = UiStyle.World.SkyTable
 		headshot.Active = false
 		headshot.Interactable = false
@@ -247,6 +245,22 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 		table.insert(faces, headshot)
 	end
 	return pill, round, clock, storm, pips, faces
+end
+
+local function placePill(hud: Hud, layout: HudModel.PillLayout)
+	local function put(piece: GuiObject, at: Vector2)
+		piece.Position = UDim2.new(0.5, at.X, 0, at.Y)
+	end
+	local timer = hud.pill:FindFirstChild("Timer") :: Frame
+	timer.Size = UDim2.fromOffset(150, layout.timer.height)
+	timer.Rotation = layout.timer.tilt
+	hud.clock.Position = UDim2.fromOffset(0, layout.timer.digits)
+	put(hud.storm, layout.storm)
+	put(hud.pill:FindFirstChild("Wins") :: Frame, layout.wins)
+	put(hud.pill:FindFirstChild("Players") :: Frame, layout.faces)
+	for _, face in hud.faces do
+		face.Size = UDim2.fromOffset(layout.face, layout.face)
+	end
 end
 
 local function roundOff(parent: Instance)
@@ -377,7 +391,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 
 	local pop = empty("CardPop", root)
 	pop.AnchorPoint = Vector2.new(0, 0.5)
-	pop.Position = UDim2.new(0.5, Sizes.PopGap, 0.5, 0)
+	pop.Position = UDim2.fromScale(0.5 + Sizes.PopSide, 0.5)
 	pop.Size = UDim2.fromOffset(Sizes.Pop.X, Sizes.Pop.Y)
 	pop.Visible = false
 	local popScale = Instance.new("UIScale")
@@ -432,6 +446,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 		chipTween = nil,
 	}
 	Hud.setTouch(hud, false)
+	placePill(hud, HudModel.pillLayout(math.huge, 1))
 	fitBar(hud, Sizes.Vitals.X)
 	Hud.setHealth(hud, 100, 100)
 	return hud
@@ -475,8 +490,10 @@ local function layoutFan(hud: Hud)
 	end
 end
 
-function Hud.applyScale(hud: Hud, safeArea: Vector2)
+-- `middle`: where the crosshair is, in px from the safe area's top. Left out: far below the round timer.
+function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?)
 	local s = HudModel.scale(safeArea)
+	placePill(hud, HudModel.pillLayout(middle or math.huge, s))
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
 	local box = HudModel.popBox(safeArea)
@@ -701,10 +718,15 @@ end
 function Hud.popCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	Hud.hidePop(hud)
 	local token = hud.popToken
-	local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
-	card.Size = UDim2.fromScale(1, 1)
-	drawArt(card, cardId)
-	spin(hud, card)
+	local own = if cardId then Cards.get(cardId) else nil
+	if cardId and own and own.type == "Curse" then -- the green card it was thrown as
+		DraftScreen.card(hud.pop, cardId, DraftModel.cardInfo(cardId, {}), true)
+	else
+		local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
+		card.Size = UDim2.fromScale(1, 1)
+		drawArt(card, cardId)
+		spin(hud, card)
+	end
 	hud.pop.Visible = true
 	if hud.options.reducedMotion then
 		hud.popScale.Scale = 1

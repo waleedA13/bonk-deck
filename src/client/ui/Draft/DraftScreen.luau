@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local UiKit = require(script.Parent.Parent.UiKit)
 local DraftArt = require(script.Parent.DraftArt)
 local DraftModel = require(script.Parent.DraftModel)
@@ -207,7 +208,10 @@ end
 
 -- Put a full card's parts where DraftModel.face wants them for a card of `size` px.
 function DraftScreen.arrange(card: Frame, name: string, size: Vector2, fit: DraftModel.Fit?)
-	local face = DraftModel.face(name, size, fit)
+	DraftScreen.setFace(card, DraftModel.face(name, size, fit), size)
+end
+
+function DraftScreen.setFace(card: Frame, face: DraftModel.Face, size: Vector2)
 	local aspect = size.X / size.Y
 	local function find(child: string): any
 		return card:FindFirstChild(child)
@@ -226,8 +230,8 @@ function DraftScreen.arrange(card: Frame, name: string, size: Vector2, fit: Draf
 	find("Effect").Position = UDim2.fromScale(0.5, face.effectTop)
 	find("Effect").Size = UDim2.fromScale(face.effect.X, face.effect.Y)
 	find("Effect"):FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = face.effectMost
-	find("Badge").Position = UDim2.fromScale(0.12, 0.08 * aspect / DraftModel.CARD_ASPECT)
-	find("Badge").Size = UDim2.fromScale(0.36, 0.36 * aspect)
+	find("Badge").Position = UDim2.fromScale(face.badge / 3, face.badge * 2 / 9 * aspect / DraftModel.CARD_ASPECT)
+	find("Badge").Size = UDim2.fromScale(face.badge, face.badge * aspect)
 	local stamp = find("Picked")
 	if stamp then
 		stamp.Position = UDim2.fromScale(0.5, face.artTop + face.artHeight / 2 - 0.01)
@@ -602,6 +606,7 @@ function DraftScreen.markPicked(screen: Screen, index: number)
 	if slot == nil or draft == nil then
 		return
 	end
+	Sfx.play("CardPick")
 	local done = DraftModel.done(draft)
 	setSign(screen)
 	if screen.reducedMotion and done then

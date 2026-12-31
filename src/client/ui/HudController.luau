@@ -8,8 +8,8 @@
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
 --   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
--- Not fed by any server event yet: a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and
--- that issue can call them.
+--   a Curse on you (popCard) comes from FxController
+-- The handlers are public so HudPreview can call them.
 -- One render-step function runs while the HUD lives: it rewrites text only when it changes, and moves the wall only
 -- while it eases. No world scans.
 
@@ -25,9 +25,11 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Callouts = require(script.Parent.Callouts.Callouts)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HurtFlash = require(script.Parent.Parent.vfx.HurtFlash)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
@@ -38,6 +40,7 @@ local RENDER_NAME = "BonkHud"
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
+local CIRCLE_LATE = 0.1 -- s the storm's circle may arrive after the loss of health it caused; a tick is 0.5
 
 type State = {
 	hud: Hud.Hud,
@@ -198,9 +201,29 @@ function HudController.setWins(wins: number)
 	Hud.setWins(current().hud, wins)
 end
 
--- For #17's Curse hit (style sheet).
-function HudController.popCard(info: { name: string, tier: string, effect: string? })
-	Hud.popCard(current().hud, info)
+-- A Curse is on you (FxController): its card, with its drawing if `cardId` is given.
+function HudController.popCard(info: { name: string, tier: string, effect: string? }, cardId: string?)
+	Hud.popCard(current().hud, info, cardId)
+end
+
+-- Your health changed: the storm's sound, if you stand `outside` its circle. If you don't, it asks once more: the first
+-- loss comes just before the circle that caused it (StormUpdate), and would be silent.
+function HudController.lostHealth(before: number, after: number, outside: () -> boolean)
+	local function heard(): boolean
+		return HudModel.stormHurts(before, after, outside()) and Sfx.play("StormHurt")
+	end
+	if not heard() then
+		task.delay(CIRCLE_LATE, heard)
+	end
+end
+
+-- Whether you stand outside the storm's circle of this `radius`.
+local function inStorm(s: State, radius: number?): boolean
+	local centre, root = s.stormCentre, s.rootPart
+	if not (centre and radius and root and root.Parent) then
+		return false
+	end
+	return StormMath.warns(centre, radius, root.Position, Players.LocalPlayer:GetAttribute("Spectating") == true)
 end
 
 local function render(dt: number)
@@ -218,6 +241,9 @@ local function render(dt: number)
 	local storm = HudModel.stormCountdown(s.phase, s.endsAt, now)
 	local stormText = if storm == nil then nil elseif storm > 0 then math.ceil(storm) else 0
 	if s.stormShown ~= stormText then
+		if HudModel.stormBreaks(s.stormShown, stormText, Players.LocalPlayer:GetAttribute("InRound") == true) then
+			Sfx.play("StormStart")
+		end
 		s.stormShown = stormText
 		Hud.setStorm(s.hud, stormText)
 	end
@@ -225,15 +251,16 @@ local function render(dt: number)
 		StormWall.step(s.wall, dt)
 	end
 
-	-- The red glow: the local player stands outside the safe circle.
-	local centre, radius = s.stormCentre, s.wall.radius
-	local root = s.rootPart
-	local inStorm = false
-	if centre and radius and root and root.Parent then
-		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
-	end
-	Hud.setStormWarning(s.hud, inStorm)
+	-- The red glow, and what to do about it: the local player stands outside the safe circle.
+	local out = inStorm(s, s.wall.radius)
+	local alive = s.stormCentre ~= nil
+		and s.rootPart ~= nil
+		and s.rootPart.Parent ~= nil
+		and Players.LocalPlayer:GetAttribute("InRound") == true
+		and s.humanoid ~= nil
+		and s.humanoid.Health > 0
+	Hud.setStormWarning(s.hud, out)
+	Callouts.storm(out, alive)
 end
 
 local function watchCharacter(s: State, character: Model)
@@ -264,8 +291,17 @@ local function watchHealth(s: State, character: Model)
 	end
 	s.humanoid, s.staleBody, s.refreshHealth = humanoid, false, update
 	update()
+	local before = humanoid.Health
+	local function changed(health: number)
+		HudController.lostHealth(before, health, function()
+			-- the server's circle, not the drawn one: that one is still closing in when the first loss comes
+			return inStorm(s, s.stormRadius)
+		end)
+		before = health
+		update()
+	end
 	-- Tracked, not left to the Humanoid: an old character may only be unparented on respawn, not destroyed.
-	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(update))
+	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(changed))
 	table.insert(s.healthConnections, humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(update))
 end
 
@@ -315,7 +351,9 @@ function HudController.start()
 	state = s
 
 	local function fit()
-		Hud.applyScale(hud, hud.gui.AbsoluteSize)
+		local glass = hud.edgeGui -- the whole screen, like the crosshair's gui
+		local middle = glass.AbsolutePosition.Y + glass.AbsoluteSize.Y / 2 - hud.gui.AbsolutePosition.Y
+		Hud.applyScale(hud, hud.gui.AbsoluteSize, middle)
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
@@ -324,7 +362,10 @@ function HudController.start()
 	end
 	showVitals()
 	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
-	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+	for _, gui in { hud.gui, hud.edgeGui } do
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)) -- `fit` measures from it
+	end
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
 	if player.Character then

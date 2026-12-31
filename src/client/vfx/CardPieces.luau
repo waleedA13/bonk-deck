@@ -23,10 +23,14 @@ export type Piece = {
 	sy: number,
 	sz: number,
 	face: boolean, -- turned to the camera first
+	near: number?, -- with `face`: studs nearer to the camera, and no bigger there than it looks from 10 studs away
 	color: string?, -- paints the whole model this colour (hex)
 }
 
 export type Curve = { { number } }
+
+-- Dyes a butter drop (Dab) into one of sauce: over its own yellow this gives Curse green, and its ink stays ink.
+CardPieces.SAUCE = "8BFF8C"
 
 -- Every flash: there at once, past full, then in to nothing. The time runs from 0 to 1.
 local FLASH: Curve = { { 0, 0.55 }, { 0.2, 1 }, { 0.45, 0.8 }, { 1, 0.04 } }
@@ -119,15 +123,6 @@ function CardPieces.ripple(
 	local ring = CardPieces.add(list, name .. thin, id, from, 0, y, 0, small + (big - small) * (1 - (1 - part) ^ 3))
 	ring.sy = 2.4 * (1 - part) + 0.05
 	return ring
-end
-
--- A bit thrown from (x, y, z) at `angle` round the up axis: `out` and `up` studs a second, falling.
-function CardPieces.throw(piece: Piece, angle: number, out: number, up: number, t: number)
-	piece.x += math.cos(angle) * out * t
-	piece.z += math.sin(angle) * out * t
-	piece.y += up * t - 7 * t * t
-	piece.pitch = 500 * t
-	piece.yaw = angle * 57
 end
 
 return table.freeze(CardPieces)

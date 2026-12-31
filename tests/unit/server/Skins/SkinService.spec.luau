@@ -9,6 +9,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local SkinRules = require(ServerScriptService.Server.Skins.SkinRules)
 local SkinService = require(ServerScriptService.Server.Skins.SkinService)
+local sideBySide = require(ReplicatedStorage.Tests.support.sideBySide)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -70,6 +71,7 @@ type Setup = {
 	loadError: { message: string? },
 	left: { [Player]: boolean },
 	headOffsets: { [Player]: number }, -- the HeadOffset attribute of the body each player loaded with
+	skinIds: { [Player]: string }, -- and its SkinId attribute
 	kept: { [Player]: boolean }, -- whether the copy the load started with was still in StarterPlayer at its end
 }
 
@@ -110,6 +112,7 @@ local function setup(options: Options?): Setup
 		loadError = { message = nil },
 		left = {},
 		headOffsets = {},
+		skinIds = {},
 		kept = {},
 	} :: Setup
 	s.service = SkinService.new({
@@ -126,6 +129,7 @@ local function setup(options: Options?): Setup
 			end
 			local name = if found then found:GetAttribute("SkinIdForSpec") :: string? else nil
 			s.headOffsets[player] = if found then found:GetAttribute("HeadOffset") :: any else nil
+			s.skinIds[player] = if found then found:GetAttribute("SkinId") :: any else nil
 			table.insert(s.loads, {
 				player = player,
 				starter = name,
@@ -282,6 +286,8 @@ describe("SkinService.equip", function()
 end)
 
 describe("SkinService.loadCharacter", function()
+	local test = sideBySide()
+
 	it("spawns the player from a copy of their skin, then takes the copy away", function()
 		local s = setup()
 		local player = joined(s, 1, "CapyBaraBa")
@@ -289,6 +295,13 @@ describe("SkinService.loadCharacter", function()
 		expect(s.loads).toEqual({ { player = player, starter = "CapyBaraBa", isClone = true, count = 1 } })
 		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
 		expect(s.folder:FindFirstChild("CapyBaraBa")).never.toBe(nil) -- the folder keeps its model
+	end)
+
+	it("writes the skin's id on the body, whose name is the player's: watched hands need it (#443)", function()
+		local s = setup()
+		local player = joined(s, 1, "CapyBaraBa")
+		s.service:loadCharacter(player)
+		expect(s.skinIds[player]).toBe("CapyBaraBa")
 	end)
 
 	it("spawns the body with its skin's measured head height, for combat's head zone (#307)", function()
@@ -339,7 +352,7 @@ describe("SkinService.loadCharacter", function()
 		expect(s.loads[2].starter).toBe("CapyBaraBa")
 	end)
 
-	it("stops waiting after lockSeconds for a load that hangs, so one stuck spawn can't block everyone", function()
+	test("stops waiting after lockSeconds for a load that hangs, so one stuck spawn can't block everyone", function()
 		local s = setup({ lockSeconds = 0.2 })
 		local stuck = joined(s, 1, "SirYapsalot")
 		local after = joined(s, 2, "CapyBaraBa")
@@ -365,7 +378,7 @@ describe("SkinService.loadCharacter", function()
 		expect(#s.loads).toBe(3)
 	end)
 
-	it("lets waiters behind a hung load take over one at a time, never from each other", function()
+	test("lets waiters behind a hung load take over one at a time, never from each other", function()
 		local s = setup({ lockSeconds = 0.2 })
 		local stuck = joined(s, 1, "SirYapsalot")
 		local b = joined(s, 2, "CapyBaraBa")

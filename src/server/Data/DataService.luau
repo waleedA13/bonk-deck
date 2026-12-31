@@ -12,6 +12,8 @@
 -- Sessions end on leave (EndSession saves and releases the lock). On shutdown, ProfileStore's own BindToClose waits
 -- for those saves and saves every profile that is still active, in parallel. If another server
 -- takes the session, the player is kicked here so two servers never both change their progress.
+-- A Practice Range trip (#24) is one visit over two servers that share only the save: a session's last save takes in what
+-- the visit counted so far (visitToCarry), and the next load takes it out again and hands it to onLoaded.
 -- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
 -- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
@@ -19,7 +21,8 @@
 -- pays against bots too and adds a pack, once: the grant sets firstMatchPaid in the same save (#330). openPack rolls
 -- one pack on the server (PackRoller, with this service's Random), adds or levels its cards and saves, at most once
 -- every Config.Packs.SaveEverySeconds per player, with the leave and shutdown saves as the backstop. No purchases
--- here: the shop and receipts are week 2 (HANDOFF §7). No Robux product, pass or boost touches packs, cards or XP.
+-- here: the shop (#450) sells looks as passes, and Roblox holds who owns them. No Robux product, pass or boost touches
+-- packs, cards or XP.
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 
@@ -65,7 +68,12 @@ export type Deps = {
 	activityOf: (player: Player) -> Activity, -- this match's counts, from server state
 	clock: (() -> number)?, -- seconds, for the load deadline; defaults to os.clock
 	rng: Random?, -- the server's Random for pack rolls (#107); defaults to a new unseeded one
-	onLoaded: ((player: Player, isNew: boolean) -> ())?, -- after a profile loads; `isNew`: its first session
+	-- After a profile loads. `isNew`: its first session. `visit`: the visit it goes on with after a range trip (#24).
+	onLoaded: ((player: Player, isNew: boolean, visit: Analytics.Visit?) -> ())?,
+	-- Asked right before a session's last save, whoever ends it: the visit to hand to the next server, or nil when the
+	-- player isn't on a range trip (#24).
+	visitToCarry: ((player: Player) -> Analytics.Visit?)?,
+	now: (() -> number)?, -- seconds since 1970, the same on every server; defaults to os.time
 	onBrainCellsEarned: ((player: Player, amount: number, balance: number, source: Analytics.BrainCellSource) -> ())?,
 	delay: ((seconds: number, callback: () -> ()) -> ())?, -- runs a held pack save later; defaults to task.delay
 }
@@ -92,6 +100,10 @@ DataService.__index = DataService
 -- forever while a Cancel function is passed, so without this an outage leaves a player who never saves. Longer than
 -- ProfileStore's 40 s session steal, so a session moving between servers still loads.
 DataService.LOAD_TIMEOUT_SECONDS = 90
+
+-- How long a visit may be on its way between two servers (#24): a slow phone's teleport and LOAD_TIMEOUT_SECONDS fit in
+-- it. One that takes longer is over: the player quit on the way.
+DataService.VISIT_GAP_SECONDS = 300
 
 -- How many paid match ids each server remembers. A match loop repeats a match id within seconds, not 100 matches
 -- later.
@@ -221,9 +233,14 @@ function DataService.playerAdded(self: DataService, player: Player)
 		warnLoad(player, `saved deck 1 is not legal now ({why or "missing"}): matches use Auto Build until it's fixed`)
 	end
 	profile:AddUserId(player.UserId)
+	local now: () -> number = deps.now or os.time
 	local lastSaveReason: string? = nil
 	profile.OnLastSave:Connect(function(reason: string)
 		lastSaveReason = reason
+		local carried = if deps.visitToCarry then deps.visitToCarry(player) else nil
+		if carried then
+			data.visit = { at = now(), matches = carried.matches, steps = carried.steps, events = carried.events }
+		end
 	end)
 	profile.OnSessionEnd:Connect(function()
 		if self._profiles[player] ~= profile then
@@ -241,8 +258,9 @@ function DataService.playerAdded(self: DataService, player: Player)
 	end)
 	self._profiles[player] = profile
 
+	local visit = ProfileSchema.takeVisit(data, now(), DataService.VISIT_GAP_SECONDS)
 	if deps.onLoaded then
-		deps.onLoaded(player, profile.SessionLoadCount == 1)
+		deps.onLoaded(player, profile.SessionLoadCount == 1, visit)
 	end
 	settle(self, player, true)
 end
@@ -425,6 +443,25 @@ function DataService.setEquippedSkin(self: DataService, player: Player, id: stri
 		return false
 	end
 	(profile.Data :: ProfileSchema.PlayerData).equippedSkin = id
+	return true
+end
+
+-- The shop items the player picked (#450), [slot] = item id: a copy, or nil when their data isn't loaded. ShopService
+-- decides which of them show.
+function DataService.equippedShopItems(self: DataService, player: Player): { [string]: string }?
+	local profile = self._profiles[player]
+	return if profile then table.clone((profile.Data :: ProfileSchema.PlayerData).equippedShopItems) else nil
+end
+
+-- Saves the item in one slot (#450), nil for none, in the player's active session. Like setEquippedSkin: ShopService
+-- checks ownership first, false and nothing written without an active session or for a name the save can't hold, no
+-- DataStore write of its own, never yields.
+function DataService.setEquippedShopItem(self: DataService, player: Player, slot: string, id: string?): boolean
+	local profile = activeProfile(self, player)
+	if not profile or not ProfileSchema.isShopPick(slot, if id == nil then "none" else id) then
+		return false
+	end
+	(profile.Data :: ProfileSchema.PlayerData).equippedShopItems[slot] = id :: any
 	return true
 end
 

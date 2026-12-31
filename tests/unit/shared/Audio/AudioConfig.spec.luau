@@ -1,5 +1,5 @@
 --!strict
--- The audio config (#11): the two looped tracks, with where each real id came from.
+-- The audio config (#11): the three looped tracks, with where each real id came from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -14,8 +14,8 @@ describe("AudioConfig", function()
 		expect(AudioConfig.check(AudioConfig.Tracks)).toEqual({})
 	end)
 
-	it("ships the music loop and the cafeteria ambience with real, sourced ids", function()
-		for _, name in { "Music", "CafeteriaAmbience" } do
+	it("ships the music loop, the cafeteria ambience and the menu's theme with real, sourced ids", function()
+		for _, name in { "Music", "CafeteriaAmbience", "MenuTheme" } do
 			local track = AudioConfig.Tracks[name]
 			expect(`{name} real={AudioConfig.isRealId(track.id)}`).toBe(`{name} real=true`)
 			expect(track.source).toEqual(expect.any("string"))

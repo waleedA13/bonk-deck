@@ -1,6 +1,6 @@
 --!strict
--- Curse visuals' rules (#23), pure. Reads the server's CurseState (Remotes.CurseState, #16) into the two curses we
--- draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
+-- Curse visuals' rules (#23), pure. Reads the server's CurseState (Remotes.CurseState, #16), or its AimedCurse for one
+-- thrown from the hand (#109), into the curses we draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
 -- for how long: nothing here changes gameplay, and a client never names a target.
 -- Spec: tests/unit/client/vfx/CurseModel.spec.luau
 
@@ -8,6 +8,7 @@ local CurseModel = {}
 
 CurseModel.SAUCE = "SauceTrail"
 CurseModel.BUTTER = "ButterFingers"
+CurseModel.MELON = "MelonHead" -- MelonHead grows the head; here it only takes other cards' looks off
 
 -- Sauce Trail splats: one every SPLAT_SPACING studs, never faster than SPLAT_INTERVAL, each fading over SPLAT_LIFE.
 -- A pool of SPLAT_POOL recycles the oldest, so the worst case (dash speed for 10 s) stays a fixed part count.
@@ -15,12 +16,12 @@ CurseModel.SPLAT_SPACING = 3 -- studs
 CurseModel.SPLAT_INTERVAL = 0.2 -- s
 CurseModel.SPLAT_LIFE = 3 -- s
 CurseModel.SPLAT_POOL = 16
--- Each splat wears an Ink ring this share of its radius (#145), so it reads by brightness, not only by colour:
--- curse green on a sunlit lawn or the cream floor is about 1.1 to 1.2, and gameplay colours need MIN_CONTRAST.
-CurseModel.SPLAT_EDGE = 0.15
+-- Curse green on a sunlit lawn or the cream floor is about 1.1 to 1.2, and gameplay colours need this: hence the drawn
+-- splats' Ink edge (#145).
 CurseModel.MIN_CONTRAST = 3
 
 CurseModel.MAX_PIPS = 2 -- Butter Fingers slows the next 2 reloads
+CurseModel.SPENT = 0.25 -- s
 
 export type Timed = { endsAt: number }
 export type Butter = { endsAt: number, usesLeft: number }
@@ -28,6 +29,7 @@ export type State = {
 	target: number?,
 	sauce: Timed?,
 	butter: Butter?,
+	melon: Timed?,
 }
 
 local function finite(n: any): boolean
@@ -48,16 +50,46 @@ function CurseModel.read(payload: any): State
 			state.sauce = { endsAt = entry.endsAt }
 		elseif entry.cardId == CurseModel.BUTTER and finite(entry.usesLeft) and entry.usesLeft > 0 then
 			state.butter = { endsAt = entry.endsAt, usesLeft = entry.usesLeft }
+		elseif entry.cardId == CurseModel.MELON then
+			state.melon = { endsAt = entry.endsAt }
 		end
 	end
 	return state
+end
+
+-- The same from an AimedCurse, one player's thrown Curse: one at the most.
+function CurseModel.readAimed(payload: any): State
+	return if typeof(payload) == "table" then CurseModel.read({ target = payload.target, curses = { payload } }) else {}
+end
+
+function CurseModel.any(state: State): boolean
+	return (state.sauce or state.butter or state.melon) ~= nil
 end
 
 function CurseModel.active(entry: Timed?, now: number): boolean
 	return entry ~= nil and now < entry.endsAt
 end
 
--- Curses in `after` that `before` didn't have (a new target counts every curse as new). Card ids, sorted.
+-- Hands still in butter: one for each slow reload to go. The server spends a use as that reload starts, and drops the
+-- Curse with the last one, so the reload that runs (`reloading`) still counts.
+function CurseModel.buttered(butter: Butter?, now: number, reloading: boolean): number
+	local left = if butter and CurseModel.active(butter, now) then butter.usesLeft else 0
+	return math.min(left + (if reloading then 1 else 0), CurseModel.MAX_PIPS)
+end
+
+-- Slow reloads to go
+function CurseModel.uses(state: State): number
+	return if state.butter then state.butter.usesLeft else 0
+end
+
+-- Until when the reload a use was spent on runs. `endsAt` (ReloadEndsAt) is the held weapon's, and the slow reload of one
+-- you put away runs on: so it only counts in the first moment after the use, `since` s ago, too short for a weapon swap.
+function CurseModel.slowUntil(was: number, since: number, endsAt: number): number
+	return if since < CurseModel.SPENT then math.max(was, endsAt) else was
+end
+
+-- Curses in `after` that `before` didn't have (a new target counts every curse as new), but for Melon Head, whose look
+-- isn't ours. Card ids, sorted.
 function CurseModel.added(before: State, after: State): { string }
 	local list = {}
 	local sameTarget = before.target ~= nil and before.target == after.target
@@ -103,6 +135,12 @@ function CurseModel.pips(usesLeft: number?): number
 		return 0
 	end
 	return math.clamp(math.floor(usesLeft), 0, CurseModel.MAX_PIPS)
+end
+
+-- The SizeOffset that hangs a curse card `size` px wide next to the Leader's icons and name (`marker` px wide), which
+-- hang from the same spot over their head (#266).
+function CurseModel.beside(marker: number, size: number): number
+	return if marker > 0 then (marker / 2 + 4) / size + 0.5 else 0
 end
 
 return CurseModel

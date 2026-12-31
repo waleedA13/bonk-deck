@@ -12,6 +12,12 @@ local KnockoutRules = {}
 KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
 KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
 KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leaves
+KnockoutRules.BELL_VOLUME = 0.7 -- x its level in SoundManifest: under every sting, so a streak is the bigger sound
+KnockoutRules.BELL_GAP = 0.3 -- s without a second bell: one launcher shot can bonk two, that would only be louder
+KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its second, louder ring (0.2 to 0.3 s) is over
+-- s until your last knockout's own sounds are over (#28): the round nearly always ends on one, and its end waits.
+KnockoutRules.BELL_SOUND_SECONDS = 1.35 -- the bell (1.2) and the longest sting (0.95, after its delay)
+KnockoutRules.CARD_SOUND_SECONDS = 0.85 -- when you are the one who is out: the tray's last bounce (0.65 s), and a breath
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
@@ -31,6 +37,7 @@ export type State = {
 	heads: { [number]: boolean }, -- victim -> whether your last hit on them was a headshot
 	last: { victim: number, at: number }?, -- your last knockout
 	outAt: number?, -- when you were last knocked out
+	rangAt: number?, -- when the bell last rang
 }
 
 -- A count worth showing: the server leaves it out below 2.
@@ -88,6 +95,24 @@ function KnockoutRules.knockout(state: State, payload: any, me: number, now: num
 		weaponId = payload.weaponId,
 		streak = streak,
 	}
+end
+
+-- Whether your knockout rings the bell.
+function KnockoutRules.bell(state: State, now: number): boolean
+	local rang = state.rangAt
+	if rang and now - rang < KnockoutRules.BELL_GAP then
+		return false
+	end
+	state.rangAt = now
+	return true
+end
+
+-- The sound after the bell when your knockouts come in a row (#315): bigger at 3 and at 5.
+function KnockoutRules.sting(streak: number?): string?
+	if streak == nil then
+		return nil
+	end
+	return if streak >= 5 then "StreakSting5" elseif streak >= 3 then "StreakSting3" else "StreakSting"
 end
 
 -- The words on it, and the small line under them (a streak's; the number itself is on the burst, except a double's).

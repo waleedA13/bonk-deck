@@ -11,6 +11,8 @@ print(`[Client] {Config.GameName} loaded`)
 -- other players' cards, which only the icons over their heads draw (#17), so they listen before the HUD.
 local CardIcons = require(script.ui.CardIcons.CardIcons)
 CardIcons.start()
+-- Who a thrown Curse is on, with hands on (#109): the only listener of that event, so everything else asks it.
+require(script.Curses).start()
 -- HUD, storm wall and placeholder fire and hit effects (#7). HudPreview only runs in Studio when asked to.
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
@@ -66,7 +68,7 @@ require(script.ui.SkinPicker.SkinPickerController).start()
 require(script.vfx.Viewmodel.Viewmodel).start()
 -- The Rivals-style weapon strip: ammo, weapon name and the weapon slots, shown with the held weapon (#82).
 require(script.ui.WeaponBar).start()
-require(script.ui.Crosshair).start() -- on touch, where the next shot goes (#254)
+require(script.ui.Crosshair).start() -- where the next shot goes, on touch and PC (#254)
 
 -- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
 require(script.Range.RangeController).start()
@@ -76,6 +78,8 @@ require(script.ui.Packs.PacksController).start()
 
 -- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.
 require(script.ui.MainMenu.MenuController).start()
+-- The menu's theme, the match's music and the lunch crowd (#11). After the menu, so a player who joins hears its theme.
+require(script.sfx.Music).start()
 
 -- The match-end awards (#25), after the menu: a player who joins during match end is in it and must not see them.
 require(script.ui.Awards.AwardsController).start()

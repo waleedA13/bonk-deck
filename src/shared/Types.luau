@@ -232,7 +232,9 @@ export type PushedPayload = {
 -- ToasterFired, server to all clients: the toast popped and threw someone at `target`, where a marker warns people.
 -- With lag, the player it threw can have left the tray in time after all: then nobody comes down there.
 -- Before the pop, the toaster's attributes say it all: `Tray` ("Ready" lit, "Wait" dim, "Off" dark for the round) and
--- `PopsAt` (server time, 0: nobody on it): the coils glow over the Config.Toaster.StandSeconds before it.
+-- `PopsAt` (server time, 0: nobody on it): the coils glow over the Config.Toaster.StandSeconds before it. `PopsFor` is
+-- the id of the player who is next (0: nobody). Another one who is due at that same moment can go instead: nearer to
+-- the middle, or because this one dodges or has spawn protection.
 export type ToasterFiredPayload = {
 	pieceId: string,
 	combatantId: CombatantId,
@@ -502,6 +504,38 @@ export type SkinId = string
 -- string of 1 to 64 bytes, then that the player owns it. The answer is the Player attribute `EquippedSkin` (no reply
 -- event); the Player attribute `OwnedSkins` lists the ids the player owns, joined by commas.
 export type EquipSkinPayload = SkinId
+
+-- Shop (#450) -------------------------------------------------------------------------------------------------------
+
+-- A shop item's id: a key in the item list (src/shared/Shop/ShopItems.luau), for example "PopQuiz".
+export type ShopItemId = string
+
+-- Where an item shows. A player has at most one item equipped in each slot.
+--   KnockoutEffect  what a knockout by this player looks like
+--   WinCrown        on their head on the awards screen when they win the match
+--   LobbyPortrait   round their portrait in the lobby
+export type ShopSlot = "KnockoutEffect" | "WinCrown" | "LobbyPortrait"
+
+-- What the server knows about one item for one player.
+--   Unknown   not known yet: Roblox hasn't answered, or a purchase is being confirmed. The server keeps asking and sends
+--             a new ShopState. Never show it as "not owned", and don't offer BUY meanwhile.
+--   NotOwned  Roblox said they don't have it (also: a free trial, or an item that isn't for sale here)
+export type ShopOwnership = "Unknown" | "Owned" | "NotOwned"
+
+-- ShopState, server to ONE client: the whole state each time, so a client never merges.
+export type ShopStatePayload = {
+	ownership: { [ShopItemId]: ShopOwnership }, -- every item in the list
+	-- Only the filled slots. Can hold an item that is still Unknown: what they saved keeps showing until Roblox says
+	-- they don't own it, so a slow check never takes anything away.
+	equipped: { [ShopSlot]: ShopItemId },
+}
+
+-- EquipShopItem, client to server: put an item they own in its slot (`equip` true, replaces what was there) or take it
+-- off (`equip` false). Untrusted: exactly these two fields, a known item and, to equip, one the server knows is Owned.
+export type EquipShopItemPayload = {
+	itemId: ShopItemId,
+	equip: boolean,
+}
 
 -- Practice Range (#24) ---------------------------------------------------------------------------------------------
 

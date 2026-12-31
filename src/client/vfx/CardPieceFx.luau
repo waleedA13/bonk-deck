@@ -1,10 +1,10 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
--- the pure modules say: the play moments of six cards (CardMomentLook) and what eight cards leave on a player for the
+-- the pure modules say: the play moments of six cards (CardMomentLook) and what eleven cards leave on a player for the
 -- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
---   * Your own view shows only what sits on your gun and your forearms and at the screen's edges; the big pieces are for
---     everyone else.
+--   * Your own view shows only what sits on your gun, your arms and the floor and at the screen's edges; the big pieces
+--     are for everyone else.
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
 -- Spec: tests/unit/client/vfx/CardPieceFx.spec.luau
 local GuiService = game:GetService("GuiService")
@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
@@ -53,6 +54,7 @@ local lastStep = 0
 local live: { [string]: Made } = {} -- by the piece's place and id
 local spare: { [string]: { Made } } = {}
 local folder: Folder? = nil
+local tinted: Highlight? = nil -- one, used again: the last body a thrown Curse hit
 local running = false
 
 -- The gun up in your hands this frame (nil: none). The viewmodel parents only the shown weapon to the camera.
@@ -183,6 +185,9 @@ end
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
 -- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
 local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local SQUARE_TOP = 0.25 -- studs: that much higher is its shoulder's flat top, for what lies on it
+local CAPE = 0.72 -- of the way out to a cape's hem: where it hangs behind the middle of the back
+local HAND = 0.5 -- half a skin's hand from corner to corner: what holds it is sized from there, on your own small arms too
 local function square(arm: BasePart, side: string): boolean
 	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
 	return hand ~= nil and hand:FindFirstChild(side .. "GripAttachment") ~= nil
@@ -218,7 +223,7 @@ end
 local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3, number?)
 	local side, lower = string.match(name, "^(%a+)Shoulder$"), string.match(name, "^(%a+)Forearm$")
 	local part = character:FindFirstChild(
-		if name == "Chest"
+		if name == "Chest" or name == "Torso"
 			then "UpperTorso"
 			elseif side then side .. "UpperArm"
 			elseif lower then lower .. "LowerArm"
@@ -228,13 +233,15 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 		return nil, Vector3.zero
 	elseif lower then
 		return forearm(part, lower, eye)
+	elseif string.match(name, "Hand$") then
+		return part.CFrame, part.Size / 2, part.Size.Magnitude / 2 / HAND
 	elseif side then
 		local joint = attachment(part, name .. "RigAttachment") or Vector3.yAxis * part.Size.Y / 2
 		-- 0.3 is what CardWearLook puts the pad out from the joint: on the square arm that is its middle too
 		return part.CFrame * CFrame.new(math.clamp(joint.X, -0.3, 0.3), joint.Y, joint.Z),
 			Vector3.zero,
 			if square(part, side) then SQUARE_SHOULDER else 1
-	elseif name == "Chest" then
+	elseif name == "Chest" or name == "Torso" then
 		local waist, neck = attachment(part, "WaistRigAttachment"), attachment(part, "NeckRigAttachment")
 		local shoulder = attachment(part, "RightShoulderRigAttachment")
 		if waist and neck and shoulder then
@@ -243,6 +250,14 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 				1.15 * (neck.Y - waist.Y) / 2,
 				math.clamp(part.Size.Z / 2, 0.45, 0.95)
 			)
+			if name == "Torso" then
+				-- The joints are in the middle of the body, and a cape hangs out from its back to the part's
+				local deep = part.Size.Z / 2
+				local back = 2 * waist.Z + deep
+				back += CAPE * (deep - back)
+				local middle = (waist + neck) / 2 * Vector3.new(1, 1, 0) + Vector3.zAxis * (back - deep) / 2
+				return part.CFrame * CFrame.new(middle), Vector3.new(half.X, half.Y, (back + deep) / 2)
+			end
 			return part.CFrame * CFrame.new((waist + neck) / 2), half
 		end
 	end
@@ -280,7 +295,8 @@ local function drawWorn(
 	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
 		size = Vector3.new(size.Z, size.Y, size.X)
 	end
-	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
+	local up = if piece.level and found.wide == SQUARE_SHOULDER then SQUARE_TOP else 0
+	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y + up, piece.z) * scale) + at, size, fade)
 end
 
 -- `faded`: how far the player's own body is hidden; a spectator's camera sits inside the one it watches.
@@ -311,7 +327,13 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 	else
 		local at = base * CFrame.new(offset * scale)
 		if piece.face then
-			at = CFrame.lookAt(at.Position, at.Position * 2 - camera.CFrame.Position)
+			local eye = camera.CFrame.Position
+			at = CFrame.lookAt(at.Position, at.Position * 2 - eye)
+			if piece.near then
+				local far = (at.Position - eye).Magnitude
+				at *= CFrame.new(0, 0, math.min(piece.near * scale, 0.6 * far))
+				scale *= math.min(1, (at.Position - eye).Magnitude / 10) -- up close it stays as big as from 10 studs
+			end
 		end
 		place(key, piece, at, Vector3.one * scale, faded)
 	end
@@ -327,7 +349,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	local armsFade = if armsPart then armsPart.LocalTransparencyModifier else 0
 	lastStep = now
 	local bots = Fighters.bots() -- once a frame, not once a wearer
-	local eye = camera.CFrame
+	local eye, small = camera.CFrame, camera.ViewportSize.Y < HudModel.PHONE_HEIGHT
 	for id, held in worn do
 		local player = Players:GetPlayerByUserId(id)
 		local character = if player then player.Character else bots[id]
@@ -343,11 +365,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local distance = away.Magnitude
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
 		local places: Places = {}
-		local function on(cardId: string): number?
-			local look = held[cardId]
-			return if look and look.from <= now then now - look.from else nil
-		end
-		local padded, wrapped = on("ThiccSkin"), on("BubbleWrapArmor")
+		local newest = CardWearLook.newest(held, now)
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
@@ -357,28 +375,36 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
 				Sfx.play("BubblePop")
 			end
+			if cardId == "PaperPlateArmor" and humanoid then
+				CardWearLook.plates(look, humanoid.Health, now)
+			elseif cardId == "HotSpring" then
+				CardWearLook.soak(look, root.Position, if humanoid then humanoid.Health else 0, now, dt)
+			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
-			if not plays or (behind and not look.own) or not CardWearLook.shows(held, cardId, now) then
+			if not plays or (behind and not look.own) or cardId ~= newest then
 				continue
 			end
 			local pieces = CardWearLook.pieces(cardId, {
 				t = now - look.from,
 				did = now - look.did,
+				beat = look.beat,
 				run = look.run,
 				clock = now,
 				own = look.own,
 				calm = calm,
 				phone = phone or detail < 1,
+				small = small,
 				gun = weapon,
 				left = look.left,
 				by = look.by,
-				padded = padded,
-				wrapped = wrapped,
+				bath = look.bath,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
-				if look.own and piece.at ~= "gun" then
+				if piece.at == "body" or piece.at == "screen" then
+					draw(key, piece :: any, feet, scale, camera, if look.own then 0 else root.LocalTransparencyModifier)
+				elseif look.own and piece.at ~= "gun" then
 					if arms then
 						drawWorn(key, piece, arms, feet, scale, armsFade, places, eye.Position)
 					end
@@ -392,9 +418,38 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	end
 end
 
+-- Colours the whole body a thrown Curse hits, `there` 0 to 1. `body` nil: nobody.
+local function colourBody(body: Instance?, color: string, there: number)
+	local highlight = tinted
+	if body and folder and (highlight == nil or highlight.Parent == nil) then
+		local made = Instance.new("Highlight")
+		made.Name = "CurseHit"
+		made.DepthMode = Enum.HighlightDepthMode.Occluded
+		made.OutlineTransparency = 1
+		made.Parent = folder
+		tinted = made
+		highlight = made
+	end
+	if highlight then
+		highlight.Enabled = body ~= nil
+		if body then
+			highlight.Adornee = body
+			highlight.FillColor = Color3.fromHex(color)
+			highlight.FillTransparency = 1 - there
+		end
+	end
+end
+
 local function drawMoments(now: number, camera: Camera, calm: boolean, phone: boolean)
+	local last: { [BasePart]: number } = {} -- when the newest one on each body began: it ends those before it
+	for _, moment in moments do
+		if moment.from <= now then
+			last[moment.root] = math.max(last[moment.root] or 0, moment.from)
+		end
+	end
 	local view = camera.ViewportSize
 	local aspect = view.X / math.max(view.Y, 1)
+	local struck: Instance?, color, there = nil, "", 0
 	for i = #moments, 1, -1 do
 		local moment = moments[i]
 		local t = now - moment.from
@@ -405,16 +460,31 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 			continue
 		end
 		local state = { own = moment.own, calm = calm, phone = phone, aspect = aspect }
-		local pieces = if moment.root.Parent then CardMomentLook.pieces(moment.cardId, t, state) else nil
+		local body = moment.root.Parent
+		local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+		-- Knocked out while the card was in the air
+		local out = humanoid ~= nil and humanoid.Health <= 0 and CardMomentLook.ON_TARGET[moment.cardId]
+		local over = out or moment.from < last[moment.root]
+		local pieces = if body and not over then CardMomentLook.pieces(moment.cardId, t, state) else nil
 		if pieces == nil then
 			table.remove(moments, i)
-		elseif VfxBudget.decide((camera.CFrame.Position - moment.spot.Position).Magnitude, moment.own, 1) then
+			continue
+		end
+		local away = (camera.CFrame.Position - moment.spot.Position).Magnitude
+		if VfxBudget.decide(away, moment.own, 1) then
 			local faded = if moment.own then 0 else moment.root.LocalTransparencyModifier
 			for _, piece in pieces do
 				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
+			local hex, much = CardMomentLook.tint(moment.cardId, t, calm, away)
+			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; both still
+			-- get their splash
+			if much > there and not moment.own and faded < 1 then
+				struck, color, there = body, hex, much
+			end
 		end
 	end
+	colourBody(struck, color, there)
 end
 
 local function drawHits(now: number, camera: Camera, calm: boolean)
@@ -482,7 +552,8 @@ function CardPieceFx.hasMoment(cardId: string): boolean
 	return first ~= nil and model(first) ~= nil
 end
 
--- A held card gives its power in `delay` seconds: its solid moment, on the player with this root.
+-- A held card gives its power in `delay` seconds: its solid moment, on the player with this root (a Curse's: on the one
+-- it hits).
 function CardPieceFx.moment(cardId: string, root: BasePart, own: boolean, delay: number)
 	if not CardPieceFx.hasMoment(cardId) then
 		return
@@ -521,38 +592,88 @@ function CardPieceFx.hasWorn(cardId: string): boolean
 end
 
 -- A card lands on player or bot `id` in `delay` seconds and stays on them, through every respawn, until `clearWorn`.
-function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number)
-	if CardPieceFx.hasWorn(cardId) then
+-- Only the last one's look shows, so a card without one belongs here too. `over`: it shows over those that land later.
+function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number, over: boolean?)
+	local curse = CardWearLook.CURSES[cardId]
+	if curse == nil or model(curse) then
 		local held = worn[id] or {}
 		worn[id] = held
 		local look = held[cardId]
 		if look then
-			look.again = os.clock() + delay -- another copy: the look stays on, and lands again then
+			local lands = os.clock() + delay
+			if curse == nil then
+				-- The next landing and the last: a copy that got no turn (CardFx.keep) is known before those in line
+				local last = math.max(lands, look.from, look.again or 0)
+				if look.from > os.clock() then
+					look.from = math.min(look.from, lands)
+				end
+				look.again = if last > look.from then last else nil
+			elseif look.from > os.clock() then
+				look.from = lands -- not on yet
+			else
+				look.again = lands -- another copy: the look stays on, and lands again then
+			end
 		else
-			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own }
+			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own, over = over }
 		end
 		run()
 	end
+end
+
+-- The card whose look shows on `id` now.
+function CardPieceFx.newest(id: number): string?
+	local held = worn[id]
+	return if held then CardWearLook.newest(held, os.clock()) else nil
 end
 
 function CardPieceFx.wearing(id: number, cardId: string): boolean
 	return worn[id] ~= nil and worn[id][cardId] ~= nil
 end
 
+-- Whether the card of a look on `id` has yet to hit them.
+function CardPieceFx.waiting(id: number, cardId: string): boolean
+	local look = worn[id] and worn[id][cardId]
+	return look ~= nil and look.from > os.clock()
+end
+
+-- A Curse on `id` is over: its look comes off.
+function CardPieceFx.unwear(id: number, cardId: string)
+	local held = worn[id]
+	if held then
+		held[cardId] = nil
+		if next(held) == nil then
+			worn[id] = nil -- so nothing runs each frame for nobody
+		end
+	end
+end
+
+-- How many uses a look has left; one less and it moves, as when a card does its work.
+function CardPieceFx.setLeft(id: number, cardId: string, left: number)
+	local look = worn[id] and worn[id][cardId]
+	if look and look.left ~= left then
+		if look.left then
+			look.did = os.clock()
+		end
+		look.left = left
+	end
+end
+
 -- The card just did its work: a hit, a jump, a shot, a wound. `now`: os.clock() unless a test says otherwise.
 function CardPieceFx.worked(id: number, cardId: string, now: number?)
 	local look = worn[id] and worn[id][cardId]
 	if look then
-		look.did = now or os.clock()
+		local at = now or os.clock()
+		look.beat, look.did = at - look.did, at
 	end
 end
 
--- Takes every look off player `id` (they left), or off everyone (the match is over).
+-- Takes every look off player `id` (they left), or off everyone (the match is over), with what was about to land.
 function CardPieceFx.clearWorn(id: number?)
 	if id then
 		worn[id] = nil
 	else
 		table.clear(worn)
+		table.clear(moments)
 	end
 end
 
@@ -562,6 +683,7 @@ function CardPieceFx.stop()
 	table.clear(hits)
 	table.clear(live)
 	table.clear(spare)
+	tinted = nil
 	if folder then
 		folder:Destroy()
 		folder = nil

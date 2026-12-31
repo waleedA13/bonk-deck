@@ -3,7 +3,7 @@
 -- Input and projectile visuals only: feel owns the look, sound, HUD and touch layout. Calls into feel's modules
 -- (#7), all public functions they expose:
 --   HudController.setAmmo(current, max) whenever the predicted magazine changes
---   FxController.shotFired(payload)     next to Remotes.Fire:FireServer, for the local muzzle puff
+--   FxController.shotFired(payload, weaponId) next to Remotes.Fire:FireServer, for your muzzle puff and shot sound
 -- and PlayerAnimations.shotFired(weaponId) at the same spot, for the fire clip on your body (#158).
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
@@ -177,18 +177,22 @@ function BlasterController.start()
 
 	-- Weapon swaps: ask the server, hold fire until its `Weapon` attribute answers (or FireGate.PickTimeoutSeconds
 	-- passes, if it refused), then follow it. The new weapon's magazine is the server's at once, and the next shot
-	-- waits out the swap time like the server's.
+	-- waits out the swap time like the server's. A pick made before that answer counts from the weapon asked for last, not
+	-- from the held one (#416, FireGate.wanted), so the last pick is sent too.
 	-- #177: keys 1 to 3 are the held weapons in slot order: the starter pistol, then the weapon card's weapon (the
 	-- server's `CardWeapon` attribute); every weapon while the Practice Range has workspace `AllWeaponsHeld` on. A key
 	-- with nothing in its slot does nothing. The server refuses any weapon it didn't grant.
 	local function slots(): { string }
 		return WeaponSlots.list(player:GetAttribute("CardWeapon"), workspace:GetAttribute("AllWeaponsHeld") == true)
 	end
+	local function wantedId(): string
+		return FireGate.wanted(gate, workspace:GetServerTimeNow(), heldId())
+	end
 	local function pick(weaponId: string?)
-		if weaponId and weaponId ~= heldId() then
+		if weaponId and weaponId ~= wantedId() then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
-			FireGate.pickSent(gate, workspace:GetServerTimeNow())
+			FireGate.pickSent(gate, workspace:GetServerTimeNow(), weaponId)
 		end
 	end
 	for key, action in { input.Weapon1, input.Weapon2, input.Weapon3 } do
@@ -197,7 +201,7 @@ function BlasterController.start()
 		end)
 	end
 	input.NextWeapon.Pressed:Connect(function()
-		pick(WeaponSlots.nextOf(slots(), heldId()))
+		pick(WeaponSlots.nextOf(slots(), wantedId()))
 	end)
 	local shownWeapon: string? = player:GetAttribute("Weapon") :: string?
 	player:GetAttributeChangedSignal("Weapon"):Connect(function()
@@ -206,7 +210,7 @@ function BlasterController.start()
 			gate.readyAt = math.max(gate.readyAt, now + WeaponConfig.SwapSeconds)
 		end
 		shownWeapon = heldId()
-		FireGate.pickAnswered(gate)
+		FireGate.pickAnswered(gate, now, heldId())
 		gate.lastShotAt = -math.huge -- take the new weapon's magazine from the server straight away
 		setScoped(input.Scope:GetState() == true)
 	end)
@@ -298,7 +302,7 @@ function BlasterController.start()
 		end
 		Remotes.Fire:FireServer(payload)
 		PlayerAnimations.shotFired(weaponId)
-		FxController.shotFired(payload)
+		FxController.shotFired(payload, weaponId)
 		showAmmo(now)
 		local muzzle = Viewmodel.muzzle()
 		local endPosition: Vector3, hit: "Player" | "Wall" | "None", normal: Vector3? =

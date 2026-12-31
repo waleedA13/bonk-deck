@@ -30,9 +30,9 @@ WeaponBarModel.RELOAD_LEFT = WeaponBarModel.HELD_SLOT.X
 	+ WeaponBarModel.TOUCH_GAP
 	+ WeaponBarModel.SLOT.X
 	- WeaponBarModel.RELOAD.X
--- Design px under it: the slots' tap areas and a gap.
-WeaponBarModel.RELOAD_UP =
-	math.ceil(WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y + WeaponBarModel.TOUCH_ROOM + WeaponBarModel.TOUCH_GAP)
+-- Design px from the strip's bottom to the top of the slots' tap areas on touch.
+WeaponBarModel.TOUCH_TAPS = WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y + WeaponBarModel.TOUCH_ROOM
+WeaponBarModel.RELOAD_UP = math.ceil(WeaponBarModel.TOUCH_TAPS + WeaponBarModel.TOUCH_GAP) -- design px under the box
 WeaponBarModel.TOUCH_HEIGHT = WeaponBarModel.RELOAD_UP + WeaponBarModel.RELOAD.Y -- design px of the strip on touch
 WeaponBarModel.CURSE_ICON = 34 -- design px, your own Butter Fingers icon's width (CurseFx)
 WeaponBarModel.CURSE_GAP = 6 -- design px between that icon and the box: both ink outlines fit in it

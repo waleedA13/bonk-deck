@@ -18,7 +18,7 @@ MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, th
 MapVoteModel.TILT = 3 -- degrees each card leans, away from the other
 -- A phone's screen, in px of the safe area. The title and the countdown share the top row, the cards fill the rest.
 MapVoteModel.TITLE_ROW = 36
-MapVoteModel.PACK_STRIP = 116 -- the OPEN PACK button beside the cards (#25): 100 px, and 8 clear on both sides
+local SPARE = 116 -- of the width the cards never fill: it was meant for a pack button (#28), and keeps their size
 local EDGE = 6 -- left of the cards and under them; with FRAME's 2 clear px that makes 8
 local FRAME = 7 -- round each card: its 5 px outline and 2 px clear
 local GAP_MIN, GAP_MAX = 8, 40 -- between the cards, where the VS sits
@@ -166,22 +166,20 @@ function MapVoteModel.secondsLeft(vote: Vote, now: number): number
 	return math.max(0, math.ceil(vote.endsAt - now))
 end
 
--- The biggest cards a phone's safe `area` holds, in px, or nil on a bigger screen. `beside` keeps that much free at the
--- right: PACK_STRIP while a pack waits. The size always allows for the strip, so the cards only move when it comes.
-function MapVoteModel.layout(area: Vector2, beside: number?): Layout?
+-- The biggest cards a phone's safe `area` holds beside SPARE, in px and centred, or nil on a bigger screen.
+function MapVoteModel.layout(area: Vector2): Layout?
 	if HudModel.scale(area) > HudModel.MIN_SCALE then
 		return nil
 	end
-	local free = area.X - EDGE - MapVoteModel.PACK_STRIP
+	local free = area.X - EDGE - SPARE
 	local room = math.min(area.Y - EDGE - MapVoteModel.TITLE_ROW, (free - GAP_MIN) / 2)
 	local size = math.floor((room - 2 * FRAME) / LEAN)
 	local outer = size * LEAN + 2 * FRAME
 	local gap = math.clamp(free - 2 * outer, GAP_MIN, GAP_MAX)
-	local centre = math.min(area.X / 2, area.X - (beside or 0) - outer - gap / 2)
 	return {
 		size = size,
-		left = centre - (outer + gap) / 2,
-		right = centre + (outer + gap) / 2,
+		left = (area.X - outer - gap) / 2,
+		right = (area.X + outer + gap) / 2,
 		y = (MapVoteModel.TITLE_ROW + area.Y - EDGE) / 2,
 	}
 end

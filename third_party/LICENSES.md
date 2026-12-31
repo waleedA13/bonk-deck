@@ -189,3 +189,46 @@ The streaks' four pieces (#315), drawn by a script of our own in the same look. 
 | 77457777106039 | 86563476270992 | BonkDeck_Knockout_Cross | crosshair behind headshots in a row |
 | 85739958000209 | 128098120587909 | BonkDeck_Knockout_Speed | speed lines behind three in a row |
 | 76339092956771 | 71844336954264 | BonkDeck_Knockout_Five | the kill feed's burst from five in a row |
+
+## Marks of a thrown Curse (#109, original, not from the pack)
+
+Our own art for `src/client/ui/CurseArt.luau`, drawn by a script of our own (`tools/art/hud/curse_marks.py`). References were study only (HANDOFF rule 8). Uploaded on 2026-12-28, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 109015527261977 | 104168319814926 | BonkDeck_CurseMarks | the marks beside the crosshair, the return arrow, and the skulls over heads |
+
+## Practice Range room pictures (#24, original, not from the pack)
+
+Drawn for this game with our own script (`tools/art/range/room_maps.py`: noise and the room's measurements), not from the pack or any other source. Uploaded 2026-12-28 as private Image assets, 512 px or less, owned by the group 237084865. Used in the Practice Range place.
+
+| Asset id | Name | Use |
+|---|---|---|
+| 76801210089834 | `BonkDeck_Range_BrickColour` | `BonkRangeBrick` ColorMap |
+| 115882158985098 | `BonkDeck_Range_BrickNormal` | `BonkRangeBrick` NormalMap |
+| 92106562630758 | `BonkDeck_Range_BrickRoughness` | `BonkRangeBrick` RoughnessMap |
+| 93525761502487 | `BonkDeck_Range_FloorColour` | `BonkRangeFloor` ColorMap |
+| 110472143849539 | `BonkDeck_Range_FloorNormal` | `BonkRangeFloor` NormalMap |
+| 90182439636468 | `BonkDeck_Range_FloorRoughness` | `BonkRangeFloor` RoughnessMap |
+| 76493084762807 | `BonkDeck_Range_PanelColour` | `BonkRangePanel` ColorMap |
+| 81463213592865 | `BonkDeck_Range_PanelNormal` | `BonkRangePanel` NormalMap |
+| 99847663000387 | `BonkDeck_Range_PanelRoughness` | `BonkRangePanel` RoughnessMap |
+| 76329402540153 | `BonkDeck_Range_SteelColour` | `BonkRangeSteel` ColorMap |
+| 124415791113411 | `BonkDeck_Range_SteelNormal` | `BonkRangeSteel` NormalMap |
+| 96965355299860 | `BonkDeck_Range_SteelRoughness` | `BonkRangeSteel` RoughnessMap |
+| 89668360400691 | `BonkDeck_Range_FloorLight` | the floor's baked light and contact shadows |
+| 130338783783189 | `BonkDeck_Range_WallShade` | dark edges of the walls and the ceiling |
+| 125828770889634 | `BonkDeck_Range_WindowSky` | the sky outside the windows |
+| 71911825518977 | `BonkDeck_Range_SoftGlow` | the floor's mirrored lights (`src/client/Range/RangeLook.luau`) |
+
+## Banana peel, sauce splats and butter icon (#28, #23, original, not from the pack)
+
+Modelled and drawn for this game, not from the pack or any other source: the peel, its picture and the star with our own script (`tools/art/cards/banana_peel.py`, files in `tools/art/cards/export/`), the splats and the butter icon from our own brief (image-generated, the splats then given a heavier edge with a script; vault `Assets/refs/bonk-deck/bonk-deck-i23-textures/`). Uploaded 2026-12-30 as private assets, owned by the group 237084865.
+
+| Asset id | Mesh id | Name | Use |
+|---|---|---|---|
+| 123218545076453 | 79879266734764 | `BananaPeel` (model) | Banana Drop's peel (`src/client/vfx/BananaPeelFx.luau`) |
+| 88656918145340 | 79625832632587 | `DizzyStar` (model) | the stars round the head of whoever slipped |
+| 124610073909683 | | `BananaPeel` (picture) | the colours of both, 512 px |
+| 104316575143990 | | `sauce_splat_sheet_bold` | Sauce Trail's puddles and drips (`src/client/vfx/CurseFx.luau`), 512 px |
+| 105685552327788 | | `butter_slow_icon` | Butter Fingers' card over its target and by your ammo, 256 px |

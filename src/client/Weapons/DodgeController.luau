@@ -8,8 +8,9 @@
 -- the keys reach UserInputService as game-processed and no action fires), so no extra guard is needed.
 -- First person (#60): the dash goes where the player is moving, or straight ahead (the camera's facing) when
 -- standing still, so nothing here assumes a camera mode.
--- Your own gun (Viewmodel) and view (DodgeLean) react with the push, on the press (#296). The body's lean plays on
--- Remotes.Dodged for everyone, including this player, and the HUD's charge pips read the two attributes (#18).
+-- Your own gun (Viewmodel), view (DodgeLean) and the sound react with the push, on the press (#296, #181). The body's
+-- lean plays on Remotes.Dodged for everyone, including this player, and the HUD's charge pips read the two attributes
+-- (#18).
 -- A knocked-out body is never pushed: no dash starts on it, and a knockout mid-dash ends the push (#164).
 -- Spec: tests/unit/client/Weapons/DodgeController.spec.luau
 
@@ -21,6 +22,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatInput = require(script.Parent.CombatInput)
 local DodgeLean = require(script.Parent.Parent.Animation.DodgeLean)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 
 -- A dodge sent and not answered (no `Dodged` echo) for this long was refused; stop counting it. Longer than any
@@ -105,6 +107,7 @@ function DodgeController.dash(character: Model, humanoid: Humanoid, root: BasePa
 	end)
 	task.delay(c.DashSeconds, endPush)
 	task.delay(c.DashSeconds + DodgeController.SettleSeconds, stopWatching)
+	Sfx.play("Dodge")
 	Viewmodel.dodge(direction)
 	DodgeLean.rollCamera(direction, Viewmodel.scopeAmount)
 end

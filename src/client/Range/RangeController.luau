@@ -9,6 +9,7 @@
 --                                  air (the server's Dodged echo) counts
 --   RangeTestPad                   step on it for a timed test: knock down RangeRules.TEST_TARGETS as fast as you can
 --   RangeExit                      step on it to go back to the main menu (RangeEntry.leave)
+--   RangeShine                     a lamp or window the glossy floor mirrors (RangeLook)
 -- Shots are the real ones (FxController.onShot, called next to Remotes.Fire), so accuracy counts only shots the
 -- weapon really fired. Stats board: RangeView. Rules: RangeRules (spec).
 -- Models come from ReplicatedStorage.Range (TargetBoard, MiniTarget, CafeteriaBuddy, FoamBall: an Animator and an
@@ -26,15 +27,16 @@ local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
-local CombatFx = require(script.Parent.Parent.vfx.CombatFx)
+local AimController = require(script.Parent.Parent.Input.AimController)
 local FxController = require(script.Parent.Parent.vfx.FxController)
 local RangeEntry = require(script.Parent.RangeEntry)
+local RangeLook = require(script.Parent.RangeLook)
 local RangeRules = require(script.Parent.RangeRules)
 local RangeView = require(script.Parent.RangeView)
 
 local RangeController = {}
 
-type Kind = "Board" | "Mini" | "Dummy"
+type Kind = RangeRules.Kind
 type Target = {
 	kind: Kind,
 	model: Model,
@@ -52,12 +54,7 @@ type Lob = {
 	counted: boolean, -- one dodge per lob, though a dodge has 2 charges
 }
 
--- Hit sphere per kind: height of its centre above the model's pivot (the feet or base) and its radius, in studs.
-local AIM: { [string]: { height: number, radius: number } } = {
-	Board = { height = 3.4, radius = 2.2 },
-	Mini = { height = 1.2, radius = 0.75 },
-	Dummy = { height = 2.25, radius = 1.6 },
-}
+local TARGETS = RangeRules.TARGETS
 local PAD_RADIUS = 4 -- studs from a pad's centre that count as standing on it
 
 local player = Players.LocalPlayer
@@ -68,6 +65,7 @@ local bestTime: number? = nil
 local targets: { Target } = {}
 local strafer: Target? = nil
 local track: { BasePart } = {}
+local mirrors: { RangeLook.Mirror } = {}
 local lobber: Target? = nil
 local lob: Lob? = nil -- the ball in the air, kept after it lands for a late Dodged echo
 local pads: { BasePart } = {}
@@ -112,7 +110,7 @@ local function block(model: Model, size: Vector3, offset: Vector3, color: Color3
 	return part
 end
 
--- shortcut: plain parts in the targets' colours until Astra's models are uploaded to the group and placed in
+-- shortcut: plain parts in the targets' colours until the finished models are uploaded to the group and placed in
 -- ReplicatedStorage.Range (pivot at the feet or base, facing -Z).
 local function placeholder(kind: Kind): Model
 	local model = Instance.new("Model")
@@ -275,22 +273,29 @@ local function reset()
 end
 
 local function centreOf(target: Target): Vector3
-	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
+	return target.model:GetPivot().Position + Vector3.yAxis * TARGETS[target.kind].height
+end
+
+-- Every target a shot can hit right now, the two buddies too.
+local function standing(): { Target }
+	local up: { Target } = {}
+	local function add(target: Target?)
+		if target and target.up then
+			table.insert(up, target)
+		end
+	end
+	for _, target in targets do
+		add(target)
+	end
+	add(strafer)
+	add(lobber)
+	return up
 end
 
 local function landHit(target: Target, at: Vector3, weaponId: any)
 	local t = now()
 	stats.hits += 1
-	local camera = Workspace.CurrentCamera
-	CombatFx.playHit(
-		{ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at } :: any,
-		player.UserId,
-		if camera then camera.CFrame.Position else nil,
-		nil,
-		nil,
-		nil,
-		if camera then camera.FieldOfView else nil
-	)
+	FxController.practiceHit({ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at })
 	if target.kind == "Dummy" then
 		play(target, "Flinch")
 	else
@@ -318,29 +323,21 @@ local function onShot(payload: Types.FirePayload)
 	local direction = payload.direction.Unit
 	local id = heldWeapon()
 	local weapon = WeaponConfig.Weapons[id]
-	local standing: { Target } = {}
+	local up = standing()
 	local spots: { RangeRules.Spot } = {}
-	local function consider(target: Target?)
-		if target and target.up then
-			table.insert(standing, target)
-			table.insert(spots, {
-				centre = centreOf(target),
-				radius = AIM[target.kind].radius + weapon.projectileRadius,
-			})
-		end
+	for _, target in up do
+		table.insert(spots, {
+			centre = centreOf(target),
+			radius = TARGETS[target.kind].radius + weapon.projectileRadius,
+		})
 	end
-	for _, target in targets do
-		consider(target)
-	end
-	consider(strafer)
-	consider(lobber)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character :: Instance }
 	local wall = Workspace:Raycast(payload.origin, direction * RangeRules.HIT_RANGE, params)
 	local index, distance = RangeRules.nearest(payload.origin, direction, spots, wall and wall.Distance)
 	if index and distance then
-		landHit(standing[index], payload.origin + direction * distance, id)
+		landHit(up[index], RangeRules.hitPoint(payload.origin, direction, distance, up[index].kind), id)
 	end
 end
 
@@ -350,7 +347,7 @@ local function launchLob(t: number, root: BasePart)
 		return
 	end
 	play(thrower, "Throw")
-	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (AIM.Dummy.height + 1)
+	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (TARGETS.Dummy.height + 1)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character :: Instance }
@@ -408,6 +405,10 @@ local function update(dt: number)
 		if not target.up and t >= target.upAt then
 			standUp(target)
 		end
+	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		RangeLook.moveMirrors(mirrors, camera.CFrame.Position)
 	end
 	local root = rootPart()
 	local s = strafer
@@ -523,9 +524,21 @@ local function begin()
 	eachSpot("RangeDummyTrack", function(spot)
 		table.insert(track, spot)
 		if #track == 2 and strafer == nil then
-			strafer = spawnTarget("Dummy", footing(spot))
+			local buddy = spawnTarget("Dummy", footing(spot))
+			strafer = buddy
+			local lines = RangeLook.addSpeedLines(buddy.model)
+			local function showLines()
+				for _, line in lines do
+					line.Enabled = not GuiService.ReducedMotionEnabled
+				end
+			end
+			GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(showLines)
+			showLines()
 		end
 	end, true)
+	eachSpot("RangeShine", function(spot)
+		table.insert(mirrors, RangeLook.addMirror(spot, Workspace))
+	end)
 	eachSpot("RangeTestPad", function(spot)
 		table.insert(pads, spot)
 	end)
@@ -553,6 +566,13 @@ local function begin()
 	action.Pressed:Connect(reset)
 
 	FxController.onShot = onShot
+	AimController.practiceTargets = function() -- auto-fire on touch shoots at them like at players in a match
+		local aims: { AimController.PracticeTarget } = {}
+		for _, target in standing() do
+			table.insert(aims, { model = target.model, at = centreOf(target), width = TARGETS[target.kind].width })
+		end
+		return aims
+	end
 	RunService.RenderStepped:Connect(update)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 	task.spawn(function()

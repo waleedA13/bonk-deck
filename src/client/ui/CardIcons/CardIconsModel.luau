@@ -1,24 +1,30 @@
 --!strict
 -- The card icons over each player and the Leader marker (#17). Every rule has a spec, CardIcons only draws. It
--- touches no instances, except that leaderArrow reads the camera it is given.
+-- touches no instances.
 -- Enemy icons match the owned-card fan (style sheet): the compact UiKit card, one icon per card with a copy count.
 -- Spec: tests/unit/client/ui/CardIcons/CardIconsModel.spec.luau
 
 local HudModel = require(script.Parent.Parent.HudModel)
-local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
 
 local CardIconsModel = {}
-
-local CLEAR = Vector2.new(28, 28) -- px round the Leader arrow's middle: its disc, rim and a small gap
-local TOUCH = Vector2.new(27, 27) -- a little less, so rounding never finds it still touching what it just cleared
-local HOLD = 16 -- px of way the arrow gives up before it changes to the other end of what it slid off
 
 CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
 CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at any distance (phone check)
 CardIconsModel.GAP = 3 -- px between icons
+CardIconsModel.MARK = 40 -- px, a mark after the icons: the Curse on them, or that no more land (#109). 28 got lost beside the cards
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
+CardIconsModel.MARK_FADE = 0.92 -- and while a Curse's mark is: the timer is drawn over it, and made it pale
+CardIconsModel.TOUCH = 8 -- px: crown, skulls and faces are round, so a smaller overlap is mostly empty corners (of a tag, a thin strip)
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
-CardIconsModel.ARROW_MARGIN = 40 -- px from the edge of the Leader arrow's layer
+CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
+
+CardIconsModel.HEIGHT = CardIconsModel.ICON.Y + 6 -- px, a billboard with icons only; the 6 is room for their "x2"
+
+-- The Leader's marker over their icons, px (look A, 2026-12-25): the crown on the name's ink tag, then the win dots.
+CardIconsModel.CROWN = Vector2.new(64, 44)
+CardIconsModel.TUCK = 8 -- of the crown's foot, behind the tag
+CardIconsModel.TAG = 24
+CardIconsModel.DOT = 11
 
 export type Icon = { cardId: string, count: number }
 export type Build = { order: { string }, counts: { [string]: number } }
@@ -48,10 +54,14 @@ function CardIconsModel.clears(hands: boolean, phase: string?, lastRound: number
 	return HudModel.clearsHand(lastRound, round)
 end
 
--- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip.
-function CardIconsModel.icons(build: Build): ({ Icon }, number)
+-- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip. `marks` (a Curse's) take cards'
+-- room, so a row never gets wider and in a crowd you still see whose it is.
+function CardIconsModel.icons(build: Build, marks: number?): ({ Icon }, number)
 	local all = build.order
-	local shown = if #all > CardIconsModel.MAX_ICONS then CardIconsModel.MAX_ICONS - 1 else #all
+	local room = CardIconsModel.MAX_ICONS * (CardIconsModel.ICON.X + CardIconsModel.GAP)
+		- (marks or 0) * (CardIconsModel.MARK + CardIconsModel.GAP)
+	local slots = math.floor(room / (CardIconsModel.ICON.X + CardIconsModel.GAP))
+	local shown = if #all > slots then slots - 1 else #all
 	local icons: { Icon } = {}
 	local hidden = 0
 	for i, id in all do
@@ -64,14 +74,21 @@ function CardIconsModel.icons(build: Build): ({ Icon }, number)
 	return icons, hidden
 end
 
+-- The cards to draw over a player's head: none while you play, because rows of them covered a fight (#421). What a card
+-- does on a body or gun still shows, and so do a Curse's marks.
+function CardIconsModel.overHead(build: Build?, spectating: boolean): Build?
+	return if spectating then build else nil
+end
+
 function CardIconsModel.countText(count: number): string?
 	return if count > 1 then `x{count}` else nil
 end
 
--- The billboard's width in px for `icons` icons plus the overflow chip when `overflow` > 0.
-function CardIconsModel.width(icons: number, overflow: number): number
-	local slots = icons + (if overflow > 0 then 1 else 0)
-	return if slots == 0 then 0 else slots * CardIconsModel.ICON.X + (slots - 1) * CardIconsModel.GAP
+-- The billboard's width in px for `icons` icons plus the overflow chip when `overflow` > 0, and the `marks` after them.
+function CardIconsModel.width(icons: number, overflow: number, marks: number?): number
+	local slots, after = icons + (if overflow > 0 then 1 else 0), marks or 0
+	local gaps = math.max(slots + after - 1, 0)
+	return slots * CardIconsModel.ICON.X + after * CardIconsModel.MARK + gaps * CardIconsModel.GAP
 end
 
 -- The Leader's id from a LeaderChanged payload; nil for nobody or a payload that isn't one.
@@ -82,10 +99,22 @@ function CardIconsModel.leader(payload: any): number?
 	return payload.leader
 end
 
--- Who the edge arrow points at: the Leader, unless that is you (`me`) or the player you are watching, whose eyes you
--- look through (their head is always off your screen).
-function CardIconsModel.arrowTo(leader: number?, me: number, watched: number?): number?
-	return if leader ~= me and leader ~= watched then leader else nil
+-- The name of a fighter's billboard in PlayerGui; CurseFx hangs its card next to it.
+function CardIconsModel.guiName(userId: number): string
+	return `Icons{userId}`
+end
+
+export type Marker = { name: number, dots: number, height: number, lift: number }
+
+-- Where the marker's parts start, px from the billboard's top, and the whole height with the icons. A part that isn't
+-- there takes no room: `cards` is false with no card or mark to show, `dots` for a bot, whose wins nobody sends. `lift` is
+-- the SizeOffset that keeps the billboard's foot where everyone's is, so it grows up only.
+function CardIconsModel.marker(cards: boolean, dots: boolean): Marker
+	local name = CardIconsModel.CROWN.Y - CardIconsModel.TUCK
+	local below = name + CardIconsModel.TAG
+	local height = (if dots then below + 1 + CardIconsModel.DOT else below)
+		+ (if cards then CardIconsModel.HEIGHT else 0)
+	return { name = name, dots = below + 1, height = height, lift = 0.5 - CardIconsModel.HEIGHT / 2 / height }
 end
 
 function CardIconsModel.winPips(wins: number, needed: number): number
@@ -104,85 +133,28 @@ function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): 
 	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
 end
 
--- Where the Leader arrow goes in its layer (`corner`: the layer's AbsolutePosition), its rotation in degrees (0 =
--- pointing right, 90 = down) and whether `target` is really on screen, not just clear of the margin. The arrow turns
--- around the point the camera looks at: the middle of the whole screen, not of the layer, which starts under the top bar.
-function CardIconsModel.leaderArrow(
-	camera: Camera,
-	target: Vector3,
-	corner: Vector2,
-	size: Vector2
-): (Vector2, number, boolean)
-	local offset = Vector3.new(corner.X, corner.Y, 0)
-	-- screen space, under the top bar like the GUI
-	local point, onScreen = camera:WorldToScreenPoint(target)
-	local ahead = camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector) - offset
-	local look = Vector2.new(ahead.X, ahead.Y)
-	local at, angle = StormMath.edgeArrow(point - offset, size, CardIconsModel.ARROW_MARGIN, look)
-	return at, angle, onScreen
-end
-
--- From `at` on the margin line round the layer (`low` to `high`), clockwise (`turn` 1) or the other way (-1), to the
--- first place clear of every box, and how far that is. nil: there is none.
-local function slide(at: Vector2, low: Vector2, high: Vector2, boxes: { Rect }, turn: number): (Vector2?, number)
-	local far = 0
-	for _ = 1, 4 * (#boxes + 1) do -- each step ends at a box's end or a corner
-		local hit: Rect? = nil
-		for _, box in boxes do
-			if CardIconsModel.overlaps(box, at - TOUCH, 2 * TOUCH) then
-				hit = box
-				break
+-- Whether any of a billboard's `parts`, from its top left corner at `at` on the screen, is behind one of the timer's.
+function CardIconsModel.behind(timer: { Rect }, parts: { Rect }, at: Vector2): boolean
+	for _, part in parts do
+		local from = at + part.position
+		for _, piece in timer do
+			local over = (from + part.size):Min(piece.position + piece.size) - from:Max(piece.position)
+			if math.min(over.X, over.Y) > CardIconsModel.TOUCH then
+				return true
 			end
 		end
-		if hit == nil then
-			return at, far
-		end
-		local first, last = hit.position - CLEAR, hit.position + hit.size + CLEAR
-		local ahead = turn > 0
-		local to: Vector2
-		if at.Y <= low.Y and (if ahead then at.X < high.X else at.X > low.X) then -- along the top
-			to = Vector2.new(if ahead then math.min(last.X, high.X) else math.max(first.X, low.X), at.Y)
-		elseif at.X >= high.X and (if ahead then at.Y < high.Y else at.Y > low.Y) then -- the right
-			to = Vector2.new(at.X, if ahead then math.min(last.Y, high.Y) else math.max(first.Y, low.Y))
-		elseif at.Y >= high.Y and (if ahead then at.X > low.X else at.X < high.X) then -- the bottom
-			to = Vector2.new(if ahead then math.max(first.X, low.X) else math.min(last.X, high.X), at.Y)
-		else -- the left
-			to = Vector2.new(at.X, if ahead then math.max(first.Y, low.Y) else math.min(last.Y, high.Y))
-		end
-		far += (to - at).Magnitude
-		at = to
 	end
-	return nil, math.huge
+	return false
 end
 
--- `n` itself, or the edge line it is a rounding error away from.
-local function snap(n: number, low: number, high: number): number
-	return if math.abs(n - low) < 0.01 then low elseif math.abs(n - high) < 0.01 then high else n
+-- How far the round timer fades over a row with `marks` marks.
+function CardIconsModel.fade(marks: number): number
+	return if marks > 0 then CardIconsModel.MARK_FADE else CardIconsModel.FADE
 end
 
--- Where the Leader arrow goes so that none of the `boxes` covers its disc: `at` (from leaderArrow) if it is clear of
--- them all, or else the nearest clear place along the edge of its `layer`. `last` is where it was drawn before: between
--- two ends as near as each other it stays at the one it is at.
-function CardIconsModel.clearOf(at: Vector2, layer: Vector2, boxes: { Rect }, last: Vector2?): Vector2
-	local low = Vector2.new(CardIconsModel.ARROW_MARGIN, CardIconsModel.ARROW_MARGIN)
-	local high = layer - low
-	at = Vector2.new(snap(at.X, low.X, high.X), snap(at.Y, low.Y, high.Y))
-	local ahead, there = slide(at, low, high, boxes, 1)
-	local back, thither = slide(at, low, high, boxes, -1)
-	if ahead == nil or back == nil then
-		return at
-	end
-	if last and (last - ahead).Magnitude < 1 then
-		there -= HOLD
-	elseif last and (last - back).Magnitude < 1 then
-		thither -= HOLD
-	end
-	return if there <= thither then ahead else back
-end
-
--- A transparency faded by `amount` (0 to 1) of FADE toward invisible.
+-- A transparency faded by `amount` (0 to 1) toward invisible.
 function CardIconsModel.faded(original: number, amount: number): number
-	return original + (1 - original) * CardIconsModel.FADE * amount
+	return original + (1 - original) * amount
 end
 
 return table.freeze(CardIconsModel)

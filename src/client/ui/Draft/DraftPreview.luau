@@ -59,6 +59,10 @@ local function dummy(folder: Folder, id: number, position: Vector3, color: strin
 	head.CFrame = CFrame.new(position + Vector3.new(0, 3.8, 0))
 	head.Parent = model
 	model.PrimaryPart = body
+	local humanoid = Instance.new("Humanoid") -- has the name, for the Leader's gold one
+	humanoid.DisplayName = NAMES[id] or model.Name
+	humanoid.RequiresNeck = false
+	humanoid.Parent = model
 	model.Parent = folder
 	return model
 end
@@ -141,8 +145,8 @@ local function run()
 	end)
 
 	CardBarController.start()
-	CardBarController.setSender(function(cardId: string)
-		print(`[DraftPreview] PlayCard {cardId} (not sent)`)
+	CardBarController.setSender(function(cardId: string, target: number?)
+		print(`[DraftPreview] PlayCard {cardId} {target or ""} (not sent)`)
 		-- shortcut: the first play of this id counts as the character card, enough for a preview
 		if cardId == CHARACTER_CARD and hasCharacter then
 			hasCharacter = false

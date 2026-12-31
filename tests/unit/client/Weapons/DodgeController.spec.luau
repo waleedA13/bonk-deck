@@ -3,7 +3,7 @@
 -- sideways speed off the body, so the ragdoll drops where it is instead of sliding on. Physics doesn't run in CI,
 -- so these check the stop rule, the push's removal and the velocities set; the slide itself is a Studio check.
 -- Humanoid.Died never fires in these runs (no humanoid stepping), so the Died path is checked in Studio.
--- The gun's dodge and the view's tilt start with the push, on the press.
+-- The gun's dodge, the view's tilt and the sound start with the push, on the press.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -12,6 +12,7 @@ local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local DodgeController = require(Client.Weapons.DodgeController)
 local DodgeLean = require(Client.Animation.DodgeLean)
+local Sfx = require(Client.sfx.Sfx)
 local Viewmodel = require(Client.vfx.Viewmodel.Viewmodel)
 
 local describe = JestGlobals.describe
@@ -58,6 +59,7 @@ describe("DodgeController.dash", function()
 			character:Destroy()
 			character = nil
 		end
+		Sfx.stop() -- the dodge is heard for real, and another spec would find this mixer
 	end)
 
 	it("pushes along the direction at dash speed with the capped force in Plane mode", function()
@@ -161,23 +163,27 @@ describe("DodgeController.dash", function()
 end)
 
 describe("DodgeController.dash on your own screen", function()
-	local realGun, realView = Viewmodel.dodge, DodgeLean.rollCamera
-	local gun: { Vector3 }, view: { Vector3 } = {}, {}
+	local realGun, realView, realPlay = Viewmodel.dodge, DodgeLean.rollCamera, Sfx.play
+	local gun: { Vector3 }, view: { Vector3 }, played: { string } = {}, {}, {}
 	local model: Model
 
 	beforeEach(function()
-		gun, view = {}, {}
+		gun, view, played = {}, {}, {}
 		Viewmodel.dodge = function(direction: Vector3)
 			table.insert(gun, direction)
 		end
 		DodgeLean.rollCamera = function(direction: Vector3)
 			table.insert(view, direction)
 		end
+		Sfx.play = function(name: string)
+			table.insert(played, name)
+			return true
+		end
 		model = Instance.new("Model")
 	end)
 
 	afterEach(function()
-		Viewmodel.dodge, DodgeLean.rollCamera = realGun, realView
+		Viewmodel.dodge, DodgeLean.rollCamera, Sfx.play = realGun, realView, realPlay
 		model:Destroy()
 	end)
 
@@ -199,10 +205,16 @@ describe("DodgeController.dash on your own screen", function()
 		expect(view).toEqual({ direction })
 	end)
 
-	it("starts neither on a body that is already ragdolled", function()
+	it("is heard with the push, once (#181)", function()
+		dash(Vector3.xAxis)
+		expect(played).toEqual({ "Dodge" })
+	end)
+
+	it("starts none of them on a body that is already ragdolled", function()
 		model:SetAttribute("Ragdolled", true)
 		dash(Vector3.xAxis)
 		expect(#gun).toBe(0)
 		expect(#view).toBe(0)
+		expect(#played).toBe(0)
 	end)
 end)

@@ -13,6 +13,11 @@ local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
 
 local made: { Instance } = {}
+-- The game's own, put back after each test: a fixed value there would hide a wrong one in the game.
+local gameIcon, timeScale = ShieldPopFx.CONFIG.icon, ShieldPopFx.CONFIG.timeScale
+-- Half its time: the effect and the wait for its end alike, so one that lasts too long still fails. A bare task.wait()
+-- follows each wait for an end: a slow server's last frame can be longer than all the room that is left.
+local HALF = 0.5
 
 local function fakeCharacter(): Model
 	local character = Instance.new("Model")
@@ -39,7 +44,7 @@ local function chipParent(): Folder
 end
 
 afterEach(function()
-	ShieldPopFx.CONFIG.icon = ""
+	ShieldPopFx.CONFIG.icon, ShieldPopFx.CONFIG.timeScale = gameIcon, timeScale
 	for _, thing in made do
 		if thing:IsA("Model") then
 			ShieldPopFx.clear(thing)
@@ -79,10 +84,12 @@ end)
 
 describe("ShieldPopFx on a character", function()
 	it("tracks the shield and keeps the body clear while it is up", function()
+		ShieldPopFx.CONFIG.timeScale = timeScale * HALF
 		local character = fakeCharacter()
 		ShieldPopFx.set(character, 30)
 		expect(ShieldPopFx.shieldLeft(character)).toBe(30)
-		task.wait(0.6)
+		task.wait(0.6 * HALF)
+		task.wait()
 		local flash = rootOf(character):FindFirstChild("ShieldFlash", true)
 		assert(flash and flash:IsA("Highlight"), "no flash")
 		expect(flash.Adornee).toBe(character)
@@ -173,7 +180,9 @@ describe("ShieldPopFx on a character", function()
 		expect(ShieldPopFx.shieldLeft(character)).toBe(6)
 		ShieldPopFx.set(character, 0, rootOf(character).Position, parent) -- the break lands the same frame
 		expect(ShieldPopFx.isActive(character)).toBe(false)
-		task.wait(ShieldPopFx.CONFIG.life + 0.6) -- let the shatter finish before the next test counts fragments
+		ShieldPopFx.CONFIG.timeScale = timeScale * 0.1 -- all checked: end the shatter, the next test counts fragments
+		task.wait(0.2)
+		task.wait()
 	end)
 
 	it("does not error when the body is already gone at the break", function()
@@ -185,6 +194,7 @@ describe("ShieldPopFx on a character", function()
 	end)
 
 	it("shatters into fragments once and cleans every one of them up", function()
+		ShieldPopFx.CONFIG.timeScale = timeScale * HALF
 		local character = fakeCharacter()
 		ShieldPopFx.set(character, 30)
 		ShieldPopFx.set(character, 0)
@@ -197,7 +207,8 @@ describe("ShieldPopFx on a character", function()
 			folders += if child.Name == "ShieldPopFxFragments" then 1 else 0
 		end
 		expect(folders).toBe(1)
-		task.wait(ShieldPopFx.CONFIG.life + 0.6)
+		task.wait((ShieldPopFx.CONFIG.life + 0.6) * HALF)
+		task.wait()
 		expect(workspace:FindFirstChild("ShieldPopFxFragments")).toBe(nil)
 		expect(rootOf(character):FindFirstChild("ShieldPopFxBreak")).toBe(nil)
 	end)
@@ -231,6 +242,7 @@ describe("ShieldPopFx on a character", function()
 			assert(mesh, "a shard without its mesh")
 			expect(table.find(ShieldPopFx.CONFIG.shardMeshes, mesh.MeshId) ~= nil).toBe(true)
 		end
+		expect(ShieldPopFx.CONFIG.settleAt).toBeLessThan(ShieldPopFx.CONFIG.life)
 		task.wait(ShieldPopFx.CONFIG.settleAt + 0.02) -- landed and flat, not yet faded
 		local ring = ShieldPopFx.CONFIG.landRadius
 		for _, shard in shards do
@@ -239,7 +251,8 @@ describe("ShieldPopFx on a character", function()
 			expect(out > ring.Min - 0.05 and out < ring.Max + 0.05).toBe(true)
 			expect(math.abs(position.Y - (here.Y - 3)) < 0.3).toBe(true)
 		end
-		task.wait(ShieldPopFx.CONFIG.life + 0.6)
+		task.wait(ShieldPopFx.CONFIG.life - ShieldPopFx.CONFIG.settleAt + 0.2)
+		task.wait()
 		expect(workspace:FindFirstChild("ShieldPopFxFragments")).toBe(nil)
 	end)
 

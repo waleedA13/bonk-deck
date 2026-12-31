@@ -30,7 +30,7 @@ export type Tier = {
 
 local Tiers: { [string]: Tier } = {
 	-- Starter pistol (#178): the smallest hit, under the Chicken Blaster in every number.
-	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "ChickenHit" },
+	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "PopperHit" },
 	-- Chicken Blaster: strength 0.3 to 0.45, seasoning only.
 	Light = { name = "Light", stop = 0.04, marker = 1.3, burst = 1, ring = false, shake = 0, sound = "ChickenHit" },
 	-- Noodle Sniper: strength 0.8 to 1.
@@ -57,10 +57,25 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
+-- The sound a gun's shot makes: yours, and everyone else's from where they stand (sfx/OtherGuns).
+HitFeel.FIRE_SOUND = table.freeze({
+	ChickenBlaster = "ChickenFire",
+	NoodleSniper = "NoodleFire",
+	StarterPistol = "PistolFire",
+} :: { [string]: string })
+
+-- The gun a shot came from: the one the caller names, else the `Weapon` attribute the server sets on you, else the
+-- starter pistol (#177).
+function HitFeel.shotWeapon(weaponId: string?, player: Instance?): string
+	local held = player and player:GetAttribute("Weapon")
+	return weaponId or (if typeof(held) == "string" then held else "StarterPistol")
+end
+
 HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 
 HitFeel.MY_VOLUME = 1
-HitFeel.OTHER_VOLUME = 0.55 -- other players' hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
+HitFeel.OTHER_VOLUME = 0.55 -- everyone else's hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
+HitFeel.HURT_SOUND = "BonkedYou" -- SoundManifest name (#181), over the hit sound of a hit you take
 
 function HitFeel.tier(weaponId: string?, boosted: boolean?): Tier
 	if boosted then
@@ -151,13 +166,19 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		stop = stop,
 		flash = mine and not hurt and not reducedMotion and HitFeel.allowFlash(budget, now),
 		shake = if hurt and not reducedMotion then tier.shake else 0,
-		volume = if mine or hurt then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
+		volume = if mine then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
 		headshot = headshot,
 		sparks = headshot and not hurt,
 		badge = headshot and hurt,
 		number = if mine and not hurt then HitFeel.damageText(payload.damage) else nil,
 		sting = if headshot then HitFeel.HEADSHOT_STING else nil,
 	}
+end
+
+-- Whether a hit makes a sound: when its burst is `shown` or it is about you, and only in the match (`inMatch`): the
+-- menu lies over one that goes on.
+function HitFeel.heard(plan: Plan, shown: boolean, inMatch: boolean): boolean
+	return inMatch and (shown or plan.marker or plan.hurt)
 end
 
 return HitFeel

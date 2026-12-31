@@ -20,6 +20,9 @@ export type Settings = {
 	memeMode: boolean, -- Meme Mode (#18): on by default (plan)
 }
 
+-- What a visit has counted so far (Analytics.Visit), and `at`, when its last server let go of the player (os.time).
+export type Visit = { at: number, matches: number, steps: { string }, events: { string } }
+
 export type PlayerData = {
 	schema: number,
 	level: number, -- 1 or more
@@ -39,10 +42,17 @@ export type PlayerData = {
 	-- The skin the player picked (#182): a skin id, or "" for no pick yet (then they wear the DefaultSkin). SkinService
 	-- checks it is still a skin they own first.
 	equippedSkin: string,
+	-- The shop item the player picked for each slot (#450): [slot] = item id, no entry for an empty slot. Who owns an item
+	-- is Roblox's to say and never saved; ShopService shows a pick only while they own it.
+	equippedShopItems: { [string]: string },
 	-- A match has paid this account (#330). While false, the next match the player takes part in pays them even
 	-- against bots only, and adds RewardConfig.FirstMatchPacks. DataService.awardMatch sets it in the same step as the
 	-- grant, so one save holds both.
 	firstMatchPaid: boolean,
+	-- In the save only while the player travels between the main place and the Practice Range (#24), so it has no default
+	-- in newTemplate. takeVisit checks it instead of validate: nothing in play reads it, so a bad one is dropped and never
+	-- keeps a player out.
+	visit: Visit?,
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -133,6 +143,7 @@ local function newTemplate(): PlayerData
 		packs = 0,
 		packPity = 0,
 		equippedSkin = "", -- added by #182 with no schema step: older saves get "" on their next load
+		equippedShopItems = {}, -- added by #450 the same way
 		firstMatchPaid = false,
 	}
 end
@@ -147,6 +158,12 @@ function ProfileSchema.isSkinId(value: unknown, allowEmpty: boolean?): boolean
 		return false
 	end
 	return allowEmpty == true or value ~= ""
+end
+
+-- Whether `slot` and `id` can be saved in `equippedShopItems` (#450): two names under the same limits as a skin id.
+-- Whether they are a real slot and item is ShopRules' question: a save may hold one from a newer version.
+function ProfileSchema.isShopPick(slot: unknown, id: unknown): boolean
+	return ProfileSchema.isSkinId(slot) and ProfileSchema.isSkinId(id)
 end
 
 -- A fresh copy of the defaults. Every player gets their own; there is no shared default table.
@@ -198,6 +215,18 @@ local function isArray(t: { [any]: any }): boolean
 		end
 	end
 	return n == #t
+end
+
+local function isStringList(value: any): boolean
+	if type(value) ~= "table" or not isArray(value) then
+		return false
+	end
+	for _, item in value do
+		if type(item) ~= "string" then
+			return false
+		end
+	end
+	return true
 end
 
 -- nil when `decks` is a list of { cards = list of card ids }, else why not. Rules are not checked: see deckFor.
@@ -266,6 +295,14 @@ local function validate(data: { [string]: any }): string?
 	if not ProfileSchema.isSkinId(data.equippedSkin, true) then
 		return "equippedSkin is not a skin id"
 	end
+	if type(data.equippedShopItems) ~= "table" then
+		return "equippedShopItems is not a table"
+	end
+	for slot, id in data.equippedShopItems do
+		if not ProfileSchema.isShopPick(slot, id) then
+			return "equippedShopItems has an entry that isn't [slot] = item id"
+		end
+	end
 	if type(data.firstMatchPaid) ~= "boolean" then
 		return "firstMatchPaid is not a boolean"
 	end
@@ -326,6 +363,24 @@ function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string, Ref
 		end
 	end
 	return true, (data :: any) :: PlayerData
+end
+
+-- Takes `data.visit` out of the save and returns it (#24): nil when there is none, when its shape is wrong, or when it is
+-- more than `maxAge` seconds old at `now` (the player quit on the way).
+function ProfileSchema.takeVisit(data: PlayerData, now: number, maxAge: number): Visit?
+	local visit = data.visit :: any
+	data.visit = nil
+	if
+		type(visit) ~= "table"
+		or not isWholeNumber(visit.at, 0)
+		or not isWholeNumber(visit.matches, 0)
+		or not isStringList(visit.steps)
+		or not isStringList(visit.events)
+		or now - visit.at > maxAge
+	then
+		return nil
+	end
+	return visit
 end
 
 return ProfileSchema

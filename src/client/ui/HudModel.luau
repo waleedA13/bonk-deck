@@ -42,7 +42,7 @@ HudModel.Sizes = table.freeze({
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
 	Margin = 8,
-	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
+	PopSide = 0.09, -- of the screen's width, from the crosshair to the card pop's left edge: past the crosshair box (0.08)
 })
 
 HudModel.PHONE_HEIGHT = 480 -- px; a shorter safe area is a phone (DraftModel.HAND_MIN_HEIGHT, which requires this file)
@@ -117,6 +117,19 @@ function HudModel.stormCountdown(phase: string, endsAt: number, now: number): nu
 		return nil
 	end
 	return HudModel.stormIn(endsAt, now)
+end
+
+-- Whether the storm starts closing in now: the seconds on its chip went from `before` to `after`. Not when you come in
+-- while it already runs (`before` is -1 until the chip has shown something), and not once you are out: with only bots
+-- left the round skips ahead (Config.Round.BotsOnlySeconds), so the storm starts a second after every knockout.
+function HudModel.stormBreaks(before: number?, after: number?, inRound: boolean): boolean
+	return inRound and after == 0 and before ~= nil and before > 0
+end
+
+-- Whether the storm just hurt you: your health fell while you are outside its circle. The server sends no hit for it.
+-- Not the loss that knocks you out, that one has its own sound.
+function HudModel.stormHurts(before: number, after: number, inStorm: boolean): boolean
+	return inStorm and after > 0 and after < before
 end
 
 HudModel.CARD_NAME_MAX = 24
@@ -294,6 +307,43 @@ function HudModel.scale(safeArea: Vector2): number
 	return math.clamp(short / HudModel.DESIGN_SHORT_SIDE, HudModel.MIN_SCALE, HudModel.MAX_SCALE)
 end
 
+-- Where the pieces round the timer sticker sit, in design px from the pill's top middle: the storm tag's middle, the
+-- win stars' left middle and the middle of the faces row. `face`: one headshot's size. `timer`: the sticker's height,
+-- its tilt, and how far down its digits sit from the middle.
+export type PillLayout = {
+	storm: Vector2,
+	wins: Vector2,
+	faces: Vector2,
+	face: number,
+	timer: { height: number, tilt: number, digits: number },
+}
+
+local PILL: PillLayout = {
+	storm = Vector2.new(64, 76),
+	wins = Vector2.new(-78, 76),
+	faces = Vector2.new(0, 108),
+	face = HudModel.Sizes.Face,
+	timer = { height = 58, tilt = -3, digits = 0 },
+}
+-- A 568 x 320 phone: the storm tag beside the round ribbon, the faces and the stars on one line. The stars go right:
+-- the draft's cards, which hide the left end, come when the faces are gone and the stars still count. The sticker is
+-- shorter and straighter, so its shadow stays off the faces; its digits keep their size and place.
+local PILL_SHORT: PillLayout = {
+	storm = Vector2.new(68, 8),
+	wins = Vector2.new(50, 83), -- the font draws a star 3 px low in its line
+	faces = Vector2.new(-43, 86),
+	face = 24,
+	timer = { height = 47, tilt = -1, digits = 6 },
+}
+
+HudModel.CROSSHAIR_ROOM = 21 -- px free above the screen's middle: half the phone crosshair (12.5) and 8 of air
+
+-- `middle`: the screen's middle, where the crosshair is, in px from the safe area's top.
+function HudModel.pillLayout(middle: number, scale: number): PillLayout
+	local bottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * scale
+	return if bottom > middle - HudModel.CROSSHAIR_ROOM then PILL_SHORT else PILL
+end
+
 local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth of it, UiKit.card) hold MinText
 
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
@@ -303,9 +353,13 @@ local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth o
 function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
-	local x, y = safeArea.X / 2 + sizes.PopGap * s, (safeArea.Y - height) / 2
+	local x, y = safeArea.X * (0.5 + sizes.PopSide), (safeArea.Y - height) / 2
+	local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
+	local aim = buttons.Aim
+	if x + width > aim.center.X - aim.size / 2 then
+		y = math.min(y, aim.center.Y - aim.size / 2 - height) -- a small tablet: higher, off the aim button
+	end
 	if y < sizes.Pill.Y * s + 2 * margin then
-		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2
 		local highest = TouchLayout.highest(buttons)
 		local wall = highest.center.X - highest.size / 2

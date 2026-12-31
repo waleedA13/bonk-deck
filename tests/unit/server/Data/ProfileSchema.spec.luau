@@ -44,6 +44,7 @@ describe("ProfileSchema.template", function()
 			packs = 0,
 			packPity = 0,
 			equippedSkin = "",
+			equippedShopItems = {},
 			firstMatchPaid = false,
 		})
 		expect(ProfileSchema.CURRENT).toBe(5)
@@ -153,6 +154,7 @@ describe("ProfileSchema.prepare", function()
 			packs = 3, -- one pack for each level gained before packs existed (#107)
 			packPity = 0,
 			equippedSkin = "", -- no pick yet (#182)
+			equippedShopItems = {},
 			firstMatchPaid = true, -- level 4: a match was paid before (#330)
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
@@ -529,6 +531,56 @@ describe("ProfileSchema equipped skin (#182)", function()
 	end)
 end)
 
+describe("ProfileSchema equipped shop items (#450)", function()
+	it("loads a save of every schema so far without the field as nothing equipped, and changes nothing else", function()
+		for schema = 1, 5 do
+			local raw = { schema = schema, level = 3, xp = 5, brainCells = 12, equippedSkin = "CapyBaraBa" }
+			local before = ProfileSchema.copy(raw)
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(`{schema} ok={ok}`).toBe(`{schema} ok=true`)
+			local data = result :: ProfileSchema.PlayerData
+			expect(data.equippedShopItems).toEqual({})
+			expect({ data.level, data.xp, data.brainCells }).toEqual({ 3, 5, 12 })
+			expect(data.equippedSkin).toBe("CapyBaraBa")
+			expect(raw).toEqual(before)
+		end
+	end)
+
+	it("keeps the saved picks as they are, one from a newer version too", function()
+		local picks = { KnockoutEffect = "PopQuiz", FutureSlot = "FutureItem" }
+		local ok, result = ProfileSchema.prepare({ schema = 5, equippedShopItems = picks })
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).equippedShopItems).toEqual(picks)
+	end)
+
+	it(
+		"needs no new schema: a server keeps a field it doesn't know, so one from before the shop keeps the picks",
+		function()
+			expect(ProfileSchema.CURRENT).toBe(5)
+			local ok, result = ProfileSchema.prepare({ schema = 5, fromANewerServer = { WinCrown = "BigCheese" } })
+			expect(ok).toBe(true)
+			expect((result :: any).fromANewerServer).toEqual({ WinCrown = "BigCheese" })
+		end
+	)
+
+	it("refuses picks that aren't [slot] = item id instead of overwriting them", function()
+		local bad: { any } = {
+			5,
+			"PopQuiz",
+			{ "PopQuiz" },
+			{ KnockoutEffect = 5 },
+			{ KnockoutEffect = "" },
+			{ KnockoutEffect = string.rep("a", 65) },
+			{ [string.rep("a", 65)] = "PopQuiz" },
+			{ KnockoutEffect = "\255" },
+		}
+		for i, value in bad do
+			local ok, _, kind = ProfileSchema.prepare({ schema = 5, equippedShopItems = value })
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
+	end)
+end)
+
 describe("ProfileSchema first match paid (#330)", function()
 	-- XP comes only from match pay and is never taken away, so XP or a level above 1 means a match was paid before.
 	local function paidAfter(raw: { [string]: any }): boolean
@@ -572,6 +624,51 @@ describe("ProfileSchema first match paid (#330)", function()
 		for i, raw in bad do
 			local ok, _, kind = ProfileSchema.prepare(raw)
 			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
+	end)
+end)
+
+-- The counts of a visit that is between two servers (#24). Not in the template: a save has it only then. Nothing in play
+-- reads it, so a bad one is dropped and never keeps a player out.
+describe("ProfileSchema.takeVisit (#24)", function()
+	local function load(visit: any): ProfileSchema.PlayerData
+		local ok, result = ProfileSchema.prepare({ schema = 5, level = 2, xp = 10, visit = visit })
+		expect(ok).toBe(true)
+		return result :: ProfileSchema.PlayerData
+	end
+
+	it("takes the visit out of the save", function()
+		local data = load({ at = 100, matches = 1, steps = { "Joined" }, events = {} })
+		local visit = ProfileSchema.takeVisit(data, 130, 60)
+		expect(visit).toEqual({ at = 100, matches = 1, steps = { "Joined" }, events = {} })
+		expect(data.visit).toBe(nil)
+		expect(ProfileSchema.takeVisit(data, 130, 60)).toBe(nil)
+	end)
+
+	it("gives nothing for a save without one, and for one that is too old", function()
+		expect(ProfileSchema.takeVisit(load(nil), 130, 60)).toBe(nil)
+		local old = load({ at = 69, matches = 1, steps = { "Joined" }, events = {} })
+		expect(ProfileSchema.takeVisit(old, 130, 60)).toBe(nil)
+		expect(old.visit).toBe(nil)
+	end)
+
+	it("drops a visit of the wrong shape and still loads the save", function()
+		local bad: { any } = {
+			"Joined",
+			{},
+			{ at = 100, matches = 1, steps = { "Joined" } },
+			{ at = "100", matches = 1, steps = {}, events = {} },
+			{ at = 100, matches = -1, steps = {}, events = {} },
+			{ at = 100, matches = 0 / 0, steps = {}, events = {} },
+			{ at = 100, matches = 1, steps = "Joined", events = {} },
+			{ at = 100, matches = 1, steps = { Joined = true }, events = {} },
+			{ at = 100, matches = 1, steps = {}, events = { 5 } },
+		}
+		for i, visit in bad do
+			local data = load(visit)
+			expect(`{i} {ProfileSchema.takeVisit(data, 100, 60)}`).toBe(`{i} nil`)
+			expect(data.visit).toBe(nil)
+			expect(data.level).toBe(2)
 		end
 	end)
 end)
