@@ -57,6 +57,7 @@ describe("Music", function()
 	end
 
 	local function waitForFade()
+		expect(fade.Time).toBeLessThan(1.8) -- the game's own: in this shorter wait a far too long one would go unseen
 		task.wait(SECONDS * 1.25)
 		task.wait() -- a slow server's last frame can be longer than that quarter: let the fade see it too
 	end
