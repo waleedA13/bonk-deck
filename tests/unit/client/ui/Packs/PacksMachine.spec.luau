@@ -142,7 +142,7 @@ describe("the pack's frame", function()
 	end)
 
 	it("lets the torn pack go with its strip, or a tablet shows it cut off below the stage", function()
-		for _, reducedMotion in { false, true } do -- reduced motion shows no wide frame
+		for _, reducedMotion in { false, true } do
 			local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
 			local function frameAt(t: number): Instance?
 				PacksMachine.draw(
@@ -155,7 +155,8 @@ describe("the pack's frame", function()
 				return machine.body.part.Parent
 			end
 			expect(frameAt(1.8)).toBe(machine.flight)
-			expect(frameAt(2.1)).toBe(if reducedMotion then machine.flight else machine.loose)
+			expect(frameAt(2.1)).toBe(machine.loose)
+			expect(machine.loose.Visible).toBe(true)
 			expect(frameAt(1.2)).toBe(machine.flight) -- the next pack
 		end
 	end)

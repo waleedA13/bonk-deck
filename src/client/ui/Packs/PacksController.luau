@@ -192,7 +192,7 @@ function PacksController.frame()
 		return
 	end
 	local left, phase = untilFight(now), Workspace:GetAttribute("RoundPhase")
-	-- the phase, not `left`: a phase's end may arrive a frame after it, and closed a running opening
+	-- the phase, not `left`: a phase's end may arrive a frame after it, and could close a running opening
 	if (phase ~= "MatchEnd" and phase ~= "Intermission") or PacksScreen.shown(s, "MainMenu") then
 		PacksScreen.hide(s) -- a pack that still opens is saved, its cards are in the deck
 		return

@@ -1,7 +1,7 @@
 --!strict
 -- The pack screen's 3D half (#111): the vending machine and the pack that flies out of it, each in a ViewportFrame that
--- fills the 1920 x 1080 stage. It tears open in the middle of the screen, and its torn-off strip flies on in a frame that
--- covers the whole screen. Flat lit, because the drawing carries its own light; the shards of a Goated reveal are lit
+-- fills the 1920 x 1080 stage. It tears open in the middle of the screen, and both halves fly on in a frame that covers
+-- the whole screen. Flat lit, because the drawing carries its own light; the shards of a Goated reveal are lit
 -- from one side, so their facets show.
 -- PacksScreen passes the timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
@@ -19,7 +19,7 @@ type Shard = { top: BasePart, tip: BasePart }
 export type Machine = {
 	view: ViewportFrame,
 	flight: ViewportFrame,
-	loose: ViewportFrame, -- the strip, once it is torn off
+	loose: ViewportFrame, -- both halves of the pack, once it is torn
 	pieces: { [string]: Piece },
 	hanging: { Piece },
 	dropped: { Piece }, -- the pack and its outline, in the tray
@@ -32,8 +32,8 @@ export type Machine = {
 
 local STAGE = Vector2.new(1920, 1080)
 local PX = 146 -- design px per stud, where the machine stands. Its own frame cuts off a bigger one
--- In stages, for what flies out of the stage: a phone or a tablet shows more than that, and a frame cuts off the rest. Not
--- for the pack: a bigger frame may be drawn less sharp.
+-- In stages, for what flies out of the stage: a phone or a tablet shows more than that, and a frame cuts off the rest. The
+-- pack only gets it once it tears: a bigger frame may be drawn less sharp.
 local WIDE = Vector2.new(1.75, 1.5)
 local FEET = Vector2.new(490, 963)
 local FOV = 15 -- narrow, so the machine keeps its drawn shape off centre
@@ -232,9 +232,9 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 	-- Past 46 px the strip is torn off and flies away. Reduced motion: it is just gone.
 	local off = strip ~= nil and strip.x > 46
 	machine.flight.Visible = fly ~= nil
-	machine.loose.Visible = off and not reducedMotion
+	machine.loose.Visible = off
 	-- Both halves go to the wide frame then: a tablet shows more below the stage too.
-	local home = if machine.loose.Visible then machine.loose else machine.flight
+	local home = if off then machine.loose else machine.flight
 	machine.strip.part.Parent, machine.body.part.Parent = home, home
 	machine.strip.part.Transparency = if strip and not (reducedMotion and off) then 0 else 1
 	local hold, scale = CFrame.new(world(TORN.X, TORN.Y)), Vector3.one * HELD -- the strip hangs on this
