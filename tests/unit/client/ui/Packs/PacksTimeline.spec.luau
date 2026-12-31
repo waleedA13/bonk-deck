@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
+local PacksModel = require(Packs.PacksModel)
 local PacksTimeline = require(Packs.PacksTimeline)
 local PacksTiming = require(Packs.PacksTiming)
 
@@ -149,6 +150,7 @@ describe("the pack's rip", function()
 				local card = assert(poses[`Spread{i}`], "card shows")
 				expect(math.abs(card.x - (i - 2) * 552) < 1 and math.abs(card.y) < 1).toBe(true)
 				expect(math.abs(card.sx - 0.82) < 0.01 and card.transparency < 0.01).toBe(true)
+				expect(math.abs(card.rotation - PacksModel.LEAN[i]) < 0.1).toBe(true) -- thrown down, not lined up
 			end
 		end
 	end)
@@ -163,6 +165,28 @@ describe("the pack's rip", function()
 					local poses = PacksTimeline.sample(rows, r.t0, 0)
 					expect(poses.PackFly.sx > 1.3 * poses.PackFly.sy).toBe(true)
 					expect(math.abs(poses.ShakeRoot.y) >= 5).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("hides the torn pack behind one big light, and has it gone a quarter second after", function()
+		for name in VENDS do
+			local rows = (PacksTiming :: any)[name] :: { PacksTiming.Row }
+			local burst = first(rows, "Bits")
+			for t = burst, burst + 0.045, 0.005 do -- 3 frames at 60 a second
+				local light = PacksTimeline.sample(rows, t, 0).WhiteFlash
+				expect(light ~= nil and light.transparency <= 0.2 and light.tint == nil).toBe(true)
+			end
+			expect(PacksTimeline.sample(rows, burst + 0.26, 0).PackFly).toBeNil()
+		end
+	end)
+
+	it("lets its light fade in a colour: white fading over a dark room is grey", function()
+		for _, name in { "VendMid", "VendBased", "VendGoated", "FlipGoated", "FlipGoatedQuick" } do
+			for _, r in (PacksTiming :: any)[name] :: { PacksTiming.Row } do
+				if r.layer == "WhiteFlash" and r.a1 > r.a0 then
+					expect(r.tint).never.toBeNil()
 				end
 			end
 		end
