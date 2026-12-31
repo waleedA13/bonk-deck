@@ -57,7 +57,7 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
--- The sound your own shot makes.
+-- The sound a gun's shot makes: yours, and everyone else's from where they stand (sfx/OtherGuns).
 HitFeel.FIRE_SOUND = table.freeze({
 	ChickenBlaster = "ChickenFire",
 	NoodleSniper = "NoodleFire",

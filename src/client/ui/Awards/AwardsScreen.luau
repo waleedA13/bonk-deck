@@ -387,13 +387,14 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
-	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection.
+	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection. Quiet: `again` clicks for a press it
+	-- takes, and the pack machine has its own button sound.
 	self._play = UiKit.button("Play", root, "", "Primary", function()
 		self:again()
-	end)
+	end, true)
 	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
 		self:open()
-	end)
+	end, true)
 	pack.BackgroundColor3 = PUNCH
 	local edge = pack:FindFirstChildOfClass("UIStroke")
 	if edge then
@@ -1493,6 +1494,7 @@ end
 function AwardsScreen.again(self: AwardsScreen)
 	if not self._joined and self:_ready() then
 		self._joined = true
+		self.play("MenuPress")
 		drawPlay(self._play, true, self._unit)
 		if not self.reducedMotion then
 			local scale = scaleOf(self._play:FindFirstChild("Face") :: Frame)
