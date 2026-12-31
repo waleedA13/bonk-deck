@@ -49,6 +49,7 @@ describe("ShopItems.List", function()
 	end)
 
 	it("is frozen, so no code can change what is for sale", function()
+		expect(table.isfrozen(ShopItems)).toBe(true)
 		expect(table.isfrozen(ShopItems.List)).toBe(true)
 		for _, entry in ShopItems.List do
 			expect(table.isfrozen(entry)).toBe(true)
@@ -95,6 +96,20 @@ describe("ShopItems.equippedBy", function()
 		player:SetAttribute(ShopItems.attribute("KnockoutEffect"), "PopQuiz")
 		expect(ShopItems.equippedBy(player, "KnockoutEffect")).toBe("PopQuiz")
 		expect(ShopItems.equippedBy(player, "WinCrown")).toBe(nil)
+		player:Destroy()
+	end)
+
+	it("keeps the slots apart: one item in each, all at the same time", function()
+		expect(ShopItems.attribute("KnockoutEffect")).toBe("ShopKnockoutEffect")
+		expect(ShopItems.attribute("WinCrown")).toBe("ShopWinCrown")
+		expect(ShopItems.attribute("LobbyPortrait")).toBe("ShopLobbyPortrait")
+		local player = Instance.new("Folder")
+		for _, entry in ShopItems.List do
+			player:SetAttribute(ShopItems.attribute(entry.slot), entry.id)
+		end
+		for _, entry in ShopItems.List do
+			expect(ShopItems.equippedBy(player, entry.slot)).toBe(entry.id)
+		end
 		player:Destroy()
 	end)
 

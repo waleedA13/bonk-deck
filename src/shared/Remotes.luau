@@ -249,15 +249,19 @@ return table.freeze({
 	-- Shop (#450) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.ShopStatePayload). Which shop items that player owns ("Unknown" while Roblox hasn't
-	-- answered) and which are equipped. Sent when their save has loaded, each time an ownership check changes something,
-	-- and as the answer to every EquipShopItem under the rate limit. Before the first one, nothing is known: the page
-	-- waits. What the others see comes from Player attributes instead (Shop.ShopItems.equippedBy). Clients never fire it.
+	-- answered) and which are equipped. Sent when their save has loaded, each time an item's state changes, and as the
+	-- answer to every EquipShopItem under the rate limit. Before the first one, nothing is known: the page waits.
+	-- After a purchase prompt: bought sends "Unknown" at once, then the result once Roblox confirms it. Cancelled sends
+	-- nothing, unless Roblox says they own it already. So on PromptGamePassPurchaseFinished with true the page takes BUY
+	-- away itself and goes by the next ShopState; with false it leaves everything as it was.
+	-- What the others see comes from Player attributes instead (Shop.ShopItems.equippedBy). Clients never fire it.
 	ShopState = remoteEvent("ShopState"),
 
 	-- Client to server: (Types.EquipShopItemPayload). "Equip this item" or "take it off". The server rate limits it (4 a
 	-- second), parses it strictly (exactly { itemId, equip }), then checks the item is in the list, that the save is
 	-- loaded and, to equip, that the player owns it by its own check with Roblox. It saves the pick, sets the slot's
-	-- Player attribute and answers with ShopState, a refusal too, so the page always shows what the server holds.
+	-- Player attribute and answers with ShopState, a refusal too, so the page always shows what the server holds. No
+	-- answer to a request over the limit or before the save has loaded: the page keeps showing the last ShopState.
 	-- Buying has no remote: the page opens Roblox's own prompt, and the server confirms the purchase with Roblox.
 	EquipShopItem = remoteEvent("EquipShopItem"),
 

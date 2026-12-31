@@ -47,7 +47,8 @@ function ShopItems.get(id: unknown): Item?
 end
 
 -- The item's pass in an experience (game.GameId): what the page asks the price of and prompts. nil: not for sale here.
--- Universe 0 is a place file that was never published, which only Studio opens: it uses Test's passes.
+-- Universe 0 is a place file that was never published, which only Studio opens: it gets Test's ids, so the page has
+-- something to ask Roblox about. Whether a test purchase works there is not tried yet; it should in the Test place.
 function ShopItems.passId(entry: Item, universeId: number): number?
 	local id = entry.passIds[if universeId == 0 then TEST else universeId]
 	return if id and id ~= 0 then id else nil
@@ -65,4 +66,4 @@ function ShopItems.equippedBy(player: Instance?, slot: Types.ShopSlot): Types.Sh
 	return if entry and entry.slot == slot then entry.id else nil
 end
 
-return ShopItems
+return table.freeze(ShopItems)
