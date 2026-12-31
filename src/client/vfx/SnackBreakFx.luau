@@ -1,0 +1,382 @@
+--!strict
+-- Snack Break (#207) while it heals. Somebody else: a biscuit comes up beside their free arm, gets a bite and a heart
+-- pops out, a new one every second. You, or whoever you look out of: one flash of green round the screen, then the
+-- biscuit at the bottom edge, bitten on the very frame your health comes.
+--   * Looks only: the server's `Healing` (a player's own, a bot's on its model) says when, and only for holders of the
+--     card: another card heals too. All of it is gone in the frame it stops.
+--   * No models yet, or they can't load: nothing shows, the card works the same.
+--   * CardActiveFx says who holds it. Nothing runs while nobody does.
+-- SnackBreakLook holds the times and places. The models: tools/art/cards/snack_break.py
+-- Spec: tests/unit/client/vfx/SnackBreakFx.spec.luau
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
+local Fighters = require(script.Parent.Parent.Fighters)
+local Spectate = require(script.Parent.Parent.Camera.Spectate)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local CardFxModel = require(script.Parent.CardFxModel)
+local MeshArt = require(script.Parent.MeshArt)
+local ScreenEdge = require(script.Parent.ScreenEdge)
+local SnackBreakLook = require(script.Parent.SnackBreakLook)
+
+local SnackBreakFx = {}
+
+SnackBreakFx.FOLDER = "SnackBreakFx"
+-- Our own models, one wide each. "" until they are uploaded.
+SnackBreakFx.Art = {
+	Biscuit = { mesh = "", picture = "" },
+	Bitten = { mesh = "", picture = "" },
+	Heart = { mesh = "", picture = "" },
+	Glint = { mesh = "", picture = "" },
+	Crumb = { mesh = "", picture = "" },
+} :: { [string]: MeshArt.Art }
+
+local CARD = "SnackBreak"
+-- Of a mesh, from the point both biscuits share: without it the biscuit jumps when it is bitten
+local MIDDLE: { [string]: Vector3 } = {
+	Bitten = Vector3.new(0.001, -0.117, 0.005),
+	Heart = Vector3.new(0, -0.031, 0),
+}
+local CRUMBS: { [string]: Color3 } = {
+	CrumbPink = Color3.fromRGB(255, 98, 180),
+	CrumbGold = Color3.fromRGB(237, 165, 80),
+	CrumbCream = Color3.fromRGB(255, 227, 166),
+}
+local STEP, APART = 1.5, 0.25 -- health in one of the server's steps; seconds two of them are apart at least
+local BESIDE, GROWS = Vector3.new(-1.42, 0, -1.05), 0.45 -- studs from the root; further out as it grows with the distance
+local CHEST = 1.3 -- studs, the chest that fits
+local TILT = CFrame.Angles(math.rad(-10), math.rad(14), 0) -- shows how thick it is
+local FAR = 24 -- studs: no crumbs from here on
+local STILL = { { name = "Bitten", x = 0, y = 0, size = 1, turn = 0, fade = 0 } }
+local TALL, AWAY = 2.4, 8 -- your own: what its picture shows, in biscuits; how far off its camera is
+local OWN = 0.18 -- your biscuit's width, of the screen's height
+
+export type View = {
+	eye: Vector3,
+	mine: number?, -- whose eyes you look out of
+	screen: Instance?,
+	calm: boolean,
+	few: boolean, -- a phone: no crumbs from others
+}
+type Snack = {
+	health: number,
+	from: number?, -- since when it heals
+	short: boolean, -- nothing left to heal after the first step
+	steps: number,
+	stepAt: number,
+	up: number, -- your own biscuit: when it came, when it was bitten
+	bitten: number?,
+	facing: CFrame,
+	parts: { [string]: BasePart },
+}
+
+local snacks: { [number]: Snack } = {} -- by whoever holds the card
+local models: { [string]: BasePart }? = nil
+local loading = false
+local folder: Folder? = nil
+local plate: { gui: ScreenGui, view: ViewportFrame, parts: { [string]: BasePart } }? = nil -- your own biscuit
+local flash: { of: number, from: number }? = nil
+local running: RBXScriptConnection? = nil
+
+local function draw(
+	parts: { [string]: BasePart },
+	parent: Instance,
+	pieces: { SnackBreakLook.Piece },
+	at: CFrame,
+	wide: number,
+	side: number
+)
+	local used: { [string]: boolean } = {}
+	for _, piece in pieces do
+		local name = piece.name
+		local model = (models :: { [string]: BasePart })[if CRUMBS[name] then "Crumb" else name]
+		local part = parts[name] or model:Clone()
+		if parts[name] ~= part then
+			part.Name = name
+			part.Color = CRUMBS[name] or part.Color
+			part.Parent = parent
+			parts[name] = part
+		end
+		used[name] = true
+		local size = math.max(piece.size, 0.01) * wide
+		local turn = piece.turn * side
+		local front = 0 -- the bite's small pieces are in front of the biscuit
+		local tilt = CFrame.identity
+		if name == "Biscuit" or name == "Bitten" then
+			tilt = TILT
+			turn += if side < 0 and name == "Bitten" then 90 else 0 -- a cross looks the same, but the bite is on the other side
+		elseif name ~= "Heart" then
+			front = 0.25
+		end
+		part.Size = model.Size * size
+		part.CFrame = at
+			* CFrame.new(piece.x * side * wide, piece.y * wide, front * wide)
+			* tilt
+			* CFrame.Angles(0, 0, math.rad(turn))
+			* CFrame.new((MIDDLE[name] or Vector3.zero) * size)
+		part.Transparency = piece.fade
+	end
+	for name, part in parts do
+		if not used[name] then
+			part.Transparency = 1
+		end
+	end
+end
+
+local function clear(parts: { [string]: BasePart })
+	for _, part in parts do
+		part:Destroy()
+	end
+	table.clear(parts)
+end
+
+local function takePlate()
+	if plate then
+		plate.gui:Destroy()
+		plate = nil
+	end
+end
+
+-- One picture at the bottom edge, left of the gun. On touch nearer to the middle of the stick and the weapons.
+local function setPlate(parent: Instance): { gui: ScreenGui, view: ViewportFrame, parts: { [string]: BasePart } }
+	if plate and plate.gui.Parent == parent then
+		return plate
+	end
+	takePlate()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "BonkSnack"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 1 -- under the HUD
+	local view = Instance.new("ViewportFrame")
+	view.AnchorPoint = Vector2.new(0.5, 0.5)
+	view.Position =
+		UDim2.fromScale(if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.31 else 0.535, 0.89)
+	view.Size = UDim2.fromScale(OWN * TALL, OWN * TALL)
+	view.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	view.BackgroundTransparency = 1
+	view.Active = false
+	view.Interactable = false
+	view.Ambient = Color3.new(1, 1, 1) -- the light is in the models' colours
+	view.LightColor = Color3.new(0, 0, 0)
+	local camera = Instance.new("Camera")
+	camera.CFrame = CFrame.new(0, 0, AWAY)
+	camera.FieldOfView = 2 * math.deg(math.atan(TALL / 2 / AWAY))
+	camera.Parent = view
+	view.CurrentCamera = camera
+	view.Parent = gui
+	gui.Parent = parent
+	local made = { gui = gui, view = view, parts = {} }
+	plate = made
+	return made
+end
+
+-- Counts the steps of health. True in the frame of a bite: every second one.
+local function follow(snack: Snack, healing: boolean, humanoid: Humanoid?, now: number): boolean
+	local health = if humanoid then humanoid.Health else 0
+	local raised = health > snack.health
+	snack.health = health
+	if not healing or humanoid == nil then
+		snack.from = nil
+		return false
+	elseif snack.from == nil then
+		snack.from, snack.stepAt, snack.up = now, now, now
+		snack.steps, snack.bitten = 1, nil
+		snack.short = humanoid.MaxHealth - health <= STEP
+		return false
+	end
+	if snack.bitten and now - snack.bitten >= SnackBreakLook.LOOP - SnackBreakLook.BITE then
+		snack.up, snack.bitten = now, nil
+	end
+	if raised and now - snack.stepAt >= APART then
+		snack.stepAt = now
+		snack.steps += 1
+		if snack.steps % 2 == 0 and not snack.short then
+			snack.bitten = now
+			return true
+		end
+	end
+	return false
+end
+
+local function drawOther(snack: Snack, body: Model, root: BasePart, now: number, view: View, home: Folder)
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	-- Not round and round with a body that slipped on a banana
+	if
+		look.Magnitude > 0.01
+		and not SpinRules.isSpinning(body:GetAttribute("SpinEndsAt"), Workspace:GetServerTimeNow())
+	then
+		snack.facing = CFrame.lookAlong(Vector3.zero, look)
+	end
+	local distance = (root.Position - view.eye).Magnitude
+	local chest = body:FindFirstChild("UpperTorso")
+	local wide = SnackBreakLook.wide(distance)
+	local out = GROWS * (wide / SnackBreakLook.wide(0) - 1)
+		+ (if chest and chest:IsA("BasePart") then math.max(chest.Size.X - CHEST, 0) / 2 else 0)
+	local at = root.Position + snack.facing * (BESIDE - Vector3.xAxis * out)
+	local frame = CFrame.lookAt(at, at * 2 - view.eye) -- its front, +Z, to you
+	local t = now - (snack.from :: number) - SnackBreakLook.WAIT
+	local pieces = if view.calm
+		then STILL
+		elseif t < 0 then {}
+		else SnackBreakLook.pieces(t % SnackBreakLook.LOOP, SnackBreakLook.HIP / wide, view.few or distance > FAR)
+	-- Seen from behind, away from the body is to the left
+	local side = if frame.RightVector:Dot(snack.facing.RightVector) <= 0 then 1 else -1
+	draw(snack.parts, home, pieces, frame, wide, side)
+end
+
+local function drawEdge(now: number, view: View)
+	local level = if flash and flash.of == view.mine and not view.calm then SnackBreakLook.edge(now - flash.from) else 0
+	if flash and level <= 0 and now > flash.from then
+		flash = nil
+	end
+	ScreenEdge.glow(view.screen, level, SnackBreakLook.EDGE)
+end
+
+-- One frame. True when the biscuit on your own screen was bitten in it.
+function SnackBreakFx.step(now: number, view: View): boolean
+	local bots = Fighters.bots()
+	local bite, own = false, false
+	for id, snack in snacks do
+		local player = Players:GetPlayerByUserId(id)
+		local body = if player then player.Character else bots[id]
+		local humanoid = if body then body:FindFirstChildOfClass("Humanoid") else nil
+		local root = if body then body:FindFirstChild("HumanoidRootPart") else nil
+		local signal = if player
+			then player:GetAttribute("Healing")
+			elseif body then body:GetAttribute("Healing")
+			else nil
+		local healing = signal == true and humanoid ~= nil and humanoid.Health > 0
+		local before = snack.from
+		local bitten = follow(snack, healing, humanoid, now)
+		local mine = id == view.mine
+		if mine and before == nil and snack.from then
+			flash = { of = id, from = now }
+		elseif mine and snack.from == nil then
+			flash = nil
+		end
+		local home = folder
+		if models == nil or home == nil then
+			continue
+		elseif mine and snack.from and not snack.short and view.screen then
+			local set = setPlate(view.screen)
+			local t = SnackBreakLook.mine(now - snack.up, if snack.bitten then now - snack.bitten else nil)
+			local pieces = if view.calm then STILL else SnackBreakLook.pieces(t, 0, false)
+			for i = #pieces, 1, -1 do
+				if pieces[i].name == "Heart" or pieces[i].name == "Glint" then
+					table.remove(pieces, i) -- your heart is the one on your health bar
+				end
+			end
+			draw(set.parts, set.view, pieces, CFrame.identity, 1, 1)
+			own, bite = true, bitten
+		end
+		if not mine and snack.from and not snack.short and body and root and root:IsA("BasePart") then
+			drawOther(snack, body, root, now, view, home)
+		else
+			clear(snack.parts)
+		end
+	end
+	if not own then
+		takePlate()
+	end
+	drawEdge(now, view)
+	return bite
+end
+
+local function run()
+	local camera, me = Workspace.CurrentCamera, Players.LocalPlayer
+	if camera == nil then
+		return
+	end
+	local watched = Spectate.watched()
+	local bite = SnackBreakFx.step(os.clock(), {
+		eye = camera.CFrame.Position,
+		mine = watched or me.UserId,
+		screen = me:FindFirstChildOfClass("PlayerGui"),
+		calm = GuiService.ReducedMotionEnabled,
+		few = UserInputService.PreferredInput == Enum.PreferredInput.Touch,
+	})
+	if bite and watched == nil then
+		Sfx.play("SnackBite")
+	end
+end
+
+-- `makeModel` and `drawOnce`: only for the spec.
+function SnackBreakFx.load(makeModel: MeshArt.Make?, drawOnce: MeshArt.DrawOnce?)
+	if models or loading or (makeModel == nil and SnackBreakFx.Art.Biscuit.mesh == "") then
+		return
+	end
+	loading = true
+	task.spawn(function()
+		models = MeshArt.load(SnackBreakFx.Art, makeModel, drawOnce)
+		loading = false
+	end)
+end
+
+local function forget(id: number)
+	clear(snacks[id].parts)
+	snacks[id] = nil
+end
+
+-- Whoever holds the card, now that somebody's cards changed.
+function SnackBreakFx.refresh(cards: CardFxModel.State)
+	for id in snacks do
+		if not CardFxModel.holds(cards, id, CARD) then
+			forget(id)
+		end
+	end
+	for id in cards.held do
+		if snacks[id] == nil and CardFxModel.holds(cards, id, CARD) then
+			snacks[id] = {
+				health = math.huge,
+				short = false,
+				steps = 0,
+				stepAt = 0,
+				up = 0,
+				facing = CFrame.identity,
+				parts = {},
+			}
+		end
+	end
+	if next(snacks) == nil then
+		SnackBreakFx.stop()
+		return
+	end
+	SnackBreakFx.load()
+	if folder == nil then
+		local made = Instance.new("Folder")
+		made.Name = SnackBreakFx.FOLDER
+		made.Parent = Workspace
+		folder = made
+	end
+	-- RenderStepped exists only on a client; specs run on a server and call step()
+	if running == nil and RunService:IsClient() then
+		running = RunService.RenderStepped:Connect(run)
+	end
+end
+
+-- The models stay: the next match has holders again.
+function SnackBreakFx.stop()
+	if running then
+		running:Disconnect()
+		running = nil
+	end
+	for id in snacks do
+		forget(id)
+	end
+	if folder then
+		folder:Destroy()
+		folder = nil
+	end
+	takePlate()
+	flash = nil
+	ScreenEdge.glow(nil, 0, SnackBreakLook.EDGE)
+end
+
+return SnackBreakFx
