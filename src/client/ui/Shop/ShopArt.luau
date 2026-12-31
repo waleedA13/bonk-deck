@@ -1,37 +1,67 @@
 --!strict
--- The shop's own pictures: the three items on one sheet, 1024 x 772. Original art, drawn for the School Lockers page.
+-- The shop's pictures: one Blender scene of our own, cut into the pieces ShopScene moves. The numbers come from the
+-- cutter, each piece's place on its sheet in px, then its middle and its size in the scene's units.
 
 local ShopArt = {}
 
-ShopArt.SHEET = "" -- not uploaded yet: until then the lockers show no item
+-- Not uploaded yet: until then the page shows only its wall, counter, names and buttons.
+ShopArt.SHEETS = {
+	back1 = "",
+	back2 = "",
+	pieces1 = "",
+	pieces2 = "",
+} :: { [string]: string }
 
-export type Cell = { x: number, y: number, w: number, h: number }
+export type Cell = { sheet: string, px: Vector2, size: Vector2, x: number, z: number, w: number, h: number }
+
+-- The room's own colours, past the edges of its picture.
+ShopArt.WALL = Color3.fromRGB(121, 221, 217)
+ShopArt.COUNTER = Color3.fromRGB(47, 160, 245)
+
+ShopArt.DOORS = table.freeze({
+	{ name = "PopL", hinge = "Left" },
+	{ name = "PopR", hinge = "Right" },
+	{ name = "Cheese", hinge = "Left" },
+	{ name = "Toast", hinge = "Right" },
+})
+
+local function cell(
+	sheet: string,
+	left: number,
+	top: number,
+	wide: number,
+	tall: number,
+	x: number,
+	z: number,
+	w: number,
+	h: number
+): Cell
+	return { sheet = sheet, px = Vector2.new(left, top), size = Vector2.new(wide, tall), x = x, z = z, w = w, h = h }
+end
 
 ShopArt.CELLS = table.freeze({
-	PopQuiz = { x = 2, y = 2, w = 600, h = 716 },
-	BigCheese = { x = 606, y = 2, w = 400, h = 372 },
-	Toasted = { x = 606, y = 378, w = 400, h = 390 },
+	back1 = cell("back1", 0, 0, 8, 8, -7.1, 6.1, 14.2, 13.8),
+	back2 = cell("back2", 0, 0, 8, 8, 7.1, 6.1, 14.2, 13.8),
+	itemBigCheese = cell("pieces1", 0, 0, 8, 8, -7.6, 5.4, 2.6, 3),
+	itemPopQuiz = cell("pieces1", 0, 0, 8, 8, -2.55, 6, 3.2, 4.2),
+	itemToasted = cell("pieces1", 0, 0, 8, 8, 2.2, 5.6, 2.9, 3.4),
+	kernel1 = cell("pieces1", 0, 0, 8, 8, -4.1, 7.2, 0.9, 0.9),
+	kernel2 = cell("pieces1", 0, 0, 8, 8, -0.7, 7.4, 0.9, 0.9),
+	kernel3 = cell("pieces1", 0, 0, 8, 8, -0.6, 5.9, 0.9, 0.9),
+	kernel4 = cell("pieces1", 0, 0, 8, 8, -4.2, 5, 0.9, 0.9),
+	kernel5 = cell("pieces1", 0, 0, 8, 8, -1.9, 7.9, 0.9, 0.9),
+	lamp = cell("pieces1", 0, 0, 8, 8, -2.4, 9, 3, 8),
+	leafCheese = cell("pieces1", 0, 0, 8, 8, -9.7, 5.3, 1, 4.4),
+	leafPopL = cell("pieces1", 0, 0, 8, 8, -5.4, 5.5, 1, 4.9),
+	leafPopR = cell("pieces1", 0, 0, 8, 8, 0.5, 5.5, 1, 4.9),
+	leafToast = cell("pieces1", 0, 0, 8, 8, 4.6, 5.3, 1, 4.4),
+	pose1 = cell("pieces1", 0, 0, 8, 8, 8, 5.3, 6, 5.5),
+	pose2 = cell("pieces1", 0, 0, 8, 8, 8, 5.2, 6, 5.3),
+	pose3 = cell("pieces1", 0, 0, 8, 8, 8, 5.1, 6, 5.1),
+	shutCheese = cell("pieces1", 0, 0, 8, 8, -7.1, 5.35, 4.1, 4),
+	shutPopL = cell("pieces1", 0, 0, 8, 8, -3.75, 5.55, 2.5, 4.4),
+	shutPopR = cell("pieces1", 0, 0, 8, 8, -1.25, 5.55, 2.5, 4.4),
+	shutToast = cell("pieces1", 0, 0, 8, 8, 2.1, 5.35, 4.1, 4),
 }) :: { [string]: Cell }
-
--- The yellow burst behind the big item: the shaded spikes the Characters page draws, white, tinted by whoever draws it.
-ShopArt.BURST = "rbxassetid://120250045766161"
-
--- Item `id`'s picture in `parent`, whole, as big as its box allows.
-function ShopArt.add(parent: Instance, id: string): ImageLabel
-	local cell = ShopArt.CELLS[id]
-	local image = Instance.new("ImageLabel")
-	image.Name = "Item"
-	image.BackgroundTransparency = 1
-	image.AnchorPoint = Vector2.new(0.5, 0.5)
-	image.Position = UDim2.fromScale(0.5, 0.5)
-	image.Size = UDim2.fromScale(1, 1)
-	image.Image = ShopArt.SHEET
-	image.ImageRectOffset = Vector2.new(cell.x, cell.y)
-	image.ImageRectSize = Vector2.new(cell.w, cell.h)
-	image.ScaleType = Enum.ScaleType.Fit
-	image.Active = false
-	image.Parent = parent
-	return image
-end
 
 return ShopArt

@@ -185,6 +185,26 @@ describe("ShopController", function()
 		expect(says("PopQuiz")).toBe("BUY")
 	end)
 
+	it("tells on the board what the picked item does, and a tap on a locker never asks for a purchase", function()
+		products[12] = { name = "Toasted", price = 19 }
+		start({ PopQuiz = 11, Toasted = 12 })
+		expect(shop.page.picked).toBe("PopQuiz")
+		expect(shop.page.title.Text).toBe("POP QUIZ")
+		ShopPage.pick(shop.page, "Toasted")
+		expect(shop.page.title.Text).toBe("TOASTED")
+		expect(shop.page.line.Text).toBe(ShopModel.ITEMS[3].line)
+		expect(prompted).toEqual({})
+	end)
+
+	it("puts the item on the board before Roblox's window opens", function()
+		products[12] = { name = "Toasted", price = 19 }
+		start({ PopQuiz = 11, Toasted = 12 })
+		ShopController.press(shop, "Toasted")
+		expect(shop.page.picked).toBe("Toasted")
+		expect(shop.page.scene.picked).toBe("Toasted")
+		expect(prompted).toEqual({ 12 })
+	end)
+
 	it("starts a gamepad on the first button that does something", function()
 		start({ Toasted = 11 })
 		expect(ShopPage.firstButton(shop.page)).toBe(shop.page.lockers.Toasted.buy.button)

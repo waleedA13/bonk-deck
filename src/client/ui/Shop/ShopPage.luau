@@ -1,7 +1,7 @@
 --!strict
--- The shop page, "School Lockers": the first item in a big locker, two in small ones. It draws what ShopController
--- tells it and decides nothing. Sizes: ShopModel.layout.
--- Only a locker's button asks for a purchase; a tap on the locker just makes its picture jump.
+-- The shop page: the room of lockers (ShopScene), and on it each item's name and button and the board that says what the
+-- picked one does. It draws what ShopController tells it and decides nothing. Sizes: ShopModel.layout.
+-- Only a button asks for a purchase; a tap on a locker, or a pointer or gamepad coming to it, just picks its item.
 -- No label here is ever hidden, only emptied: the menu hides and shows words while a page pops in.
 -- Spec: tests/unit/client/ui/Shop/ShopController.spec.luau
 
@@ -10,11 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuIcons = require(script.Parent.Parent.MainMenu.MenuIcons)
 local MenuModel = require(script.Parent.Parent.MainMenu.MenuModel)
-local MenuMotion = require(script.Parent.Parent.MainMenu.MenuMotion)
 local MenuPages = require(script.Parent.Parent.MainMenu.MenuPages)
 local UiKit = require(script.Parent.Parent.UiKit)
-local ShopArt = require(script.Parent.ShopArt)
 local ShopModel = require(script.Parent.ShopModel)
+local ShopScene = require(script.Parent.ShopScene)
 
 local ShopPage = {}
 
@@ -25,14 +24,9 @@ local EM = 0.66 -- how wide a capital of the font is, as a share of its size
 type Slab = { holder: Frame, button: TextButton }
 
 export type Locker = {
-	holder: Frame,
-	inner: Frame,
-	hinges: { Frame },
-	vents: Frame,
-	art: Frame,
-	picture: ImageLabel,
+	holder: Frame, -- the name and the button; the menu pops it in
+	view: TextButton, -- over the locker in the picture
 	name: TextLabel,
-	line: TextLabel,
 	buy: Slab,
 	word: TextLabel,
 	price: TextLabel,
@@ -42,9 +36,12 @@ export type Locker = {
 }
 
 export type Page = {
+	scene: ShopScene.Scene,
 	lockers: { [string]: Locker },
+	title: TextLabel, -- on the board
+	line: TextLabel,
+	picked: string,
 	pops: { UIScale }, -- what the menu pops in as the page opens, in order
-	loop: Tween?,
 	at: ShopModel.Layout?,
 	scale: number,
 }
@@ -53,11 +50,11 @@ export type Page = {
 local LOOK: { [ShopModel.State]: { word: string, paint: UiStyle.Paint? } } = {
 	Soon = { word = "SOON" },
 	Loading = { word = "LOADING" },
-	Buy = { word = "BUY", paint = Paint.White },
+	Buy = { word = "BUY", paint = Paint.Green },
 	Bought = { word = "UNLOCKING" },
 	Cancelled = { word = "CANCELLED", paint = Paint.White },
 	Failed = { word = "TRY AGAIN", paint = Paint.White },
-	Equip = { word = "EQUIP", paint = Paint.Green },
+	Equip = { word = "EQUIP", paint = Paint.White },
 	Equipped = { word = "EQUIPPED", paint = Paint.Yellow },
 }
 local GREY: UiStyle.Paint = { face = Colors.Disabled, lip = Colors.Ink }
@@ -92,74 +89,32 @@ local function newLocker(
 	parts: MenuPages.Parts,
 	body: Instance,
 	item: ShopModel.Item,
-	big: boolean,
+	onPick: () -> (),
 	onPress: (id: string) -> ()
-): (Locker, UIScale, UIScale)
-	local paint = Paint[item.color]
+): (Locker, UIScale)
+	local view = Instance.new("TextButton")
+	view.Name = `{item.id}Locker`
+	view.Text = ""
+	view.AutoButtonColor = false
+	view.BackgroundTransparency = 1
+	view.Selectable = false -- a gamepad picks an item by coming to its button
+	view.Parent = body
+	parts.bind(view, view)
+	view.Activated:Connect(onPick)
+	view.MouseEnter:Connect(onPick)
+
 	local holder = box(item.id, body)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	local pop = Instance.new("UIScale")
 	pop.Name = "Pop"
 	pop.Parent = holder
-	local radius = UDim.new(0, 16)
-	local shadow = box("Shadow", holder, Colors.Ink)
-	shadow.Position = UDim2.fromOffset(5, 7)
-	shadow.Size = UDim2.fromScale(1, 1)
-	parts.corner(shadow, radius)
-	local door = Instance.new("TextButton")
-	door.Name = "Door"
-	door.Text = ""
-	door.AutoButtonColor = false
-	door.Selectable = false -- it does nothing a gamepad would come for
-	door.BackgroundColor3 = paint.face
-	door.Size = UDim2.fromScale(1, 1)
-	parts.corner(door, radius)
-	parts.inkStroke(door, UiStyle.Outline.CardFrame)
-	door.Parent = holder
-	local inner = box("Inner", holder, paint.lip)
-	parts.corner(inner, UDim.new(0, 10))
-	parts.inkStroke(inner, UiStyle.Outline.Ui)
-	local vents = box("Vents", holder)
-	for i = 1, 2 do
-		local slot = box("Slot", vents, Colors.Ink)
-		slot.Position = UDim2.fromScale(0, (i - 1) * 0.7)
-		slot.Size = UDim2.fromScale(1, 0.3)
-		parts.corner(slot, UDim.new(0.5, 0))
-	end
-	local hinges = {}
-	for i = 1, 2 do
-		local hinge = box("Hinge", holder, paint.face)
-		hinge.AnchorPoint = Vector2.new(0.5, 0.5)
-		hinge.Position = UDim2.fromScale(0, if i == 1 then 0.2 else 0.8)
-		parts.corner(hinge, UDim.new(0, 5))
-		parts.inkStroke(hinge, UiStyle.Outline.Ui)
-		hinges[i] = hinge
-	end
-
-	local art = box("Art", holder)
-	art.AnchorPoint = Vector2.new(0.5, 0.5)
-	art.Rotation = if big then 0 else -4
-	local burst = Instance.new("ImageLabel")
-	burst.Name = "Burst"
-	burst.BackgroundTransparency = 1
-	burst.Image = ShopArt.BURST
-	burst.ImageColor3 = if big then Colors.Action else paint.face
-	burst.ScaleType = Enum.ScaleType.Fit
-	burst.AnchorPoint = Vector2.new(0.5, 0.5)
-	burst.Position = UDim2.fromScale(0.5, 0.5)
-	burst.Size = UDim2.fromScale(1.06, 1.06)
-	burst.Active = false
-	burst.Parent = art
-	local picture = ShopArt.add(art, item.id)
-	parts.bind(door, art) -- hover and press move the picture, not the locker
-
 	local name = UiKit.label("Name", holder, 100)
 	name.Text = item.name
-	local line = UiKit.label("Line", holder, 100)
-	line.Text = item.line
 	local buy: Slab = parts.slab("Buy", holder, "", "Secondary", function()
 		onPress(item.id)
 	end, 1.05)
+	buy.button.MouseEnter:Connect(onPick)
+	buy.button.SelectionGained:Connect(onPick)
 	local word = UiKit.label("Word", buy.button, 100)
 	local price = UiKit.label("Price", buy.button, 100)
 	inkWord(word)
@@ -176,13 +131,8 @@ local function newLocker(
 	tick.Size = UDim2.fromScale(0.95, 0.95)
 	return {
 		holder = holder,
-		inner = inner,
-		hinges = hinges,
-		vents = vents,
-		art = art,
-		picture = picture,
+		view = view,
 		name = name,
-		line = line,
 		buy = buy,
 		word = word,
 		price = price,
@@ -190,24 +140,23 @@ local function newLocker(
 		tick = tick,
 		state = "Loading" :: ShopModel.State,
 	},
-		pop,
-		art:FindFirstChild("Pop") :: UIScale
+		pop
 end
 
 function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string) -> ()): Page
+	local scene = ShopScene.new(body)
+	local page: Page
 	local lockers, pops = {}, {}
-	local bigArt: UIScale
 	for i, item in ShopModel.ITEMS do
-		local locker, pop, artPop = newLocker(parts, body, item, i == 1, onPress)
-		lockers[item.id] = locker
-		pops[i] = pop
-		if i == 1 then
-			bigArt = artPop
-		end
+		lockers[item.id], pops[i] = newLocker(parts, body, item, function()
+			ShopPage.pick(page, item.id)
+		end, onPress)
 	end
-
-	table.insert(pops, bigArt) -- the popcorn lands last
-	local page: Page = { lockers = lockers, pops = pops, loop = nil, at = nil, scale = 1 }
+	local title, line = UiKit.label("BoardTitle", body, 100), UiKit.label("BoardLine", body, 100)
+	title.TextColor3 = Colors.Action
+	page =
+		{ scene = scene, lockers = lockers, title = title, line = line, picked = "", pops = pops, at = nil, scale = 1 }
+	ShopPage.pick(page, ShopModel.ITEMS[1].id)
 	return page
 end
 
@@ -224,42 +173,50 @@ local function fitWord(page: Page, label: TextLabel, width: number)
 	limit.MaxTextSize = math.max(UiStyle.MinText, width * page.scale / (EM * letters))
 end
 
-local function fitLocker(page: Page, locker: Locker, at: ShopModel.Locker)
+local function fitLocker(page: Page, locker: Locker, at: ShopModel.Spot)
 	fitWord(page, locker.name, at.name.size.X)
-	fitWord(page, locker.line, at.name.size.X * 1.25) -- small letters are narrower
 	fitWord(page, locker.price, at.buy.size.X * locker.price.Size.X.Scale)
 	fitWord(page, locker.word, at.buy.size.X * locker.word.Size.X.Scale)
+end
+
+-- Puts an item on the board: its name and what it does, its locker marked, its name in the board's yellow.
+function ShopPage.pick(page: Page, id: string)
+	if page.picked == id then
+		return
+	end
+	page.picked = id
+	for _, item in ShopModel.ITEMS do
+		local name = page.lockers[item.id].name
+		name.TextColor3 = if item.id == id then Colors.Action else Colors.Text
+		if item.id == id then
+			page.title.Text, page.line.Text = name.Text, item.line
+		end
+	end
+	if page.at then
+		fitWord(page, page.title, page.at.title.size.X)
+	end
+	ShopScene.pick(page.scene, id)
 end
 
 -- `scale` is the menu's UIScale: a text limit counts real px.
 function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale: number)
 	local at = ShopModel.layout(design, menu)
 	page.at, page.scale = at, scale
+	ShopScene.fit(page.scene, at, menu.tabsY > 10)
 	for i, item in ShopModel.ITEMS do
-		local locker, spots = page.lockers[item.id], at.lockers[i]
-		put(locker.holder, spots.box)
-		locker.inner.Position = UDim2.fromOffset(spots.rim, spots.rim)
-		locker.inner.Size = UDim2.new(1, -2 * spots.rim, 1, -2 * spots.rim)
-		for _, hinge in locker.hinges do
-			hinge.Size = UDim2.fromOffset(spots.rim, spots.rim * 2.4)
-		end
-		put(locker.art, spots.art)
-		put(locker.name, spots.name)
-		put(locker.buy.holder, spots.buy)
-		locker.vents.Visible = spots.vents ~= nil
-		if spots.vents then
-			put(locker.vents, spots.vents)
-		end
-		local line = spots.line
-		if line then
-			put(locker.line, line)
-		else
-			locker.line.Size = UDim2.new() -- no room on the shortest phone
-		end
-		locker.line.TextTransparency = if line then 0 else 1
-		(locker.line:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = line ~= nil
-		fitLocker(page, locker, spots)
+		local locker, spot = page.lockers[item.id], at.items[i]
+		put(locker.view, spot.view)
+		put(locker.holder, { position = spot.name.position, size = spot.name.size + Vector2.new(0, spot.buy.size.Y) })
+		put(locker.name, { position = Vector2.zero, size = spot.name.size })
+		put(locker.buy.holder, { position = Vector2.new(0, spot.name.size.Y), size = spot.buy.size })
+		fitLocker(page, locker, spot)
 	end
+	put(page.title, at.title)
+	put(page.line, at.line)
+	fitWord(page, page.title, at.title.size.X);
+	-- Two rows, each no longer than its box is wide (ShopModel's spec): only their height limits them.
+	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize =
+		math.max(UiStyle.MinText, math.min(at.line.size.Y / 2, at.line.size.X / 7.8) * scale)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)
@@ -267,6 +224,9 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	locker.state = state
 	if product then
 		locker.name.Text = string.upper(product.name)
+		if page.picked == id then
+			page.title.Text = locker.name.Text
+		end
 	end
 	local priced = state == "Buy"
 	locker.price.Text = if priced and product then `{ROBUX}{product.price}` else ""
@@ -283,24 +243,15 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	if at then
 		for i, item in ShopModel.ITEMS do
 			if item.id == id then
-				fitLocker(page, locker, at.lockers[i])
+				fitLocker(page, locker, at.items[i])
 			end
 		end
 	end
 end
 
--- The popcorn breathes while the page shows.
+-- The room plays its show and lives while the page shows.
 function ShopPage.idle(page: Page, on: boolean)
-	if on and not page.loop and not MenuMotion.reduced then
-		local picture = page.lockers[ShopModel.ITEMS[1].id].picture
-		page.loop = MenuMotion.loop(picture, 1.4, 0, {
-			Position = UDim2.new(0.5, 0, 0.5, -3),
-			Size = UDim2.fromScale(1.03, 1.03),
-		})
-	elseif not on and page.loop then
-		page.loop:Cancel()
-		page.loop = nil
-	end
+	ShopScene.run(page.scene, on)
 end
 
 -- Where a gamepad starts: the first button that does something; nil leaves it on BACK.

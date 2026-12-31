@@ -405,6 +405,7 @@ function MainMenu.new(
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 21
+	gui.ClipToDeviceSafeArea = false -- the shop's room runs under the notch and to the screen's edges
 	gui.Parent = parent
 	-- Counter-sized by 1 / scale in applyScale so it stays exactly the safe area (same as the HUD's root).
 	local root = empty("Root", gui)
@@ -740,7 +741,9 @@ function MainMenu.new(
 	menu.parts = parts
 	menu.deckBody = sidePage("Deck", "DECK")
 	if shop then
-		menu.shopBody = sidePage("Shop", "SHOP")
+		local body = sidePage("Shop", "SHOP")
+		body.ZIndex = 0 -- a whole room: BACK and the title stand before it
+		menu.shopBody = body
 	end
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,

@@ -105,6 +105,7 @@ end
 function ShopController.press(shop: Shop, id: string)
 	local facts = shop.facts[id]
 	local state = ShopModel.state(facts)
+	ShopPage.pick(shop.page, id) -- nobody pays while the board speaks of another item
 	if (state == "Buy" or state == "Cancelled") and facts.passId then
 		facts.cancelled = nil
 		facts.asking = shop.store.prompt(facts.passId)

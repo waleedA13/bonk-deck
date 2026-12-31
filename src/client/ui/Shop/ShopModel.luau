@@ -18,28 +18,24 @@ ShopModel.ON_HOME = false
 export type Item = {
 	id: Types.ShopItemId, -- as in the shared list (Shop.ShopItems); also its picture's name (ShopArt)
 	name: string, -- until Roblox sends the pass's own
-	line: string, -- what it does
-	color: string, -- a UiStyle.Menu.Paint name
+	line: string, -- what it does, in two rows on the board
 }
 
 ShopModel.ITEMS = table.freeze({
 	table.freeze({
 		id = "PopQuiz",
 		name = "POP QUIZ",
-		line = "Popcorn burst on KO!",
-		color = "Pink",
+		line = "Knockouts pop\ninto popcorn",
 	}),
 	table.freeze({
 		id = "BigCheese",
 		name = "BIG CHEESE",
-		line = "Crown when you win",
-		color = "Blue",
+		line = "A cheese crown\nwhen you win",
 	}),
 	table.freeze({
 		id = "Toasted",
 		name = "TOASTED",
-		line = "Your face in toast",
-		color = "Teal",
+		line = "Your lobby face\nturns to toast",
 	}),
 }) :: { Item }
 
@@ -82,90 +78,74 @@ end
 
 type Rect = MenuModel.Rect
 
-export type Locker = {
-	box: Rect, -- on the page; everything else is in the locker
-	rim: number,
-	art: Rect,
+export type Spot = {
+	view: Rect, -- the locker: a tap on it picks its item
 	name: Rect,
-	line: Rect?, -- nil where there is no room for it
 	buy: Rect,
-	vents: Rect?,
 }
 
 export type Layout = {
-	lockers: { Locker }, -- as ITEMS: the first is the big one
+	unit: number, -- design px a scene unit
+	origin: Vector2, -- where the scene's (0, 0) lies on the page
+	items: { Spot }, -- as ITEMS
+	title: Rect, -- on the board: the picked item's name, and what it does
+	line: Rect,
 }
+
+-- The room in scene units, x right and z up from the counter's foot: the numbers its Blender scene was built with.
+local LEFT, RIGHT, TOP = -10.2, 10.77, 8 -- what must stay on the page: the panel, the board, the lockers' tops
+local LOCKERS = { -- as ITEMS: left edge, width, height
+	{ -5, 5.05, 4.5 },
+	{ -9.2, 4.2, 4.1 },
+	{ 0.05, 4.1, 4.1 },
+}
+local FOOT = 3.3 -- z the lockers stand at
+local PLATES = { -2.5, -7.35, 2.35 } -- the middle of each item's place on the panel
+local PLATE_HALF, PLATE_TOP, PLATE_FOOT = 2.2, 3, 0.43
+local BOARD = { left = 5.74, right = 10.6, top = 2.05, foot = 0.25 } -- inside its gold frame
+local SIDE = 8 -- design px kept free left and right
+local TABS_GAP = 8 -- under the page icons, whose picked one is a little bigger
+local TOUCH = UiStyle.MinTouch / 0.75 + 1 -- 0.75: HudModel.scale's least
 
 local function rect(x: number, y: number, w: number, h: number): Rect
 	return { position = Vector2.new(x, y), size = Vector2.new(w, h) }
 end
 
--- The picked drawing's columns: the big locker, the two small ones, and the gap between them.
-local BIG, SMALL, GAP = 212, 249, 17
-local WIDTH = BIG + SMALL + GAP
-local MAX_WIDTH = 1360 -- the menu stops growing on a big monitor, so the row stops too
-local TALLEST = 1 / 1.9 -- of the row's width, or an iPad's lockers are mostly empty
-local TOUCH = UiStyle.MinTouch / 0.75 + 1 -- 0.75: HudModel.scale's least
-local WORD = UiStyle.MinText / 0.75 + 1
-local BUTTON = 90 -- as tall as a button gets on a big screen
+-- Item `i`'s locker in the scene: its left edge, its top, its width and height.
+function ShopModel.locker(i: number): (number, number, number, number)
+	local at = LOCKERS[i]
+	return at[1], FOOT + at[3], at[2], at[3]
+end
 
--- `menu` is the menu's own layout: its margins, and the page icons this stays under.
+-- `page` is the safe area in design px, `menu` the menu's own layout: its page icons, which this stays under.
 function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
-	local top, margin = menu.tabsY + menu.tab + menu.cardGap, menu.back.position.X
-	local width = math.min(page.X - 2 * margin, MAX_WIDTH)
-	local room = page.Y - top - menu.cardFoot
-	local height = math.min(room, width * TALLEST)
-	local k = width / WIDTH
-	local x, y = (page.X - width) / 2, top + (room - height) / 2
-	local rim = math.clamp(height * 0.035, 9, 18)
-	local pad = rim * 0.5
-
-	local w = BIG * k
-	local buyH = math.clamp(height * 0.17, TOUCH, BUTTON)
-	local buyY = height - rim - pad - buyH
-	local lineH = math.max(WORD, height * 0.075)
-	local nameH = math.max(WORD * 1.5, height * 0.14)
-	local lineY = buyY - pad - lineH
-	local nameY = lineY - nameH
-	local rise = menu.cardGap * 0.8 -- the popcorn bursts out of the locker's top
-	local big: Locker = {
-		box = rect(x, y, w, height),
-		rim = rim,
-		art = rect(w * 0.02, -rise, w * 0.96, nameY + rise + nameH * 0.15),
-		name = rect(w * 0.07, nameY, w * 0.86, nameH),
-		line = rect(w * 0.07, lineY, w * 0.86, lineH),
-		buy = rect(w * 0.095, buyY, w * 0.81, buyH),
-		vents = nil,
-	}
-
-	local between = math.clamp(height * 0.045, 11, 26)
-	local smallX, smallW, smallH = x + (BIG + GAP) * k, SMALL * k, (height - between) / 2
-	local function small(i: number): Locker
-		local buy = math.clamp(smallH * 0.35, TOUCH, BUTTON)
-		local at = smallH - rim - pad - buy
-		local free = at - rim -- over the button
-		local line = math.max(WORD, smallH * 0.13)
-		local name = math.max(WORD, smallH * 0.2)
-		local hasLine = free >= name + line
-		if not hasLine then
-			line, name = 0, math.min(free, WORD * 1.5)
-		end
-		local vents = free - name - line
-		local wordsX, wordsW = smallW * 0.42, smallW * 0.58 - rim - pad
-		return {
-			box = rect(smallX, y + (i - 1) * (smallH + between), smallW, smallH),
-			rim = rim,
-			art = rect(-smallW * 0.03, smallH * 0.04, smallW * 0.43, smallH * 0.9),
-			name = rect(wordsX, at - line - name, wordsW, name),
-			line = if hasLine then rect(wordsX, at - line, wordsW, line) else nil,
-			buy = rect(wordsX, at, wordsW, buy),
-			vents = if vents >= 24
-				then rect(wordsX + wordsW * 0.6, rim + (vents - 16) / 2, wordsW * 0.4 - pad, 16)
-				else nil,
+	local top = menu.tabsY + menu.tab + TABS_GAP
+	local unit = math.min((page.X - 2 * SIDE) / (RIGHT - LEFT), (page.Y - top) / TOP)
+	local spare = page.Y - top - TOP * unit -- a tall screen: more wall over the lockers, more counter under them
+	local origin = Vector2.new(page.X / 2 - (LEFT + RIGHT) / 2 * unit, page.Y - math.min(spare * 0.35, 3 * unit))
+	local function at(left: number, right: number, high: number, low: number): Rect
+		return rect(origin.X + left * unit, origin.Y - high * unit, (right - left) * unit, (high - low) * unit)
+	end
+	local items = {}
+	for i, locker in LOCKERS do
+		local plate = at(PLATES[i] - PLATE_HALF, PLATES[i] + PLATE_HALF, PLATE_TOP, PLATE_FOOT)
+		local x, y, w, h = plate.position.X, plate.position.Y, plate.size.X, plate.size.Y
+		local buy = math.max(TOUCH, h * 0.53)
+		items[i] = {
+			view = at(locker[1], locker[1] + locker[2], FOOT + locker[3], FOOT),
+			name = rect(x, y, w, h - buy),
+			buy = rect(x, y + h - buy, w, buy),
 		}
 	end
-
-	return { lockers = { big, small(1), small(2) } }
+	local board = at(BOARD.left, BOARD.right, BOARD.top, BOARD.foot)
+	local row = board.size.Y / 3
+	return {
+		unit = unit,
+		origin = origin,
+		items = items,
+		title = rect(board.position.X, board.position.Y, board.size.X, row),
+		line = rect(board.position.X, board.position.Y + row, board.size.X, row * 2),
+	}
 end
 
 return ShopModel

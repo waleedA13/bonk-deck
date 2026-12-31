@@ -58,15 +58,24 @@ describe("ShopModel.state", function()
 end)
 
 describe("ShopModel.ITEMS", function()
-	it("has the shared list's items in its order, each in a colour the menu has", function()
+	it("has the shared list's items in its order", function()
 		local names = {}
 		for i, item in ShopModel.ITEMS do
 			names[i] = item.name
 			expect(item.id).toBe(ShopItems.List[i].id)
-			expect(UiStyle.Menu.Paint[item.color]).never.toBeNil()
 		end
 		expect(names).toEqual({ "POP QUIZ", "BIG CHEESE", "TOASTED" })
 		expect(#ShopModel.ITEMS).toBe(#ShopItems.List)
+	end)
+
+	it("says what each one does in two short rows: a phone's board has room for 15 letters", function()
+		for _, item in ShopModel.ITEMS do
+			local rows = string.split(item.line, "\n")
+			expect(#rows).toBe(2)
+			for _, row in rows do
+				expect(#row).toBeLessThanOrEqual(15)
+			end
+		end
 	end)
 
 	it("keeps the shop off the home screen until the switch is turned", function()
@@ -101,56 +110,59 @@ describe("ShopModel.layout", function()
 		expect(inner.position.Y + inner.size.Y).toBeLessThanOrEqual(size.Y + 0.01)
 	end
 
-	it("keeps every locker on the page, under the page icons, 8 px apart", function()
-		each(function(at, s, page, tabsEnd)
-			local boxes = { at.lockers[1].box, at.lockers[2].box, at.lockers[3].box }
-			for i, box in boxes do
-				inside(box, page)
-				expect(box.position.Y).toBeGreaterThanOrEqual(tabsEnd)
-				for j = i + 1, #boxes do
-					local other = boxes[j]
-					local apartX = math.max(
-						other.position.X - box.position.X - box.size.X,
-						box.position.X - other.position.X - other.size.X
-					)
-					local apartY = math.max(
-						other.position.Y - box.position.Y - box.size.Y,
-						box.position.Y - other.position.Y - other.size.Y
-					)
-					expect(math.max(apartX, apartY) * s).toBeGreaterThanOrEqual(7.5)
-				end
-			end
-		end)
-	end)
+	local function overlap(a: MenuModel.Rect, b: MenuModel.Rect): boolean
+		local far = 0.01
+		return a.position.X + a.size.X > b.position.X + far
+			and b.position.X + b.size.X > a.position.X + far
+			and a.position.Y + a.size.Y > b.position.Y + far
+			and b.position.Y + b.size.Y > a.position.Y + far
+	end
 
-	it("keeps every button at least 44 px and every word at least 14 px high, inside its locker", function()
+	it(
+		"keeps every locker, name, button and the board on the page, under the page icons, and none over another",
+		function()
+			each(function(at, _, page, tabsEnd)
+				local all = { at.title, at.line }
+				for _, spot in at.items do
+					table.insert(all, spot.view)
+					table.insert(all, spot.name)
+					table.insert(all, spot.buy)
+				end
+				for i, box in all do
+					inside(box, page)
+					expect(box.position.Y).toBeGreaterThanOrEqual(tabsEnd)
+					for j = i + 1, #all do
+						expect(overlap(box, all[j])).toBe(false)
+					end
+				end
+			end)
+		end
+	)
+
+	it("keeps every button at least 44 px, 8 px apart, and every word at least 14 px high", function()
 		each(function(at, s)
-			for _, locker in at.lockers do
-				inside(locker.buy, locker.box.size)
-				inside(locker.name, locker.box.size)
-				expect(locker.buy.size.X * s).toBeGreaterThanOrEqual(96) -- EQUIPPED and its tick
-				expect(locker.buy.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-				expect(locker.name.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
-				expect(locker.name.position.Y + locker.name.size.Y).toBeLessThanOrEqual(locker.buy.position.Y)
-				if locker.line then
-					inside(locker.line, locker.box.size)
-					expect(locker.line.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
-					expect(locker.line.position.Y).toBeGreaterThanOrEqual(
-						locker.name.position.Y + locker.name.size.Y - 0.01
-					)
-					expect(locker.line.position.Y + locker.line.size.Y).toBeLessThanOrEqual(locker.buy.position.Y)
+			for i, spot in at.items do
+				expect(spot.buy.size.X * s).toBeGreaterThanOrEqual(96) -- EQUIPPED and its tick
+				expect(spot.buy.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+				expect(spot.name.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
+				for j, other in at.items do
+					if i ~= j then
+						local apart = math.abs(other.buy.position.X - spot.buy.position.X) - spot.buy.size.X
+						expect(apart * s).toBeGreaterThanOrEqual(7.5)
+					end
 				end
 			end
+			expect(at.title.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
+			expect(at.line.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText * 2) -- two rows
+			expect(at.line.size.X * s).toBeGreaterThanOrEqual(UiStyle.MinText * 7.8) -- the longest row, measured
 		end)
 	end)
 
-	it("says what an item does on every screen but the shortest phone", function()
-		each(function(at, s, page)
-			if page.Y * s >= 280 then
-				for _, locker in at.lockers do
-					expect(locker.line).never.toBeNil()
-				end
-			end
+	it("fills the screen with the room, up to its sides", function()
+		each(function(at, _, page)
+			expect(at.origin.X - 15 * at.unit).toBeLessThanOrEqual(0)
+			expect(at.origin.X + 15 * at.unit).toBeGreaterThanOrEqual(page.X)
+			expect(at.origin.Y).toBeLessThanOrEqual(page.Y + 0.01)
 		end)
 	end)
 end)
