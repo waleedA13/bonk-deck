@@ -21,7 +21,8 @@
 -- pays against bots too and adds a pack, once: the grant sets firstMatchPaid in the same save (#330). openPack rolls
 -- one pack on the server (PackRoller, with this service's Random), adds or levels its cards and saves, at most once
 -- every Config.Packs.SaveEverySeconds per player, with the leave and shutdown saves as the backstop. No purchases
--- here: the shop and receipts are week 2 (HANDOFF §7). No Robux product, pass or boost touches packs, cards or XP.
+-- here: the shop (#450) sells looks as passes, and Roblox holds who owns them. No Robux product, pass or boost touches
+-- packs, cards or XP.
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 
@@ -442,6 +443,25 @@ function DataService.setEquippedSkin(self: DataService, player: Player, id: stri
 		return false
 	end
 	(profile.Data :: ProfileSchema.PlayerData).equippedSkin = id
+	return true
+end
+
+-- The shop items the player picked (#450), [slot] = item id: a copy, or nil when their data isn't loaded. ShopService
+-- decides which of them show.
+function DataService.equippedShopItems(self: DataService, player: Player): { [string]: string }?
+	local profile = self._profiles[player]
+	return if profile then table.clone((profile.Data :: ProfileSchema.PlayerData).equippedShopItems) else nil
+end
+
+-- Saves the item in one slot (#450), nil for none, in the player's active session. Like setEquippedSkin: ShopService
+-- checks ownership first, false and nothing written without an active session or for a name the save can't hold, no
+-- DataStore write of its own, never yields.
+function DataService.setEquippedShopItem(self: DataService, player: Player, slot: string, id: string?): boolean
+	local profile = activeProfile(self, player)
+	if not profile or not ProfileSchema.isShopPick(slot, if id == nil then "none" else id) then
+		return false
+	end
+	(profile.Data :: ProfileSchema.PlayerData).equippedShopItems[slot] = id :: any
 	return true
 end
 
