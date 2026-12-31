@@ -47,6 +47,7 @@ type State = {
 	endsAt: number,
 	stormCentre: Vector3?,
 	stormRadius: number?,
+	inStorm: boolean, -- the red glow is on
 	pendingStorm: Types.StormUpdatePayload?, -- a StormUpdate sent outside a round, drawn when the round starts
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
@@ -237,6 +238,7 @@ local function render(dt: number)
 		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
 		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
 	end
+	s.inStorm = inStorm
 	Hud.setStormWarning(s.hud, inStorm)
 end
 
@@ -268,8 +270,16 @@ local function watchHealth(s: State, character: Model)
 	end
 	s.humanoid, s.staleBody, s.refreshHealth = humanoid, false, update
 	update()
+	local before = humanoid.Health
+	local function changed(health: number)
+		if HudModel.stormHurts(before, health, s.inStorm) then
+			Sfx.play("StormHurt")
+		end
+		before = health
+		update()
+	end
 	-- Tracked, not left to the Humanoid: an old character may only be unparented on respawn, not destroyed.
-	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(update))
+	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(changed))
 	table.insert(s.healthConnections, humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(update))
 end
 
@@ -299,6 +309,7 @@ function HudController.start()
 		endsAt = 0,
 		stormCentre = nil,
 		stormRadius = nil,
+		inStorm = false,
 		pendingStorm = nil,
 		healthConnections = {},
 		humanoid = nil,

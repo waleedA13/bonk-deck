@@ -50,7 +50,7 @@ local function seconds(name: string): number
 	local last = 0
 	for _, part in SoundManifest.parts(MomentSounds[name]) do
 		local slowest = if part.pitch then part.pitch[1] else 1
-		last = math.max(last, (part.delay or 0) + assert(part.maxLength) / slowest)
+		last = math.max(last, (part.delay or 0) + assert(part.maxLength, "every part of these has a length") / slowest)
 	end
 	return last
 end
