@@ -242,7 +242,7 @@ function MapVoteScreen.newPack(parent: Instance, onPress: () -> ()): Pack
 	art.Activated:Connect(onPress)
 	art.Parent = holder
 
-	local button = UiKit.button("OpenPack", holder, "", "Secondary", onPress)
+	local button = UiKit.button("OpenPack", holder, "", "Secondary", onPress, true) -- quiet: the pack machine has its own sound
 	place(button, 0.5, 0.785, 1, 0.43)
 	button.ZIndex = 2
 	local words = UiKit.label("Words", button, 40)
