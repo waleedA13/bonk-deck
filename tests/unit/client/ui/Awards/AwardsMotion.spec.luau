@@ -236,14 +236,11 @@ describe("AwardsMotion.plays", function()
 		for count = 1, 6 do
 			for own = 0, count do
 				local starts = AwardsMotion.plays(count, if own > 0 then own else nil)
-				local before = AwardsMotion.TROPHIES
-				if own > 0 then
-					expect(starts[own]).toBe(before)
-				else
-					expect(starts[1]).toBe(before)
-				end
+				local first = math.max(own, 1)
+				local before = starts[first]
+				expect(before).toBe(AwardsMotion.TROPHIES)
 				for slot, start in starts do
-					if slot ~= own and start ~= AwardsMotion.TROPHIES then
+					if slot ~= first then
 						expect(start - before).toBeCloseTo(AwardsMotion.PLAY / 2, 5)
 						before = start
 					end
