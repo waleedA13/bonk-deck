@@ -5,8 +5,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local BananaPeelFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BananaPeelFx)
-local BananaPeelLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BananaPeelLook)
+local jest = JestGlobals.jest
+
+local Client = StarterPlayer.StarterPlayerScripts.Client
+jest.mock(Client.sfx.Sfx, function()
+	return { play = jest.fn() }
+end)
+
+local play = (require(Client.sfx.Sfx) :: any).play
+local BananaPeelFx = require(Client.vfx.BananaPeelFx)
+local BananaPeelLook = require(Client.vfx.BananaPeelLook)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -81,6 +89,7 @@ local function bot(at: Vector3, id: number): Model
 end
 
 beforeEach(function()
+	play.mockClear()
 	local folder = Workspace:FindFirstChild("BananaPeels")
 	if folder then
 		folder:ClearAllChildren() -- another spec's peels would be drawn too
@@ -173,6 +182,45 @@ describe("BananaPeelFx", function()
 		expect(height(-6)).toBeCloseTo(0, 1) -- its owner is long gone from there
 		expect(height(-7)).toBeCloseTo(0, 1) -- and this one's isn't in the game any more
 	end)
+
+	it("plops when a dropped peel hits the floor, and not for one that lay there before", function()
+		bot(FLOOR + Vector3.new(5, 0, 0), -5)
+		bot(FLOOR + Vector3.new(40, 0, 0), -6)
+		BananaPeelFx.start(mesh)
+		block(FLOOR, -6)
+		task.wait(BananaPeelLook.FALL + 0.1)
+		expect(play).never.toHaveBeenCalled()
+		block(FLOOR, -5)
+		task.wait()
+		expect(play).never.toHaveBeenCalled() -- still in the air
+		task.wait(BananaPeelLook.FALL + 0.1)
+		expect(play).toHaveBeenCalledTimes(1)
+		expect(play.mock.calls[1][1]).toBe("BananaPlop")
+	end)
+
+	it(
+		"sounds like a slip when somebody steps on it, quieter than your own, and like nothing when its time is up",
+		function()
+			BananaPeelFx.start(mesh)
+			local old = block(FLOOR)
+			task.wait()
+			old:Destroy()
+			task.wait()
+			BananaPeelFx.step(os.clock() + 2)
+			expect(play).never.toHaveBeenCalled()
+			local server = block(FLOOR)
+			local victim = bot(FLOOR + Vector3.new(1, 0, 0), -3)
+			task.wait()
+			server:Destroy()
+			victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+			task.wait()
+			BananaPeelFx.step(os.clock())
+			BananaPeelFx.step(os.clock() + 0.3)
+			expect(play).toHaveBeenCalledTimes(1)
+			expect(play.mock.calls[1][1]).toBe("BananaSlip")
+			expect(play.mock.calls[1][2]).toBeLessThan(0.6)
+		end
+	)
 
 	it("lets a peel whose time is up shrink away, and uses its part again", function()
 		BananaPeelFx.start(mesh)
