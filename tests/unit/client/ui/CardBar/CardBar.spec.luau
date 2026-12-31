@@ -219,6 +219,9 @@ describe("CardBar on a phone", function()
 		CardBar.render(bar, hand, true, "Open")
 		expect(value(2).Position).toEqual(UDim2.new(0, 2, 0.95, 0))
 		expect(picture(2).Position.X.Offset).toBe(0)
+		CardBar.render(bar, hand, true, "Folded")
+		expect(value(2).Position.X).toEqual(UDim.new(1, -CardBarModel.PEEK_WIDE))
+		expect(picture(2).Position.X.Offset).toBeGreaterThan(0)
 		holder:Destroy()
 	end)
 
@@ -232,9 +235,7 @@ describe("CardBar on a phone", function()
 		expect(bar.count.Size).toEqual(UDim2.fromOffset(CardBarModel.BADGE, CardBarModel.BADGE))
 		expect(skull(1).BackgroundTransparency).toBe(0) -- Butter Fingers
 		expect(skull(2).BackgroundTransparency).toBe(1)
-		holder:Destroy()
-		holder, bar, hand = new(true)
-		bar.gui = { AbsoluteSize = Vector2.new(1366, 768), Enabled = false } :: any
+		bar.gui = { AbsoluteSize = Vector2.new(1366, 768), Enabled = false } :: any -- the same window, made bigger
 		CardBar.render(bar, hand)
 		expect(bar.count.BackgroundTransparency).toBe(1)
 		expect(skull(1).BackgroundTransparency).toBe(1)

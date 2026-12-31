@@ -82,7 +82,8 @@ local function portrait(card: Instance, inStack: boolean)
 	local image = Instance.new("ImageLabel")
 	image.Name = "Portrait"
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge
+	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge (a phone's resting
+	-- deck shows the right side: no portrait until it opens, it would hide the picture)
 	image.Position = if inStack then UDim2.fromScale(0.16, 0.3) else UDim2.fromScale(0.9, 0.08)
 	image.Size = UDim2.fromScale(PORTRAIT, 1)
 	Instance.new("UIAspectRatioConstraint").Parent = image -- round on a card of any shape
@@ -390,7 +391,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?, shape
 	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
-	local back = if bar.gui.AbsoluteSize.Y < DraftModel.HAND_MIN_HEIGHT then BACK_PHONE else BACK
+	local back = if phone then BACK_PHONE else BACK
 	bar.reasonBack.Size = UDim2.fromOffset(back, back)
 	local id = hand.ids[selected]
 	local stamp = `{id}#{selected}#{hand.character}`

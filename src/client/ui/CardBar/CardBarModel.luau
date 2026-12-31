@@ -288,7 +288,7 @@ local function phoneLayout(
 	local edge = math.min(CardBarModel.DECK_EDGE, wide / math.max(behind - peeks, 1))
 	local reach = peeks * CardBarModel.PEEK_WIDE + (behind - peeks) * edge
 	local places: { Place } = {}
-	local slot = if folded then 1 else 0
+	local slot = 0
 	for i = 1, count do
 		if i == selected then -- on top of the deck, else hidden under its big copy
 			places[i] = { position = Vector2.new(0, top), rotation = 0, order = count }
@@ -298,14 +298,15 @@ local function phoneLayout(
 			local position = Vector2.new(left + across * step, bottom - size.Y - down * (size.Y + gap))
 			places[i] = { position = position, rotation = 0, order = slot }
 		else
-			local out = math.min(slot, peeks)
-			local lean = out * CardBarModel.PEEK_LEAN + (slot - out) * CardBarModel.DECK_LEAN
-			local offset = Vector2.new(out * CardBarModel.PEEK_WIDE + (slot - out) * edge, out * CardBarModel.PEEK_DROP)
+			local at = if folded then (i - selected) % count else slot -- at rest the card that comes up next lies next
+			local out = math.min(at, peeks)
+			local lean = out * CardBarModel.PEEK_LEAN + (at - out) * CardBarModel.DECK_LEAN
+			local offset = Vector2.new(out * CardBarModel.PEEK_WIDE + (at - out) * edge, out * CardBarModel.PEEK_DROP)
 			places[i] = {
 				position = deck + offset,
 				rotation = math.min(CardBarModel.MAX_LEAN, lean),
-				order = count - slot,
-				peek = if not folded then nil elseif slot == out then CardBarModel.PEEK_WIDE else 0,
+				order = count - at,
+				peek = if not folded then nil elseif at == out then CardBarModel.PEEK_WIDE else 0,
 			}
 		end
 		slot += 1

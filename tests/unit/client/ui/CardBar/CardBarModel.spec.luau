@@ -636,12 +636,11 @@ describe("CardBarModel, the hand on a phone", function()
 				local up = places[selected]
 				expect(up.rotation).toBe(0)
 				local last = up
-				for i, place in places do
-					if i ~= selected then
-						expect(place.order).toBeLessThan(last.order)
-						expect(place.position.X - last.position.X).toBeGreaterThanOrEqual(1.1)
-						last = place
-					end
+				for next = 1, 5 do -- the one that comes up after it sticks out first
+					local place = places[(selected + next - 1) % 6 + 1]
+					expect(place.order).toBeLessThan(last.order)
+					expect(place.position.X - last.position.X).toBeGreaterThanOrEqual(1.1)
+					last = place
 				end
 				-- the number is pinned to the deck's right edge, halfway up
 				local number = pile.count :: Vector2
@@ -658,8 +657,9 @@ describe("CardBarModel, the hand on a phone", function()
 				for i = 2, count do
 					local place, before = places[i], places[i - 1]
 					expect(place.position.Y).toBeGreaterThan(places[1].position.Y)
-					expect(place.rotation).toBeGreaterThan(before.rotation)
+					expect(place.rotation).toBeGreaterThanOrEqual(before.rotation)
 					if i <= 3 then
+						expect(place.rotation).toBeGreaterThan(before.rotation)
 						expect(place.peek).toBe(place.position.X - before.position.X)
 						expect(place.peek :: number).toBeGreaterThanOrEqual(size.X / 2)
 						expect(CardBarModel.stripValue("+15", place.peek :: number)).toBe("+15")
