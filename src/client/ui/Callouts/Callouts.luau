@@ -1,7 +1,8 @@
 --!strict
--- The pop-up words (#23) for a round's start and end, a match win and a Leader cursed or down: a sticker with an icon,
--- so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which event, which line, and which
--- waits: one pop-up at a time. Your own knockouts have their own pop-up and card (ui/Knockouts, #278).
+-- The pop-up words (#23) for a round's start and end, a match win, a Leader cursed or down and your first time in the
+-- storm: a sticker with an icon, so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which
+-- event, which line, and which waits: one pop-up at a time. Your own knockouts have their own pop-up and card
+-- (ui/Knockouts, #278).
 
 local GuiService = game:GetService("GuiService")
 local LocalizationService = game:GetService("LocalizationService")
@@ -29,11 +30,13 @@ Callouts.GLYPHS = table.freeze({
 	Trophy = "🏆",
 	Mop = "🧽",
 	Curse = "🌶️",
+	Storm = "🌪️",
 } :: { [string]: string })
 
 local state = CalloutRules.new()
 local player: Instance = Players.LocalPlayer
 local showing: string? = nil -- the event that is up
+local inStorm = false -- the storm's line was called and you are still out there
 local covered = false -- a phone's knockout pop-up is where the words go
 local hideTimer: thread? = nil
 local gui: ScreenGui? = nil
@@ -149,9 +152,22 @@ local function showCaption(event: string, text: string)
 	end
 end
 
+local showNext: () -> ()
+
+-- Takes down what is up; the next one, if any, comes up.
+local function hide()
+	showing, hideTimer = nil, nil
+	local frame = sticker
+	if frame then
+		frame.Visible = false
+	end
+	KillFeed.keep(nil)
+	showNext()
+end
+
 -- Shows the waiting callout if none is up, or if the one that is up gives way, then the next one, until none is waiting.
 -- Not behind a pop-up: `cover` below asks again when it leaves.
-local function showNext()
+function showNext()
 	local pending = state.pending
 	if covered or (showing and not (pending and CalloutRules.givesWay(pending.event))) then
 		return
@@ -166,15 +182,7 @@ local function showNext()
 		task.cancel(timer)
 	end
 	showing = event
-	hideTimer = task.delay(CalloutRules.seconds(line.text), function()
-		showing, hideTimer = nil, nil
-		local frame = sticker
-		if frame then
-			frame.Visible = false
-		end
-		KillFeed.keep(nil)
-		showNext()
-	end)
+	hideTimer = task.delay(CalloutRules.seconds(line.text), hide)
 	showCaption(event, line.text)
 end
 
@@ -204,6 +212,19 @@ function Callouts.call(event: string)
 	if gui == nil or gui.Enabled then
 		CalloutRules.offer(state, event, os.clock())
 		showNext()
+	end
+end
+
+-- The HUD says every frame whether you stand outside the circle, with its red glow. The line comes up once each time you
+-- step out, and goes as soon as you are back or down. Behind your knockout's pop-up nobody reads it: it comes after that.
+function Callouts.storm(out: boolean, alive: boolean)
+	local was = inStorm
+	inStorm = CalloutRules.storm(state, out, alive and not covered, os.clock())
+	if inStorm and not was then
+		Callouts.call("Storm")
+	elseif not inStorm and showing == "Storm" then
+		task.cancel(hideTimer :: thread)
+		hide()
 	end
 end
 
@@ -244,7 +265,7 @@ function Callouts.stop()
 	if timer then
 		task.cancel(timer)
 	end
-	showing, hideTimer, covered = nil, nil, false
+	showing, hideTimer, covered, inStorm = nil, nil, false, false
 	KillFeed.keep(nil)
 	local g = gui
 	if g then

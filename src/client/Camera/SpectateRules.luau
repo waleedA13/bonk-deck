@@ -65,10 +65,24 @@ function SpectateRules.active(
 	return phase == "Draft" and wasActive
 end
 
--- The tag on the bar and its width in px. In a full match a player who pressed PLAY waits for a seat (the server's
--- `MatchQueued`, #135) and would otherwise look like someone who is only watching.
-function SpectateRules.tag(queued: unknown): { text: string, width: number }
-	return if queued == true then { text = "WAITING TO JOIN", width = 150 } else { text = "SPECTATING", width = 104 }
+-- Whether a bot surely gives its seat to everyone who waits (`waiting`) at the next break. A bot with a round win keeps
+-- its seat (the server's BotFill.seatFor), and each of the `rounds` so far has one winner at most.
+-- shortcut: a bot that took over for a leaver keeps its seat too, but clients can't tell it apart; needs a server
+-- attribute if the tag ever promises too much.
+function SpectateRules.seatComes(bots: number, rounds: number, waiting: number): boolean
+	return bots - rounds >= waiting
+end
+
+-- The tag on the bar and its width in px. Someone who joined while a round runs hasn't `played` yet and reads when they
+-- will (#28): they have a seat, or one `comes`. In a match full of players they wait for one (the server's `MatchQueued`,
+-- #135), and nobody knows how long.
+function SpectateRules.tag(queued: unknown, played: boolean, comes: boolean): { text: string, width: number }
+	if played then
+		return { text = "SPECTATING", width = 104 }
+	elseif queued == true and not comes then
+		return { text = "WAITING TO JOIN", width = 150 }
+	end
+	return { text = "YOU PLAY NEXT ROUND!", width = 196 }
 end
 
 export type Entry = { id: number, inRound: boolean }

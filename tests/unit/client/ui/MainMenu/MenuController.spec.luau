@@ -9,6 +9,7 @@ local Music = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Music)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
+local LeaveBox = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.LeaveBox)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
@@ -123,6 +124,34 @@ describe("MenuController.showMatch", function()
 			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
 		end
 		playerGui:Destroy()
+	end)
+end)
+
+describe("MenuController.followMatchEnd", function()
+	local parent: Folder
+
+	afterEach(function()
+		MenuController.stop()
+		workspace:SetAttribute("RoundPhase", nil)
+		parent:Destroy()
+	end)
+
+	it("closes LEAVE THE MATCH? as the match ends, and not before (#28)", function()
+		parent = Instance.new("Folder")
+		workspace:SetAttribute("RoundPhase", "Round")
+		local left = false
+		local box = LeaveBox.new(parent, function() end, function()
+			left = true
+		end)
+		MenuController.followMatchEnd(box)
+		box.open()
+		workspace:SetAttribute("RoundPhase", "Draft")
+		task.wait()
+		expect(box.gui.Enabled).toBe(true)
+		workspace:SetAttribute("RoundPhase", "MatchEnd")
+		task.wait()
+		expect(box.gui.Enabled).toBe(false)
+		expect(left).toBe(false)
 	end)
 end)
 
