@@ -377,14 +377,14 @@ end
 export type FanSlot = { x: number, rotation: number }
 
 -- Left offsets and tilts for `count` owned cards. They spread across the fan's width and overlap more as they
--- pile up, so the fan never grows past Sizes.Fan.X; the middle card stands upright.
-function HudModel.fan(count: number): { FanSlot }
+-- pile up, so the fan never grows past Sizes.Fan.X, or `width` if that is less; the middle card stands upright.
+function HudModel.fan(count: number, width: number?): { FanSlot }
 	local slots: { FanSlot } = {}
 	if count <= 0 then
 		return slots
 	end
 	local card = HudModel.Sizes.FanCard.X
-	local room = HudModel.Sizes.Fan.X - card
+	local room = math.min(HudModel.Sizes.Fan.X, width or math.huge) - card
 	local step = if count > 1 then math.min(card * 0.7, room / (count - 1)) else 0
 	local tiltStep = if count > 1 then HudModel.FAN_MAX_TILT * 2 / (count - 1) else 0
 	for i = 1, count do
