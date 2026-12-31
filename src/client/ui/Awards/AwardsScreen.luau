@@ -1,7 +1,7 @@
 --!strict
 -- The match-end awards screen (#25, "Winning Hand"): the winner standing on one giant card in the middle, up to six
 -- award cards fanned out on both sides of them, their name and two big numbers above, and along the bottom what this
--- player earned, how far their next pack is, a pack that waits and PLAY AGAIN. AwardRules says who gets what, AwardsLayout where it goes, AwardsMotion
+-- player earned, how far their next pack is and PLAY AGAIN. AwardRules says who gets what, AwardsLayout where it goes, AwardsMotion
 -- when it moves, WinnerPose how the winner cheers and AwardsSounds what is heard; this draws it. Each piece adds a
 -- step that puts it where it belongs at a given time, and one Heartbeat runs them. The cards and plates are our own drawn pictures (Parts), so their
 -- edges stay smooth when they are tilted; every word on them is live text.
@@ -28,7 +28,6 @@ local WinnerPose = require(script.Parent.WinnerPose)
 local Colors = UiStyle.Colors
 local WHITE = Color3.new(1, 1, 1)
 local PUNCH = Color3.fromRGB(224, 32, 122) -- the screen behind it all
-local ROSE = Color3.fromRGB(255, 126, 182) -- OPEN PACK's edge; its fill is PUNCH, the lightest pink white words read on
 local TRACK, CREAM = Color3.fromRGB(64, 67, 98), Color3.fromRGB(255, 241, 174) -- the XP bar
 local JOINED = Color3.fromRGB(73, 201, 93)
 local CENTRE = Vector2.new(0.5, 0.5)
@@ -85,7 +84,6 @@ local WORDS = table.freeze({
 	noReward = "No XP this time",
 	Alone = "Play with 1 more real player to earn it",
 	Idle = "Join the fight to earn it",
-	pack = "OPEN\nPACK",
 	again = "PLAY AGAIN",
 	joining = "Joining automatically",
 	joined = "YOU'RE IN!",
@@ -128,8 +126,6 @@ export type AwardsScreen = typeof(setmetatable(
 		gui: ScreenGui,
 		reducedMotion: boolean,
 		play: (name: string) -> (), -- starts a sound; AwardsController sets it
-		openPack: () -> (), -- OPEN PACK; the controller sets it
-		covered: () -> boolean, -- whether the pack screen hides all of this; the controller sets it
 		_backdrop: ScreenGui, -- its own gui: it runs under the top bar and notches, the content stays clear of them
 		_under: Frame, -- all of the backdrop, and
 		_root: Frame, -- all of the content: these two roll in and drop out together
@@ -137,8 +133,6 @@ export type AwardsScreen = typeof(setmetatable(
 		_burst: ImageLabel,
 		_body: Frame, -- everything `draw` makes; emptied each time
 		_play: TextButton,
-		_pack: TextButton,
-		_packs: number, -- how many wait to be opened
 		_joined: boolean, -- PLAY AGAIN was pressed
 		_unit: number, -- AwardsLayout.Bar's, in the last drawing
 		_summary: AwardRules.Summary?,
@@ -355,10 +349,6 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		gui = gui,
 		reducedMotion = reducedMotion,
 		play = function(_name: string) end,
-		openPack = function() end,
-		covered = function()
-			return false
-		end,
 		_backdrop = backdrop,
 		_under = under,
 		_root = root,
@@ -366,8 +356,6 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_burst = burst,
 		_body = body,
 		_play = nil :: any,
-		_pack = nil :: any,
-		_packs = 0,
 		_joined = false,
 		_unit = 1,
 		_summary = nil :: AwardRules.Summary?,
@@ -387,23 +375,11 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
-	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection.
+	-- It stays while the rest is drawn anew, so a gamepad keeps its selection.
 	self._play = UiKit.button("Play", root, "", "Primary", function()
 		self:again()
 	end)
-	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
-		self:open()
-	end)
-	pack.BackgroundColor3 = PUNCH
-	local edge = pack:FindFirstChildOfClass("UIStroke")
-	if edge then
-		edge.Color = ROSE
-	end
-	Instance.new("UIScale").Parent = pack
-	self._pack = pack
-	for _, button in { self._play, pack } do
-		layer("Face", button).Interactable = false -- presses are the button's
-	end
+	layer("Face", self._play).Interactable = false -- presses are the button's
 
 	local function moved()
 		self:_moved()
@@ -996,6 +972,27 @@ local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLa
 	end)
 end
 
+-- The pack a new level brought: it comes up over the grey next one at `home`, with a hop. It is opened in the menu.
+local function drawWon(scene: Scene, strip: Frame, home: UDim2, u: number, gained: number)
+	local won = barArt("Won", strip, PACK_ART, 46 * u)
+	won.ZIndex = 2
+	local count = plain("Badge", won, Colors.Danger)
+	count.AnchorPoint = CENTRE
+	count.Position = UDim2.new(1, -7 * u, 0, 9 * u)
+	count.Size = UDim2.fromOffset(20 * u, 20 * u)
+	round(count, ROUND)
+	outline(count, Colors.Ink, 2 * u)
+	words("Count", count, `+{gained}`, math.max(UiStyle.MinText, math.floor(13 * u))).Size = UDim2.fromScale(1, 1)
+	local pop = scaleOf(won)
+	table.insert(scene.steps, function(t)
+		won.Visible = t >= AwardsMotion.PACK
+		pop.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, AwardsMotion.PACK)
+		local hop, lean = AwardsMotion.rock(t)
+		won.Position = home - UDim2.fromOffset(0, 5 * u * hop)
+		won.Rotation = lean
+	end)
+end
+
 -- What this player earned and how far the next level's pack is, or why the match paid nothing. Two rows round the
 -- middle of its place, or three with a streak bonus (#315); `spot.unit` is 1 px on a phone.
 local function drawGoal(
@@ -1037,6 +1034,9 @@ local function drawGoal(
 
 	local nextPack = barArt("Next", strip, NEXT_ART, 46 * u)
 	nextPack.Position = UDim2.new(0, w - 16 * u, 0.5, 0)
+	if reward.packsGained > 0 then
+		drawWon(scene, strip, nextPack.Position, u, reward.packsGained)
+	end
 	local edge = w - 36 * u -- the words end here
 
 	-- On the smallest phones the three numbers shrink until they fit side by side.
@@ -1150,37 +1150,6 @@ local function drawGoal(
 	end)
 end
 
--- A waiting pack's button, with how many wait; `before`: how many did before this match, whose own pack comes later.
--- The pack stands out over the bar's top edge.
-local function drawPack(scene: Scene, button: TextButton, before: string?, badge: string, spot: AwardsLayout.Bar)
-	local u, face = spot.unit, button:FindFirstChild("Face") :: Frame
-	clear(face)
-	local pack = barArt("Pack", face, PACK_ART, 62 * u)
-	local home = UDim2.new(0, 28 * u, 0.5, -5 * u)
-	local size = math.floor(18 * u)
-	local label = words("Words", face, WORDS.pack, size)
-	label.Position = UDim2.fromOffset(50 * u, 0)
-	label.Size = UDim2.new(1, -54 * u, 1, 0)
-	local count = plain("Badge", face, Colors.Danger)
-	count.AnchorPoint = CENTRE
-	count.Position = UDim2.new(0, 12 * u, 0.5, -17 * u) -- on the pack: any higher it covers a card's award
-	count.Size = UDim2.fromOffset(22 * u, 22 * u)
-	round(count, ROUND)
-	outline(count, Colors.Ink, 2 * u)
-	local waiting = words("Count", count, badge, math.floor(15 * u))
-	waiting.Size = UDim2.fromScale(1, 1)
-	local pop = button:FindFirstChildOfClass("UIScale") :: UIScale
-	local from = if before then AwardsMotion.BAR else AwardsMotion.PACK
-	table.insert(scene.steps, function(t)
-		button.Visible = t >= from
-		waiting.Text = if before and t < AwardsMotion.PACK then before else badge
-		pop.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, from)
-		local hop, lean = AwardsMotion.rock(t)
-		pack.Position = home - UDim2.fromOffset(0, 5 * u * hop)
-		pack.Rotation = 8 + lean
-	end)
-end
-
 -- PLAY AGAIN, or that it was pressed.
 local function drawPlay(button: TextButton, joined: boolean, u: number)
 	local w, face = button.Size.X.Offset, button:FindFirstChild("Face") :: Frame
@@ -1207,14 +1176,12 @@ local function drawPlay(button: TextButton, joined: boolean, u: number)
 end
 
 -- Puts every piece where it belongs now, and starts the sounds that are due. Under Reduced Motion the finished hand
--- lies there from the start and nothing runs again. Behind an opening pack the show goes on unseen: no sound, no work.
+-- lies there from the start and nothing runs again.
 function AwardsScreen._place(self: AwardsScreen)
-	local elapsed, covered = os.clock() - self._openedAt, self.covered()
+	local elapsed = os.clock() - self._openedAt
 	if elapsed > self._heard then
 		for _, name in AwardsSounds.between(self._cues, self._heard, elapsed) do
-			if not covered then
-				self.play(name)
-			end
+			self.play(name)
 		end
 		self._heard = elapsed
 	end
@@ -1222,7 +1189,7 @@ function AwardsScreen._place(self: AwardsScreen)
 	local ends = self._endsAt > 0 and not self.reducedMotion
 	local left = if ends then self._endsAt - Workspace:GetServerTimeNow() else math.huge
 	local out = AwardsMotion.out(left)
-	if not covered and (t ~= self._drawnAt or out ~= self._outAt) then
+	if t ~= self._drawnAt or out ~= self._outAt then
 		self._drawnAt, self._outAt = t, out
 		for _, step in self._steps do
 			step(t, out)
@@ -1352,19 +1319,12 @@ function AwardsScreen._draw(self: AwardsScreen)
 	footer.Position = UDim2.fromOffset(-offset.X, layout.floor)
 	footer.Size = UDim2.fromOffset(full.X, full.Y - offset.Y - layout.floor + 1) -- offsets are whole px: no gap
 	local reward = summary.reward
-	local what = AwardRules.bar(summary, localId, self._packs)
-	local spot = AwardsLayout.bar(safe, layout.floor, what.badge ~= nil)
+	local what = AwardRules.bar(summary, localId)
+	local spot = AwardsLayout.bar(safe, layout.floor)
 	drawGoal(scene, bar, summary, what, spot)
 	put(self._play, spot.play)
 	self._unit = spot.unit
 	drawPlay(self._play, self._joined, spot.unit)
-	if what.badge and spot.pack then
-		put(self._pack, spot.pack)
-		local gained = if reward then reward.packsGained else 0
-		drawPack(scene, self._pack, AwardRules.bar(summary, localId, self._packs - gained).badge, what.badge, spot)
-	else
-		self._pack.Visible = false
-	end
 
 	self._cues = AwardsSounds.cues({
 		winner = result.mvp ~= nil,
@@ -1373,15 +1333,12 @@ function AwardsScreen._draw(self: AwardsScreen)
 		xp = if reward then reward.xp else 0,
 		levels = if reward then reward.levelsGained else 0,
 		brainCells = if reward then AwardRules.brainCells(reward) else 0,
-		packs = self._packs,
+		packs = if reward then reward.packsGained else 0,
 		still = self.reducedMotion,
 	})
 
 	self._steps, self._drawnAt = scene.steps, nil
 	self:_place() -- before the first frame draws
-	if GuiService.SelectedObject == self._pack and not self._pack.Visible then
-		GuiService.SelectedObject = self._play -- a gamepad would be stuck on a button nobody sees
-	end
 end
 
 local function countdown(self: AwardsScreen, endsAt: number)
@@ -1453,14 +1410,8 @@ function AwardsScreen.settled(self: AwardsScreen): boolean
 	return self._root.Position.Y.Offset == 0
 end
 
--- Whether nothing behind the wall shows, now and for the next 0.25 s.
-function AwardsScreen.hides(self: AwardsScreen): boolean
-	return self:settled() and self._endsAt - Workspace:GetServerTimeNow() > AwardsMotion.EXIT_SECONDS
-end
-
 function AwardsScreen._dropFocus(self: AwardsScreen)
-	local selected = GuiService.SelectedObject
-	if selected and (selected == self._play or selected == self._pack) then
+	if GuiService.SelectedObject == self._play then
 		GuiService.SelectedObject = nil
 	end
 end
@@ -1470,17 +1421,6 @@ function AwardsScreen.select(self: AwardsScreen)
 	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	if pad and GuiService.SelectedObject == nil and self:settled() then
 		GuiService.SelectedObject = self._play
-	end
-end
-
--- How many packs wait to be opened; the count may come or change while the screen is up. A redraw costs a phone too much
--- to do it under a pack that opens, so AwardsController says it again until this can be seen.
-function AwardsScreen.setPacks(self: AwardsScreen, packs: number)
-	if packs ~= self._packs and not self.covered() then
-		self._packs = packs
-		if self.gui.Enabled then
-			self:_draw()
-		end
 	end
 end
 
@@ -1499,13 +1439,6 @@ function AwardsScreen.again(self: AwardsScreen)
 			scale.Scale = 0.85
 			TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 		end
-	end
-end
-
--- OPEN PACK.
-function AwardsScreen.open(self: AwardsScreen)
-	if self:_ready() then
-		self.openPack()
 	end
 end
 

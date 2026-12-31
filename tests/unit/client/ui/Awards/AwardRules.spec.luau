@@ -245,8 +245,8 @@ describe("AwardRules.xpFraction", function()
 	end)
 end)
 
--- What the bar along the bottom says: how far the next level's pack is, why a match paid nothing, and the packs that
--- wait. PLAY AGAIN's own two looks are the screen's.
+-- What the bar along the bottom says: how far the next level's pack is, or why a match paid nothing. PLAY AGAIN's
+-- own two looks are the screen's.
 describe("AwardRules.bar", function()
 	local ME = 1
 
@@ -267,46 +267,35 @@ describe("AwardRules.bar", function()
 	end
 
 	it("says how much XP is left to the next level", function()
-		expect(AwardRules.bar(paid(70, 200), ME, 0).toGo).toBe(130)
-		expect(AwardRules.bar(paid(0, 200), ME, 0).toGo).toBe(200)
-		expect(AwardRules.bar(paid(199, 200), ME, 0).toGo).toBe(1)
-		expect(AwardRules.bar(paid(70, 200), ME, 0).why).toBeNil()
+		expect(AwardRules.bar(paid(70, 200), ME).toGo).toBe(130)
+		expect(AwardRules.bar(paid(0, 200), ME).toGo).toBe(200)
+		expect(AwardRules.bar(paid(199, 200), ME).toGo).toBe(1)
+		expect(AwardRules.bar(paid(70, 200), ME).why).toBeNil()
 	end)
 
 	it("never goes under 0, and treats broken numbers as 0", function()
-		expect(AwardRules.bar(paid(250, 200), ME, 0).toGo).toBe(0)
-		expect(AwardRules.bar(paid(0 / 0, 200), ME, 0).toGo).toBe(200)
-		expect(AwardRules.bar(paid(70, 0 / 0), ME, 0).toGo).toBe(0)
-	end)
-
-	it("counts the packs that wait, whether this match paid or not", function()
-		local unpaid = summary({ line(ME, { shots = 9 }) }, nil)
-		for _, s in { paid(70, 200), unpaid } do
-			expect(AwardRules.bar(s, ME, 0).badge).toBeNil()
-			expect(AwardRules.bar(s, ME, nil).badge).toBeNil() -- the count isn't here yet
-			expect(AwardRules.bar(s, ME, 1).badge).toBe("1")
-			expect(AwardRules.bar(s, ME, 99).badge).toBe("99")
-			expect(AwardRules.bar(s, ME, 120).badge).toBe("99") -- as on the menu's PACKS
-		end
+		expect(AwardRules.bar(paid(250, 200), ME).toGo).toBe(0)
+		expect(AwardRules.bar(paid(0 / 0, 200), ME).toGo).toBe(200)
+		expect(AwardRules.bar(paid(70, 0 / 0), ME).toGo).toBe(0)
 	end)
 
 	it("asks for one more real player when only bots were left at the end", function()
 		local bots = { line(ME, { shots = 9 }), line(-1001, { isBot = true, shots = 9 }) }
-		expect(AwardRules.bar(summary(bots, ME), ME, 0)).toEqual({ why = "Alone" })
+		expect(AwardRules.bar(summary(bots, ME), ME)).toEqual({ why = "Alone" })
 		table.insert(bots, line(2, { left = true, shots = 9 })) -- a player who left counts for nothing
-		expect(AwardRules.bar(summary(bots, ME), ME, 0).why).toBe("Alone")
+		expect(AwardRules.bar(summary(bots, ME), ME).why).toBe("Alone")
 	end)
 
 	-- Rewards.forMatch: someone who took no part gets nothing, however many players there were.
 	it("asks a player who never fired to join in, before anything else", function()
-		expect(AwardRules.bar(summary({ line(ME), line(2, { shots = 9 }) }, 2), ME, 0).why).toBe("Idle")
-		expect(AwardRules.bar(summary({ line(ME) }, nil), ME, 0).why).toBe("Idle")
+		expect(AwardRules.bar(summary({ line(ME), line(2, { shots = 9 }) }, 2), ME).why).toBe("Idle")
+		expect(AwardRules.bar(summary({ line(ME) }, nil), ME).why).toBe("Idle")
 	end)
 
 	it("doesn't blame the bots for a player who fired too little to be paid", function()
 		local function why(shots: number): string?
 			local bots = { line(ME, { shots = shots }), line(-1001, { isBot = true, shots = 9 }) }
-			return AwardRules.bar(summary(bots, ME), ME, 0).why
+			return AwardRules.bar(summary(bots, ME), ME).why
 		end
 		expect(why(1)).toBeNil()
 		expect(why(RewardConfig.MinActiveShots - 1)).toBeNil()
@@ -316,14 +305,14 @@ describe("AwardRules.bar", function()
 	it("gives no reason it can't be sure of", function()
 		-- they left and came back for the end: that is why, not the players who were there
 		local gone = { line(ME, { left = true, shots = 9 }), line(2, { shots = 9 }) }
-		expect(AwardRules.bar(summary(gone, 2), ME, 0).why).toBeNil()
+		expect(AwardRules.bar(summary(gone, 2), ME).why).toBeNil()
 		-- a launcher's hit fires no shot, but its knockout took part: only the bots are left as the reason
 		local launcher = { line(ME, { knockouts = 1 }), line(-1001, { isBot = true, shots = 9 }) }
-		expect(AwardRules.bar(summary(launcher, ME), ME, 0).why).toBe("Alone")
+		expect(AwardRules.bar(summary(launcher, ME), ME).why).toBe("Alone")
 		-- they both fought as far as this client can tell: the other may have fired too little to count
-		expect(AwardRules.bar(summary({ line(ME, { shots = 9 }), line(2, { shots = 1 }) }, 2), ME, 0).why).toBeNil()
+		expect(AwardRules.bar(summary({ line(ME, { shots = 9 }), line(2, { shots = 1 }) }, 2), ME).why).toBeNil()
 		-- joined after the match: no line of their own
-		expect(AwardRules.bar(summary({ line(2, { shots = 9 }) }, 2), ME, 0).why).toBeNil()
+		expect(AwardRules.bar(summary({ line(2, { shots = 9 }) }, 2), ME).why).toBeNil()
 	end)
 end)
 

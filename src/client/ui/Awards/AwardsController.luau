@@ -15,7 +15,6 @@ local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 local AwardsSounds = require(script.Parent.AwardsSounds)
-local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local Types = require(ReplicatedStorage.Shared.Types)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 
@@ -40,8 +39,6 @@ end
 
 local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	local s = AwardsScreen.new(playerGui, false)
-	s.openPack = PacksController.openInMatch
-	s.covered = PacksController.coversMatch
 	s.play = function(name)
 		Sfx.play(name)
 	end
@@ -82,7 +79,6 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	end
 	local s = get(playerGui)
 	s.reducedMotion = GuiService.ReducedMotionEnabled
-	s:setPacks(PacksController.openable(endsAt)) -- before `show`: a change while it is open draws everything again
 	s:show(summary, player.UserId, endsAt)
 	while s.gui.Enabled and not menuOpen(playerGui) do
 		-- Settings and LEAVE THE MATCH? turn combat off while they are open, and clear the selection as they close.
@@ -90,11 +86,7 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 			s:select()
 		end
 		task.wait(0.2)
-		local packs = PacksController.openable(endsAt) -- the server may count this match's pack a moment later
-		s:setPacks(packs)
-		PacksController.warm(packs > 0 and s:hides()) -- its copy is a dot in the middle of the screen
 	end
-	PacksController.warm(false)
 	s:hide()
 	cool()
 end
