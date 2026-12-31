@@ -589,14 +589,21 @@ describe("AwardsScreen", function()
 		moving.openPack = function()
 			opened += 1
 		end
+		local clicks = 0
+		moving.play = function(name)
+			clicks += if name == "MenuPress" then 1 else 0
+		end
 		at(0.3)
 		moving:again()
 		moving:open()
 		expect(text("Words", moving._play)).toBe("PLAY AGAIN")
 		expect(opened).toBe(0)
+		expect(clicks).toBe(0)
 		at(AwardsMotion.HIT + 0.1)
 		moving:again()
+		moving:again() -- in already
 		moving:open()
+		expect(clicks).toBe(1) -- PLAY AGAIN's; the pack machine has its own button sound
 		expect(text("Words", moving._play)).toBe("YOU'RE IN!")
 		expect(opened).toBe(1)
 		moving:hide()

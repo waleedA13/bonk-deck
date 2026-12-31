@@ -13,8 +13,10 @@ local CardPieceFx = require(Client.vfx.CardPieceFx)
 local CombatFx = require(Client.vfx.CombatFx)
 local CurseFx = require(Client.vfx.CurseFx)
 local Curses = require(Client.Curses)
+local Spectate = require(Client.Camera.Spectate)
 local FxController = require(Client.vfx.FxController)
 local PistolFx = require(Client.vfx.PistolFx)
+local OtherGuns = require(Client.sfx.OtherGuns)
 local Sfx = require(Client.sfx.Sfx)
 local ShieldPopFx = require(Client.vfx.ShieldPopFx)
 local Viewmodel = require(Client.vfx.Viewmodel.Viewmodel)
@@ -218,6 +220,8 @@ local SHOT = { shotId = 1, origin = Vector3.zero, direction = Vector3.zAxis, fir
 -- Only what a shot sets off is under test: no camera or gun is needed, and nothing is really played or drawn.
 local stubbed: { [any]: { [string]: any } } = {
 	[Sfx] = {},
+	[OtherGuns] = {},
+	[Spectate] = {},
 	[CombatFx] = {},
 	[PistolFx] = {},
 	[Viewmodel] = {
@@ -231,6 +235,14 @@ local stubbed: { [any]: { [string]: any } } = {
 local played: { string } = {}
 stubbed[Sfx].play = function(name: string)
 	table.insert(played, name)
+end
+local around: { { sound: string, at: Vector3 } } = {}
+stubbed[OtherGuns].play = function(name: string, position: Vector3)
+	table.insert(around, { sound = name, at = position })
+end
+local watched: number? = nil
+stubbed[Spectate].watched = function()
+	return watched
 end
 local shown: { string } = {}
 stubbed[CombatFx].playShot = function()
@@ -251,6 +263,42 @@ local function swap()
 		end
 	end
 end
+
+describe("FxController.otherShot", function()
+	beforeEach(function()
+		table.clear(played)
+		table.clear(around)
+		watched = nil
+		swap()
+	end)
+	afterEach(swap)
+
+	local MUZZLE = Vector3.new(20, 3, 7)
+	local function shot(weaponId: string, origin: any?): any
+		return { attacker = BOT, weaponId = weaponId, origin = origin or MUZZLE, direction = Vector3.zAxis }
+	end
+
+	it("lets you hear the gun of a player or a bot from where they fired it", function()
+		FxController.otherShot(shot("NoodleSniper"))
+		FxController.otherShot(shot("StarterPistol"))
+		expect(around).toEqual({ { sound = "NoodleFire", at = MUZZLE }, { sound = "PistolFire", at = MUZZLE } })
+		expect(played).toEqual({})
+	end)
+
+	it("sounds like your own gun while you look out of the shooter's eyes", function()
+		watched = BOT
+		FxController.otherShot(shot("ChickenBlaster"))
+		expect(played).toEqual({ "ChickenFire" })
+		expect(around).toEqual({})
+	end)
+
+	it("stays silent for a gun with no shot sound, or a shot from nowhere", function()
+		FxController.otherShot(shot("Banana"))
+		FxController.otherShot(shot("StarterPistol", Vector3.new(0 / 0, 0, 0)))
+		expect(around).toEqual({})
+		expect(played).toEqual({})
+	end)
+end)
 
 describe("FxController.shotFired", function()
 	beforeEach(function()

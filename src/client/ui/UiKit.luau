@@ -10,14 +10,14 @@
 -- No pack code is copied here; whether bonk-deck needs its own licence entry is an open question (HANDOFF).
 -- Kept from the RMP kit: label, panel, slab button, setEnabled, closeButton. New here: number (fixed-size digits
 -- for the timer, HP and ammo) and card (the comic card frame). Left in RMP until a screen needs them: tabs, price
--- tags, badges, icon and action buttons, menu blur. No button sounds yet: none is in AudioConfig with a source
--- line, so clicks stay silent until one is (#18 or #23); sound is never the only cue anyway.
+-- tags, badges, icon and action buttons, menu blur. A press sounds like the main menu's; it is never the only cue.
 -- Spec: tests/unit/client/ui/UiKit.spec.luau
 
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 
 local UiKit = {}
 
@@ -214,7 +214,15 @@ function UiKit.paint(button: GuiObject, paint: UiStyle.Paint)
 end
 
 -- Primary: HUD yellow with ink text (one per screen, the main action). Secondary: light panel, white text.
-function UiKit.button(name: string, parent: Instance, label: string, kind: ButtonKind, onPress: () -> ()): TextButton
+-- `quiet`: its screen plays the press itself.
+function UiKit.button(
+	name: string,
+	parent: Instance,
+	label: string,
+	kind: ButtonKind,
+	onPress: () -> (),
+	quiet: boolean?
+): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AutoButtonColor = true
@@ -256,7 +264,12 @@ function UiKit.button(name: string, parent: Instance, label: string, kind: Butto
 	button.InputEnded:Connect(lift)
 	button.MouseLeave:Connect(lift)
 	button:GetPropertyChangedSignal("Visible"):Connect(lift)
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		if not quiet then
+			Sfx.play("MenuPress")
+		end
+		onPress()
+	end)
 	button.Parent = parent
 	return button
 end
