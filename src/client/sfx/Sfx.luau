@@ -4,10 +4,13 @@
 -- slider at 0 mutes it at once. Music.luau plays into the Music one. Hit sounds are 2D: your own hits at full volume, other
 -- players' quieter (HitFeel). One AudioPlayer per take, made by Sfx.preload at start, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
+-- Roblox makes everybody's steps, jumps and landings itself, as classic Sounds in their bodies: a SoundGroup puts those
+-- under the effects' slider too.
 -- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
 
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
 
 local SettingsModel = require(script.Parent.Parent.ui.Settings.SettingsModel)
 local SoundManifest = require(script.Parent.SoundManifest)
@@ -15,10 +18,12 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
+local BODY_SOUNDS = "BonkBodySounds"
 local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Music = "Music" })
 Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
+local bodySounds: SoundGroup? = nil
 local faders: { [string]: AudioFader } = {}
 local players: { [string]: { AudioPlayer } } = {}
 local bags: { [string]: SoundManifest.Bag } = {}
@@ -45,6 +50,25 @@ local function applyVolumes()
 		local volume = SettingsModel.volume(setting(bus), master)
 		fader.Volume = if bus == "Music" then volume ^ 2 else volume -- squared, so the music's slider feels even
 	end
+	if bodySounds then
+		bodySounds.Volume = faders.Sfx.Volume
+	end
+end
+
+local function groupBodySounds(): SoundGroup
+	local group = Instance.new("SoundGroup")
+	group.Name = BODY_SOUNDS
+	group.Parent = SoundService
+	local function follow(instance: Instance)
+		if instance:IsA("Sound") then
+			instance.SoundGroup = group
+		end
+	end
+	table.insert(connections, Workspace.DescendantAdded:Connect(follow))
+	for _, instance in Workspace:GetDescendants() do
+		follow(instance)
+	end
+	return group
 end
 
 local function root(): Folder
@@ -65,6 +89,7 @@ local function root(): Folder
 	end
 	created.Parent = SoundService
 	folder = created
+	bodySounds = groupBodySounds()
 	applyVolumes()
 	local localPlayer = Players.LocalPlayer
 	if localPlayer then
@@ -185,6 +210,10 @@ function Sfx.stop()
 	if f then
 		f:Destroy()
 		folder = nil
+	end
+	if bodySounds then
+		bodySounds:Destroy()
+		bodySounds = nil
 	end
 	table.clear(faders)
 	table.clear(players)
