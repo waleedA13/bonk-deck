@@ -54,16 +54,26 @@ describe("HudController.lostHealth (#28)", function()
 		HudController.lostHealth(100, 95, function()
 			return outside
 		end)
+		task.wait(0.05) -- a few frames, as over a real connection
 		outside = true
-		task.wait(0.1)
+		task.wait(0.2)
 		expect(played).toEqual({ "StormHurt" })
+	end)
+
+	it("is heard at once, and once, when you already stand outside", function()
+		HudController.lostHealth(100, 95, function()
+			return true
+		end)
+		expect(played).toEqual({ "StormHurt" })
+		task.wait(0.2)
+		expect(#played).toBe(1)
 	end)
 
 	it("is silent for a loss inside the circle", function()
 		HudController.lostHealth(100, 95, function()
 			return false
 		end)
-		task.wait(0.1)
+		task.wait(0.2)
 		expect(#played).toBe(0)
 	end)
 end)
