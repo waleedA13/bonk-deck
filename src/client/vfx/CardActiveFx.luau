@@ -132,6 +132,7 @@ end
 -- A shot by `attacker`: yours from FxController.shotFired, others' from Remotes.ShotFired.
 function CardActiveFx.onShot(attacker: number)
 	CardPieceFx.worked(attacker, "SpamClicker")
+	CardPieceFx.worked(attacker, "FingerGuns")
 end
 
 function CardActiveFx.stop()

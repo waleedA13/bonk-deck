@@ -549,6 +549,60 @@ describe("CardPieceFx", function()
 		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
 	end)
 
+	it("takes a plate off Paper Plate Armor for every ten health its player loses, and puts it back", function()
+		models({ "PlateTaped", "PaperPlate", "PlateTape", "PlateScrap" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.CFrame = CFrame.new(0, 3, 0)
+		torso.Parent = model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.MaxHealth = 140
+		humanoid.Health = 140
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "PaperPlateArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		local all = #shown().PaperPlate
+		expect(all).toBeGreaterThan(1)
+		humanoid.Health = 125
+		CardPieceFx.step(now + 0.1)
+		CardPieceFx.step(now + 1)
+		expect(#shown().PaperPlate).toBeLessThan(all)
+		humanoid.Health = 140
+		CardPieceFx.step(now + 1.1)
+		CardPieceFx.step(now + 2)
+		expect(#shown().PaperPlate).toBe(all)
+	end)
+
+	it("fills Hot Spring's tub round the feet of whoever stands still, and takes it away as they run", function()
+		models({ "SpringTowel", "SpringTub", "SpringWater", "SpringSteam", "SpringHeart" })
+		local model, root = body(Vector3.new(10, 0, 0))
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = 50
+		humanoid.Parent = model
+		CardPieceFx.wear(BOT, "HotSpring", false, 0)
+		local now = os.clock()
+		for frame = 1, 80 do
+			CardPieceFx.step(now + frame / 60)
+		end
+		local feet = root.Position - Vector3.yAxis * 3
+		expect(#shown().SpringTub).toBe(1)
+		expect((shown().SpringTub[1].Position - feet).Magnitude).toBeLessThan(1)
+		expect(shown().SpringHeart).toBeNil() -- no healing yet
+		humanoid.Health = 52.5
+		CardPieceFx.step(now + 81 / 60)
+		CardPieceFx.step(now + 90 / 60)
+		expect(#shown().SpringHeart).toBe(1)
+		for frame = 91, 110 do
+			root.CFrame += Vector3.xAxis * 0.3
+			CardPieceFx.step(now + frame / 60)
+		end
+		expect(shown().SpringTub).toBeNil()
+		expect(shown().SpringHeart).toBeNil()
+	end)
+
 	it("puts the sauce on a skin's own chest and back, and on its cape when it has one", function()
 		models({ "Splat", "Dab" })
 		local model = body(Vector3.zero)

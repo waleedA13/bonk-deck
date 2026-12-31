@@ -1,10 +1,11 @@
 --!strict
--- What eight cards leave on the gun and the body (#138), from the approved sheets and clips.
+-- What eleven cards leave on the gun and the body (#138), from the approved sheets and clips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardWearLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardWearLook)
+local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
 local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 
 local describe = JestGlobals.describe
@@ -317,8 +318,14 @@ describe("CardWearLook", function()
 		end
 	end)
 
-	it("the cards for your body are on both forearms in your own view, and never on the gun", function()
+	it("the two paddings are on both forearms in your own view, and no card for your body is on the gun", function()
 		for cardId in CardWearLook.ON_BODY do
+			expect(ViewmodelCard.ON_BODY[cardId]).toBe(true) -- and so is the way it is played
+			for _, piece in CardWearLook.pieces(cardId, state({ own = true })) do
+				expect(piece.at).never.toBe("gun")
+			end
+		end
+		for _, cardId in { "BubbleWrapArmor", "ThiccSkin" } do
 			local arms: { [string]: number } = {}
 			for _, piece in CardWearLook.pieces(cardId, state({ own = true })) do
 				arms[piece.at] = (arms[piece.at] or 0) + 1
@@ -490,7 +497,7 @@ describe("CardWearLook", function()
 		expect(dome.sz * WIDE).toBeLessThan(0.66 * 0.68)
 	end)
 
-	it("each of the two costs at most 1,900 triangles, on your own arms and on another player", function()
+	it("each card for the body costs at most 1,900 triangles at any moment, for you and on another player", function()
 		local cost = {
 			WrapSleeve = 408,
 			WrapDome = 88,
@@ -502,14 +509,234 @@ describe("CardWearLook", function()
 			PadCuff = 322,
 			PuffArm = 480,
 			PuffChest = 872,
+			PaperPlate = 192,
+			PlateTaped = 400,
+			PlateTape = 116,
+			PlateScrap = 40,
+			FoamGun = 848,
+			FoamThumb = 160,
+			FoamMitt = 544,
+			FoamCuff = 128,
+			FoamBang = 72,
+			SpringTub = 392,
+			SpringWater = 168,
+			SpringTowel = 724,
+			SpringHeart = 280,
+			SpringSteam = 110,
+			SpringDrop = 30,
+		}
+		local moments: { any } = {
+			{ did = 99 },
+			{ did = 0.05, left = 3, by = 1, bath = 1 },
+			{ did = 0.05, left = 0, by = 4, bath = 1 },
+			{ did = 0.3, left = 0, by = 2, bath = 0.5 },
 		}
 		for cardId in CardWearLook.ON_BODY do
 			for _, own in { true, false } do
-				local total = 0
-				for _, piece in CardWearLook.pieces(cardId, state({ own = own })) do
-					total += (cost :: any)[piece.name]
+				for _, moment in moments do
+					moment.own = own
+					local total = 0
+					for _, piece in CardWearLook.pieces(cardId, state(moment)) do
+						total += (cost :: any)[piece.name]
+					end
+					expect(total).toBeLessThanOrEqual(1900)
 				end
-				expect(total).toBeLessThanOrEqual(1900)
+			end
+		end
+	end)
+
+	it("Paper Plate Armor: four plates are the 40 extra health, and one goes for every ten lost", function()
+		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
+		local function plates(health: number, now: number): { left: number, lost: boolean }
+			local lost = CardWearLook.plates(look, health, 140, now)
+			return { left = look.left, lost = lost }
+		end
+		expect(plates(140, 1)).toEqual({ left = 4, lost = false })
+		expect(look.did).toBe(-math.huge)
+		expect(plates(131, 2)).toEqual({ left = 4, lost = false })
+		expect(plates(130, 3)).toEqual({ left = 3, lost = true })
+		expect(look.did).toBe(3)
+		expect(plates(101, 4)).toEqual({ left = 1, lost = true })
+		expect(look.by).toBe(2)
+		expect(plates(60, 5)).toEqual({ left = 0, lost = true }) -- under your own 100 none is left
+		expect(plates(125, 6)).toEqual({ left = 3, lost = false }) -- healed: they come back
+		expect(look.by).toBe(-3)
+		expect(look.did).toBe(6)
+		-- A Curse or another card may change the whole health: the plates are always the top 40 of it
+		CardWearLook.plates(look, 200, 200, 7)
+		expect(look.left).toBe(4)
+	end)
+
+	it(
+		"Paper Plate Armor: a lost plate flies off spinning, its tape stays on your arm, and the others rattle",
+		function()
+			local function named(name: string, more: any): { any }
+				local found = {}
+				for _, piece in CardWearLook.pieces("PaperPlateArmor", state(more)) do
+					if piece.name == name then
+						table.insert(found, piece)
+					end
+				end
+				return found
+			end
+			expect(#named("PlateTaped", { own = true })).toBe(4)
+			expect(#named("PlateTaped", { own = true, left = 3, by = 1 })).toBe(3)
+			expect(#named("PlateTape", { own = true, left = 3, by = 1 })).toBe(1)
+			expect(#named("PlateTaped", { own = true, left = 0, by = 4 })).toBe(0)
+			local rest = named("PlateTaped", { own = true })
+			local early = named("PlateTaped", { own = true, left = 3, by = 1, did = 0.03 })
+			local late = named("PlateTaped", { own = true, left = 3, by = 1, did = 0.3 })
+			expect(#early).toBe(4) -- the one that goes is still in the air
+			expect(math.abs(early[1].roll - rest[1].roll)).toBeGreaterThan(3)
+			expect(late[1].roll).toBeCloseTo(rest[1].roll)
+			local gone, going = late[4], early[4]
+			expect(math.abs(gone.roll - going.roll)).toBeGreaterThan(180)
+			expect(math.abs(gone.az - rest[4].az) + math.abs(gone.ax - rest[4].ax)).toBeGreaterThan(1)
+			expect(gone.sx).toBeLessThan(going.sx)
+			expect(#named("PlateScrap", { own = true, left = 3, by = 1, did = 0.1 })).toBeGreaterThan(0)
+			expect(#named("PlateScrap", { own = true, left = 3, by = 1, did = 0.5 })).toBe(0)
+			expect(#named("PlateScrap", { own = true, left = 4, by = -1, did = 0.1 })).toBe(0) -- healed, nothing breaks
+			expect(#named("PlateTaped", { own = true, left = 3, by = 1, did = 0.03, calm = true })).toBe(3)
+		end
+	)
+
+	it("Paper Plate Armor: others see plates front and back, fewer with every ten health", function()
+		local before = math.huge
+		for left = 4, 0, -1 do
+			local count, front, back = 0, 0, 0
+			for _, piece in CardWearLook.pieces("PaperPlateArmor", state({ left = left, by = 1 })) do
+				if piece.name == "PaperPlate" then
+					count += 1
+					front += if piece.at == "Torso" and piece.az < 0 then 1 else 0
+					back += if piece.at == "Torso" and piece.az > 0 then 1 else 0
+				end
+			end
+			expect(count).toBeLessThan(before)
+			before = count
+			if left > 0 then
+				expect(front).toBeGreaterThan(0)
+				expect(back).toBe(1)
+			end
+		end
+		expect(before).toBe(0)
+	end)
+
+	it("Finger Guns: both hands are foam, and every shot snaps the thumb down and kicks the finger up", function()
+		for _, own in { true, false } do
+			local function part(name: string, did: number, calm: boolean?): any
+				return one("FingerGuns", name, { own = own, did = did, calm = calm })
+			end
+			local function up(piece: any): Vector3 -- where its thumb side points, in the hand
+				local turn = CFrame.fromEulerAnglesYXZ(math.rad(piece.pitch), math.rad(piece.yaw), math.rad(piece.roll))
+				return turn.UpVector
+			end
+			local function apart(name: string, did: number, calm: boolean?): number
+				return math.deg(math.acos(math.clamp(up(part(name, did, calm)):Dot(up(part(name, 99))), -1, 1)))
+			end
+			expect(part("FoamGun", 99).at).toBe("LeftHand")
+			expect(part("FoamThumb", 99).at).toBe("LeftHand")
+			expect(part("FoamMitt", 99).at).toBe("RightHand")
+			expect(howMany("FingerGuns", "FoamCuff", { own = own })).toBe(2)
+			expect(apart("FoamThumb", 0.035)).toBeGreaterThan(28)
+			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
+			expect(apart("FoamThumb", 0.11)).toBeLessThan(2) -- ready again for a gun that fires 30 % faster
+			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)
+			-- thumb and hand turn about the same joint
+			for _, key in { "ax", "ay", "az", "sx" } do
+				expect(part("FoamThumb", 0.03)[key]).toBe(part("FoamGun", 0.03)[key])
+			end
+			expect(part("FoamBang", 0.03)).never.toBeNil()
+			expect(part("FoamBang", 0.12)).toBeNil()
+			expect(part("FoamBang", 0.03, true)).toBeNil()
+		end
+	end)
+
+	it("Finger Guns: on every gun your foam finger points ahead, whatever the hand on it does", function()
+		for gun in CardWearLook.GUNS do
+			local pose = ViewmodelArms.POSES[gun]
+			local hand = pose.Left.grip * CFrame.Angles(math.rad(90), 0, 0) -- ViewmodelArms.grip
+			local piece = one("FingerGuns", "FoamGun", { own = true, gun = gun })
+			local turn = CFrame.fromEulerAnglesYXZ(math.rad(piece.pitch), math.rad(piece.yaw), math.rad(piece.roll))
+			local finger = (hand * turn).LookVector
+			expect(finger.Z).toBeLessThan(-0.93) -- the barrel's way
+			expect((hand * turn).UpVector.Y).toBeGreaterThan(0.9) -- thumb up
+		end
+	end)
+
+	it("Hot Spring: the tub comes up as you stand still, fills with the wait, and is gone once you run", function()
+		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
+		local spot, clock = Vector3.new(5, 0, 5), 0
+		local function stand(seconds: number, health: number): number
+			for _ = 1, math.round(seconds * 60) do
+				clock += 1 / 60
+				CardWearLook.soak(look, spot, health, clock, 1 / 60)
+			end
+			return look.bath
+		end
+		stand(0.1, 50)
+		expect(look.bath).toBe(0)
+		expect(stand(0.4, 50)).toBeGreaterThan(0.3)
+		expect(look.bath).toBeLessThan(0.6)
+		expect(stand(0.55, 50)).toBeCloseTo(1) -- the card's own second
+		for _ = 1, 12 do -- 0.2 s at a run
+			clock += 1 / 60
+			spot += Vector3.xAxis * 16 / 60
+			CardWearLook.soak(look, spot, 50, clock, 1 / 60)
+		end
+		expect(look.bath).toBe(0)
+		for _, own in { true, false } do
+			local function tub(bath: number): any
+				return one("HotSpring", "SpringTub", { own = own, bath = bath })
+			end
+			local function water(bath: number): any
+				return one("HotSpring", "SpringWater", { own = own, bath = bath })
+			end
+			expect(tub(0)).toBeNil()
+			expect(water(0)).toBeNil()
+			expect(tub(1).at).toBe("body") -- round the feet
+			expect(water(1).y).toBeGreaterThan(water(0.4).y + 0.1)
+			local function steam(bath: number): any -- on the edge of your own screen it is how far the wait is
+				return one("HotSpring", "SpringSteam", { own = own, bath = bath })
+			end
+			expect(steam(0)).toBeNil()
+			expect(steam(1).sy).toBeGreaterThan(steam(0.4).sy * 1.5)
+			expect(one("HotSpring", "SpringTowel", { own = own }).at).toBe("LeftForearm")
+		end
+	end)
+
+	it("Hot Spring: a heart for the healing, at most one a second, and only in a full tub", function()
+		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
+		local spot = Vector3.zero
+		local beats, health, last = 0, 50, look.did
+		for frame = 1, 60 * 5 do
+			local now = frame / 60
+			if now > 1 and frame % 30 == 0 then
+				health += 2.5 -- as the server heals
+			elseif frame == 20 then
+				health += 10 -- a bite, while the tub still fills
+			end
+			CardWearLook.soak(look, spot, health, now, 1 / 60)
+			if look.did ~= last then
+				beats += 1
+				last = look.did
+			end
+		end
+		expect(beats).toBe(4)
+		for _, own in { true, false } do
+			local function heart(did: number, calm: boolean?): any
+				return one("HotSpring", "SpringHeart", { own = own, bath = 1, did = did, calm = calm })
+			end
+			expect(heart(99)).toBeNil()
+			expect(heart(0.08).sx).toBeGreaterThan(heart(0.5).sx * 1.25)
+			expect(heart(0.5)).never.toBeNil()
+			expect(heart(0.5, true).sx).toBe(heart(0.08, true).sx)
+		end
+		-- In your own view it stays off the crosshair
+		for frame = 0, 60 do
+			local heart = one("HotSpring", "SpringHeart", { own = true, bath = 1, did = frame / 60 })
+			if heart then
+				expect(heart.at).toBe("screen")
+				expect(heart.y - heart.sx / 2).toBeGreaterThan(0.55)
 			end
 		end
 	end)
@@ -540,7 +767,9 @@ describe("CardWearLook", function()
 		for cardId in CardWearLook.CARDS do
 			for _, own in { true, false } do
 				for frame = 0, 60 do
-					local more = { own = own, t = frame / 60, did = frame / 60, run = frame / 60, clock = frame / 7 }
+					local more: { [string]: any } =
+						{ own = own, t = frame / 60, did = frame / 60, run = frame / 60, clock = frame / 7 }
+					more.bath, more.left, more.by = frame / 60, frame % 5, 2
 					local seen: { [string]: boolean } = {}
 					for _, piece in CardWearLook.pieces(cardId, state(more)) do
 						expect(seen[piece.id]).toBeNil()

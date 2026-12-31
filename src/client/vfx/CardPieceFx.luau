@@ -1,10 +1,10 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
--- the pure modules say: the play moments of six cards (CardMomentLook) and what eight cards leave on a player for the
+-- the pure modules say: the play moments of six cards (CardMomentLook) and what eleven cards leave on a player for the
 -- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
---   * Your own view shows only what sits on your gun and your forearms and at the screen's edges; the big pieces are for
---     everyone else.
+--   * Your own view shows only what sits on your gun, your arms and the floor and at the screen's edges; the big pieces
+--     are for everyone else.
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
 -- Spec: tests/unit/client/vfx/CardPieceFx.spec.luau
 local GuiService = game:GetService("GuiService")
@@ -372,6 +372,11 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
 				Sfx.play("BubblePop")
 			end
+			if cardId == "PaperPlateArmor" and humanoid then
+				CardWearLook.plates(look, humanoid.Health, humanoid.MaxHealth, now)
+			elseif cardId == "HotSpring" and humanoid then
+				CardWearLook.soak(look, root.Position, humanoid.Health, now, dt)
+			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
 			if not plays or (behind and not look.own) or cardId ~= newest then
@@ -388,10 +393,13 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				gun = weapon,
 				left = look.left,
 				by = look.by,
+				bath = look.bath,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
-				if look.own and piece.at ~= "gun" then
+				if piece.at == "body" or piece.at == "screen" then
+					draw(key, piece :: any, feet, scale, camera, if look.own then 0 else root.LocalTransparencyModifier)
+				elseif look.own and piece.at ~= "gun" then
 					if arms then
 						drawWorn(key, piece, arms, feet, scale, armsFade, places, eye.Position)
 					end
