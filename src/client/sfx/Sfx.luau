@@ -116,7 +116,8 @@ function Sfx.preload()
 	end
 end
 
-local function start(
+-- Plays one take on its player: `region` and `volume` as SoundManifest.playback gives them.
+function Sfx.startTake(
 	player: AudioPlayer,
 	sound: SoundManifest.Sound,
 	region: NumberRange,
@@ -150,11 +151,11 @@ function Sfx.play(name: string, scale: number?, speed: number?): boolean
 		if delay > 0 then
 			task.delay(delay, function()
 				if cuts[name] == cut then
-					start(list[take], part, region, volume * (scale or 1), speed)
+					Sfx.startTake(list[take], part, region, volume * (scale or 1), speed)
 				end
 			end)
 		else
-			start(list[take], part, region, volume * (scale or 1), speed)
+			Sfx.startTake(list[take], part, region, volume * (scale or 1), speed)
 		end
 	end
 	return true
