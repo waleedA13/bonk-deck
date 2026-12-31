@@ -160,7 +160,7 @@ function ShopService.playerRemoving(self: ShopService, player: Player)
 end
 
 -- PromptGamePassPurchaseFinished: a prompt closed, `purchased` with a purchase or a free trial. Untrusted, a client can
--- send it: it only makes the server ask Roblox. Yields. `now`: seconds (os.clock).
+-- send it: it only makes the server ask Roblox. Never yields. `now`: seconds (os.clock).
 function ShopService.purchaseEnded(self: ShopService, player: Player, passId: number, purchased: boolean, now: number)
 	local shopper = self._shoppers[player]
 	if not shopper then
@@ -180,7 +180,7 @@ function ShopService.purchaseEnded(self: ShopService, player: Player, passId: nu
 				publish(self, player, shopper)
 			end
 		end
-		check(self, player, shopper, item, passId)
+		task.spawn(check, self, player, shopper, item, passId)
 		return
 	end
 end
