@@ -210,8 +210,9 @@ local function waitToThrow(id: number, now: number)
 	throwAt[id] = now + deps.rng:NextNumber(BotConfig.Curse.DelayMin, BotConfig.Curse.DelayMax)
 end
 
--- A bot's body is in: it plays every Upgrade it holds, its theme's first. One weapon card a round, since a second
--- would only throw the first away; the other stays in the hand.
+-- A bot's body is in: it plays every Upgrade it holds, its theme's first, the character card only with
+-- BotConfig.CharacterCards on. One weapon card a round, since a second would only throw the first away; the other
+-- stays in the hand.
 function HandRounds.playAll(id: number, theme: BotDraft.Theme, now: number)
 	local hand = HandService.handOf(id)
 	if hand == nil then
