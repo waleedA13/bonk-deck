@@ -334,7 +334,7 @@ describe("BotService with hands on", function()
 		end
 	end)
 
-	it("gives a player back from the menu the same 3, and drops the hand of the bot that made room", function()
+	it("gives a player back from the menu the same 3, and drops the hand and skin of the bot that made room", function()
 		local before = inMatch()
 		expect(press(me, true)).toBe("Join")
 		nextPhase()
@@ -344,6 +344,7 @@ describe("BotService with hands on", function()
 		local gone = added(inMatch(), before)
 		expect(#gone).toBe(1)
 		expect(HandService.handOf(gone[1])).toBeNil()
+		expect(BotSkins.of(gone[1])).toBeNil() -- free for another bot (#430)
 	end)
 
 	it("adds no second bot for a player who is knocked out and leaves again with nothing won (#135)", function()

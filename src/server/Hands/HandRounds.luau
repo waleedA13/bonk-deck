@@ -17,7 +17,7 @@
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round, and throw their Curses at
--- whoever they fight, a short wait apart (#106). BotConfig.CharacterCards is the switch for their character cards (#430).
+-- whoever they fight, a short wait apart (#106). BotConfig.CharacterCards switches their character cards off (#430).
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
 local Players = game:GetService("Players")
@@ -73,7 +73,8 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 			local player = playerOf(id)
 			if player == nil then
 				-- a bot gets the card of the skin it plays in (hatimthegoat-ui). The deal comes just before its body, so
-				-- the skin is settled here: it may leave the one from the lobby to a player who wears it too.
+				-- the skin is settled here: it may leave the one from the lobby to a player who wears it too. Later in
+				-- the match a new skin changes the look only, as for a player.
 				local isBot = id <= BotConfig.FirstId
 				local skins = ReplicatedStorage:FindFirstChild("Skins")
 				local skin = if isBot then BotSkins.choose(id, skins, RoundService.players(), rng) else nil

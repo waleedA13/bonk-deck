@@ -1,9 +1,10 @@
 --!strict
 -- Which of our skins each bot wears (#430): another one for every bot, and none that a player in the match wears, as
 -- far as the skins go round. A bot keeps its skin from life to life; when a player wears it too, the bot changes at
--- its next body. A bot in a leaver's slot goes on in the leaver's skin. HandRounds asks for the skin before that
--- body is there, to deal the bot its character card. Only a look: the hit zones are the same for every body, and the
--- head zone follows the skin's `HeadOffset`, as for players (#307).
+-- its next body. A bot in a leaver's slot goes on in the leaver's skin, if nobody else in the match wears it.
+-- HandRounds asks for the skin before that body is there, to deal the bot its character card; the card stays for the
+-- match, also when the skin changes later, as for players. Only a look: the hit zones are the same for every body, and
+-- the head zone follows the skin's `HeadOffset`, as for players (#307).
 -- Spec: tests/unit/server/Bots/BotSkins.spec.luau
 
 local BotSkins = {}
