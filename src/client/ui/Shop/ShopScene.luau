@@ -53,8 +53,8 @@ local TALL: Keys = {
 	{ 1, 1 },
 	{ 1.1, 1.06 },
 	{ LAND, 1.04 },
-	{ 1.23, 0.84 },
-	{ 1.29, 1.06 },
+	{ 1.23, 0.88 },
+	{ 1.29, 1.05 },
 	{ 1.36, 1 },
 }
 local SPRING: Keys = { -- its tray, meanwhile
@@ -78,7 +78,7 @@ local TURN: { [string]: Keys } = { -- each in its own way, in degrees
 local STARS = { -- the orange one behind, then the yellow one
 	{
 		grow = { { 0.1, 0 }, { 0.2, 1.06 }, { 0.3, 1 }, { 0.97, 1 }, { 1.12, 0, 1 } } :: Keys,
-		size = 1.75,
+		size = 1.62,
 		turn = 10,
 		speed = -9,
 		light = Color3.fromRGB(255, 150, 70),
@@ -86,7 +86,7 @@ local STARS = { -- the orange one behind, then the yellow one
 	},
 	{
 		grow = { { 0.15, 0 }, { 0.25, 1.05 }, { 0.33, 1 }, { 0.93, 1 }, { 1.07, 0, 1 } } :: Keys,
-		size = 1.5,
+		size = 1.4,
 		turn = -4,
 		speed = 7,
 		light = Color3.new(1, 1, 1),
@@ -94,7 +94,7 @@ local STARS = { -- the orange one behind, then the yellow one
 	},
 }
 local ASIDE: Keys = { { 0.18, 0 }, { 0.3, 1 }, { 0.86, 1 }, { 0.97, 0 } } -- the stars make room for the stamp
-local STAMP: Keys = { { 0.4, 1.3 }, { 0.47, 0.93, 1 }, { 0.53, 1 }, { 0.9, 1 }, { 1, 0, 1 } }
+local STAMP: Keys = { { 0.4, 1.3 }, { 0.47, 0.93, 1 }, { 0.53, 1 }, { 0.9, 1 }, { 1, 0.85, 1 } } -- Capy punches it in
 local FISTS: { { at: number, name: string, tall: number } } = {
 	{ at = 0.34, name = "fistLow", tall = 0.95 },
 	{ at = 0.38, name = "fistLow", tall = 1 },
@@ -409,20 +409,22 @@ local function drawShow(scene: Scene, show: Show, p: Piece, s: number)
 	end
 	show.stamp.Visible = s >= STAMP[1][1] and s < STAMP[#STAMP][1]
 	show.grow.Scale = along(STAMP, s)
-	local late = math.max(0, 1 - (s - STAMP[1][1]) / 0.07)
-	stampAt(show, HELD_X + 0.75 + 0.68 * room, high - 0.78 * room, 1.14 * part, -7 - 6 * late)
+	fade(show.stamp, 1 - math.clamp((1 - s) / 0.06, 0, 1))
+	local far = math.clamp(1 - (s - STAMP[1][1]) / 0.07, 0, 1) -- from his fist to its place
+	stampAt(show, HELD_X + 0.75 + 0.68 * room + 2.6 * far, high - 0.78 * room + 1.7 * far, 1.14 * part, -7 - 14 * far)
 end
 
 -- Everything `t` seconds after the page opened, and `s` after the server's word while the show runs. `still`: nothing
--- sways.
+-- sways or jumps at a pick.
 function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 	local show = if s then scene.show else nil
 	if show and s and MenuMotion.reduced then
 		show.stamp.Visible = true
-		fade(show.stamp, 1 - math.clamp(math.min(s / 0.15, (ShopScene.DONE - s) / 0.25), 0, 1))
+		fade(show.stamp, 1 - math.clamp(math.min((s - 0.32) / 0.15, (ShopScene.DONE - s) / 0.25), 0, 1))
 		show = nil -- the room itself stands still
 	end
 	local now = if show and s then s else -1
+	local pickedAt = if still then 0 else scene.pickedAt
 	local function sway(seconds: number, shift: number): number
 		return if still then 0 else math.sin(t * 2 * math.pi / seconds + shift)
 	end
@@ -458,7 +460,7 @@ function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 			draw(tray, 0, 0, 1, along(SPRING, now))
 			continue
 		end
-		local from = if id == scene.picked then math.max(ITEM_AT[id], scene.pickedAt) else ITEM_AT[id]
+		local from = if id == scene.picked then math.max(ITEM_AT[id], pickedAt) else ITEM_AT[id]
 		local u = math.max(t - from, 0) / 0.2
 		local spring = 1 - 0.3 * math.exp(-CALM[id] * u) * math.cos(5.2 * u) + 0.01 * sway(2.8, #id)
 		local ride = (p.cell.z - p.cell.h / 2 - tray.cell.z + tray.cell.h / 2) * (spring - 1)
@@ -467,14 +469,14 @@ function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 		p.image.ZIndex = 1
 	end
 	local bucket = scene.items.PopQuiz.cell
-	local from = if scene.picked == "PopQuiz" then math.max(KERNEL_AT, scene.pickedAt) else KERNEL_AT
+	local from = if scene.picked == "PopQuiz" then math.max(KERNEL_AT, pickedAt) else KERNEL_AT
 	for i, p in scene.kernels do -- out of the bucket, up over their places and down to them
 		local u = math.clamp((t - from - 0.03 * i) / 0.42, 0, 1)
 		local left = (1 - u) ^ 3
 		local dx, dz = (bucket.x - p.cell.x) * left, (bucket.z - p.cell.z) * left
 		local size = math.min(1, u * 2)
 		if show and scene.bought == "PopQuiz" then -- gone as the bucket jumps, back once it has landed
-			size = if now < 1 then math.max(0, 1 - now / 0.05) else along(REGROW, now - 0.03 * i)
+			size = if now < 1 then math.max(0, 1 - now / 0.05) else along(REGROW, now - 0.02 * i)
 		end
 		draw(
 			p,
@@ -502,7 +504,7 @@ function ShopScene.pick(scene: Scene, id: string)
 	end
 end
 
--- Ends the show, if one runs: the next step has everything back in its place.
+-- Ends the show, if one runs, with everything back in its place.
 function ShopScene.hush(scene: Scene)
 	local show = scene.show
 	if not show then
@@ -512,6 +514,7 @@ function ShopScene.hush(scene: Scene)
 	show.behind:Destroy()
 	show.front:Destroy()
 	scene.show, scene.bought = nil, nil
+	ShopScene.step(scene, STILL, true)
 	if MenuMotion.reduced and scene.runner then -- it ran for the stamp alone
 		scene.runner:Disconnect()
 		scene.runner = nil

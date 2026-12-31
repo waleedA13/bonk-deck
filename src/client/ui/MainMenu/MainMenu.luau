@@ -408,6 +408,9 @@ function MainMenu.new(
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 21
 	gui.ClipToDeviceSafeArea = not shop -- the shop's room runs under the notch and to the screen's edges
+	if shop then
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- its layers go by their parent: the room lies under BACK and the names
+	end
 	gui.Parent = parent
 	-- Counter-sized by 1 / scale in applyScale so it stays exactly the safe area (same as the HUD's root).
 	local root = empty("Root", gui)

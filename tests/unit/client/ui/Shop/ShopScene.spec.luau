@@ -179,6 +179,25 @@ describe("ShopScene", function()
 			end
 		end)
 
+		it("has Capy punch the stamp in: it comes from his fist, and never ends as a speck", function()
+			ShopScene.cheer(scene, "PopQuiz")
+			local show = scene.show :: ShopScene.Show
+			ShopScene.step(scene, 60, true, 0.41)
+			local from = show.stamp.Position
+			expect(show.fists.fistLow.image.Visible or show.fists.fistMid.image.Visible).toBe(true)
+			ShopScene.step(scene, 60, true, 0.48)
+			expect(show.fists.fistHigh.image.Visible).toBe(true)
+			expect(from.X.Scale).toBeGreaterThan(show.stamp.Position.X.Scale)
+			expect(from.Y.Scale).toBeLessThan(show.stamp.Position.Y.Scale)
+			for s = 0.4, 1.4, 0.02 do
+				ShopScene.step(scene, 60, true, s)
+				if show.stamp.Visible then
+					expect(show.grow.Scale).toBeGreaterThan(0.8)
+				end
+			end
+			expect(show.stamp.Visible).toBe(false)
+		end)
+
 		it("throws the item's own bits out all round it, from behind it", function()
 			for _, item in ShopModel.ITEMS do
 				ShopScene.cheer(scene, item.id)
@@ -209,9 +228,8 @@ describe("ShopScene", function()
 					local before, count = pictures(), #scene.stage:GetChildren()
 					ShopScene.cheer(scene, item.id)
 					ShopScene.step(scene, 60, true, cut)
-					ShopScene.hush(scene)
+					ShopScene.hush(scene) -- at once: B on a gamepad ends the show and closes the page in one go
 					expect(scene.show).toBeNil()
-					ShopScene.step(scene, 60, true)
 					expect(pictures()).toEqual(before)
 					expect(#scene.stage:GetChildren()).toBe(count)
 					expect(scene.items[item.id].image.ZIndex).toBe(1)
@@ -242,9 +260,27 @@ describe("ShopScene", function()
 				expect(pictures()).toEqual(before)
 				expect(#show.stars + #show.bits).toBe(0)
 			end
-			ShopScene.step(scene, 60, true, 0.7)
-			expect(show.stamp.Visible).toBe(true)
-			expect((show.stamp:FindFirstChild("Face") :: Frame).BackgroundTransparency).toBe(0)
+			local face = show.stamp:FindFirstChild("Face") :: Frame
+			ShopScene.step(scene, 60, true, 0.3)
+			expect(face.BackgroundTransparency).toBe(1)
+			for s = 0.48, 1.2, 0.08 do -- all there when the sound's hit comes
+				ShopScene.step(scene, 60, true, s)
+				expect(show.stamp.Visible).toBe(true)
+				expect(face.BackgroundTransparency).toBe(0)
+			end
+		end)
+
+		it("leaves the item at its full size, however late it was picked", function()
+			for _, reduced in { false, true } do
+				MenuMotion.reduced = reduced
+				scene.pickedAt = 1000 -- s after the page opened
+				ShopScene.cheer(scene, "PopQuiz")
+				ShopScene.step(scene, 60, true, if reduced then 0.5 else ShopScene.DONE)
+				local bucket = scene.items.PopQuiz
+				expect(bucket.image.Size.Y.Scale).toBeCloseTo(bucket.cell.h / ShopScene.SIZE.Y, 3)
+				ShopScene.hush(scene)
+				expect(bucket.image.Size.Y.Scale).toBeCloseTo(bucket.cell.h / ShopScene.SIZE.Y, 3)
+			end
 		end)
 
 		it("ends with the page", function()

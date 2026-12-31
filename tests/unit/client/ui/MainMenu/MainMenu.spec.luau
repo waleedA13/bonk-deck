@@ -690,6 +690,7 @@ describe("MainMenu", function()
 		expect(menu.scene.buttons.Shop).toBeNil()
 		expect(menu.gui.ClipToDeviceSafeArea).toBe(true) -- only the shop's room may run under the notch
 		expect(open.gui.ClipToDeviceSafeArea).toBe(false)
+		expect(open.gui.ZIndexBehavior).toBe(Enum.ZIndexBehavior.Sibling) -- the room lies under BACK and the names
 		open.scene.runner = open.gui.Changed:Connect(function() end)
 		MainMenu.showPage(open, "Shop")
 		expect(open.scene.runner).toBeNil() -- the lunch counter rests behind the room
