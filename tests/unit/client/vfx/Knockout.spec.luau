@@ -7,6 +7,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Knockout = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Knockout)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
+local PopQuizFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.PopQuizFx)
 local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
 
 local describe = JestGlobals.describe
@@ -51,6 +52,69 @@ describe("Knockout payload", function()
 		expect(Knockout.important({ victim = ME }, ME)).toBe(true)
 		expect(Knockout.important({ victim = OTHER, attacker = ME }, ME)).toBe(true)
 		expect(Knockout.important({ victim = OTHER, attacker = 3003 }, ME)).toBe(false)
+	end)
+end)
+
+describe("Knockout.effectOf", function()
+	it("is the one its owner equipped in the shop, and only theirs", function()
+		local owner, other = Instance.new("Folder"), Instance.new("Folder")
+		owner:SetAttribute("ShopKnockoutEffect", "PopQuiz")
+		local people: { [number]: Instance } = { [ME] = owner, [OTHER] = other }
+		local function find(id: number): Instance?
+			return people[id]
+		end
+		expect(Knockout.effectOf({ victim = OTHER, attacker = ME }, find)).toBe(PopQuizFx.play)
+		expect(Knockout.effectOf({ victim = ME, attacker = OTHER }, find)).toBeNil() -- being knocked out shows theirs
+		expect(Knockout.effectOf({ victim = ME, attacker = 3003 }, find)).toBeNil() -- a bot
+		expect(Knockout.effectOf({ victim = ME }, find)).toBeNil() -- the storm
+	end)
+end)
+
+describe("Knockout.play with a bought effect", function()
+	it("plays it in place of the confetti and the stars, once per body", function()
+		Knockout.reset()
+		local loser = body(Vector3.zero)
+		local calls = {}
+		local function bought(model: Model, eye: Vector3?, detail: number?, still: boolean?)
+			table.insert(calls, { model = model, eye = eye, detail = detail, still = still })
+			return true
+		end
+		local eye = Vector3.new(0, 5, 20)
+		expect(Knockout.play({ victim = OTHER, attacker = ME }, loser, ME, eye, nil, false, bought)).toBe(true)
+		expect(Knockout.play({ victim = OTHER, attacker = ME }, loser, ME, eye, nil, false, bought)).toBe(false)
+		expect(#calls).toBe(1)
+		expect(calls[1].model).toBe(loser)
+		expect(calls[1].eye).toBe(eye)
+		expect(Knockout.lastRig()).toBeNil()
+		expect(Knockout.lastStars()).toBeNil()
+		loser:Destroy()
+	end)
+
+	it("shows its calm version under Reduced Motion", function()
+		local loser, still = body(Vector3.zero), nil
+		Knockout.play({ victim = OTHER }, loser, ME, Vector3.new(0, 5, 20), nil, true, function(_m, _e, _d, calm)
+			still = calm
+			return true
+		end)
+		expect(still).toBe(true)
+		loser:Destroy()
+	end)
+
+	it("falls back to the normal knockout when it can't play, and never plays in the face you look out of", function()
+		Knockout.reset()
+		local loser, mine = body(Vector3.zero), body(Vector3.zero)
+		local asked = 0
+		local function not_ready()
+			asked += 1
+			return false
+		end
+		expect(Knockout.play({ victim = OTHER }, loser, ME, Vector3.new(0, 5, 20), nil, false, not_ready)).toBe(true)
+		expect(asked).toBe(1)
+		expect(Knockout.lastRig()).never.toBeNil()
+		Knockout.play({ victim = ME, attacker = OTHER }, mine, ME, Vector3.new(0, 1.65, 0), nil, false, not_ready)
+		expect(asked).toBe(1)
+		loser:Destroy()
+		mine:Destroy()
 	end)
 end)
 
