@@ -1,17 +1,17 @@
 --!strict
 -- The Practice Range is its own place with no main menu (#24): its server sets the Workspace attribute PracticeRange.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AudioConfig = require(ReplicatedStorage.Shared.Audio.AudioConfig)
+local Music = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Music)
 local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
-local MenuSounds = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuSounds)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -127,19 +127,19 @@ describe("MenuController.showMatch", function()
 end)
 
 describe("MenuController.followTheme", function()
-	local id, fade = MenuSounds.THEME.id, MenuSounds.FADE
+	local fade = Music.FADE
 
 	afterEach(function()
 		MenuController.stop()
-		MenuSounds.stop()
-		MenuSounds.THEME.id, MenuSounds.FADE = id, fade
+		Music.stop()
+		Sfx.stop()
+		Music.FADE = fade
 	end)
 
 	it("plays the theme only while the menu shows, whatever switches it", function()
-		MenuSounds.THEME.id = SoundManifest.Sounds.MenuPress.ids[1] -- any sound does: the spec never listens
-		MenuSounds.FADE = TweenInfo.new(0.1) -- the suite has 60 s on the test server
-		MenuSounds.start()
-		local theme = (SoundService :: any).MenuSounds.Theme :: AudioPlayer
+		Music.FADE = TweenInfo.new(0.1) -- the suite has 60 s on the test server
+		Music.start()
+		local theme = Sfx.bus("Music"):FindFirstChild("MenuTheme") :: AudioPlayer
 		local gui = Instance.new("ScreenGui")
 		gui.Enabled = false
 		MenuController.followTheme(gui)
@@ -147,7 +147,7 @@ describe("MenuController.followTheme", function()
 		expect(theme.Volume).toBe(0)
 		gui.Enabled = true
 		task.wait(0.3)
-		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
+		expect(theme.Volume).toBeCloseTo(AudioConfig.Tracks.MenuTheme.volume, 3)
 		gui.Enabled = false
 		task.wait(0.3)
 		expect(theme.Volume).toBeCloseTo(0, 3)
