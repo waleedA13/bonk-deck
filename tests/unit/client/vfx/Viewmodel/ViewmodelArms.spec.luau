@@ -315,6 +315,9 @@ describe("ViewmodelArms.build", function()
 		end
 		rig.Name = "CapyBaraBa"
 		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.CapyBaraBa)
+		local arms = ViewmodelArms.build(rig, POSE, 1)
+		assert(arms, "built")
+		expect((child(arms, "LeftUpperArm") :: BasePart).Transparency).toBe(0) -- a skin keeps its own sleeve
 		rig.Name = "A skin of next season"
 		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.Rook)
 		-- The body of a player you watch (#265) has their name; the server writes the skin's id on it.
@@ -326,30 +329,16 @@ describe("ViewmodelArms.build", function()
 	it(
 		"draws the sleeve in place of a plain body's upper arm, whose cut end would stick out beside it (#443)",
 		function()
-			local function upper(textured: boolean): BasePart
-				local rig = Instance.new("Model")
-				for _, side in { "Right", "Left" } do
-					limb(rig, side .. "Hand", Vector3.new(1, 0.3, 1))
-					limb(rig, side .. "LowerArm", Vector3.new(1, 1.2, 1))
-					local arm = limb(rig, side .. "UpperArm", Vector3.new(1, 1.2, 1))
-					attach(arm, side .. "ElbowRigAttachment", Vector3.new(0, -0.35, 0))
-					-- The stock R15 shoulder: half a stud to the side, so the sleeve leaves the block at a slant.
-					attach(
-						arm,
-						side .. "ShoulderRigAttachment",
-						Vector3.new(if side == "Left" then 0.5 else -0.5, 0.42, 0)
-					)
-					if textured then
-						Instance.new("SurfaceAppearance").Parent = arm
-					end
-				end
-				local arms = ViewmodelArms.build(rig, POSE, 1)
-				assert(arms, "built")
-				expect((child(arms, "LeftSleeve") :: BasePart).Transparency).toBe(0)
-				return child(arms, "LeftUpperArm") :: BasePart
+			local rig = character()
+			for _, side in { "Right", "Left" } do
+				-- The stock R15 shoulder: half a stud to the side, so the sleeve leaves the block at a slant.
+				local shoulder = child(child(rig, side .. "UpperArm"), side .. "ShoulderRigAttachment") :: Attachment
+				shoulder.Position = Vector3.new(if side == "Left" then 0.5 else -0.5, 0.42, 0)
 			end
-			expect(upper(false).Transparency).toBe(1)
-			expect(upper(true).Transparency).toBe(0) -- a skin's own sleeve is part of its look
+			local arms = ViewmodelArms.build(rig, POSE, 1)
+			assert(arms, "built")
+			expect((child(arms, "LeftUpperArm") :: BasePart).Transparency).toBe(1)
+			expect((child(arms, "LeftSleeve") :: BasePart).Transparency).toBe(0)
 		end
 	)
 
