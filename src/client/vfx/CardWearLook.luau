@@ -645,7 +645,7 @@ end
 -- for the second the card waits; then every heal is a heart. In your own view that is by the towel, off the crosshair.
 local TUB: Curve = { { 0, 0.8 }, { 0.12, 1.08 }, { 0.2, 0.97 }, { 0.3, 1 } } -- by how full it is
 local TUB_TALL: Curve = { { 0, 0.1 }, { 0.12, 1.25 }, { 0.2, 0.9 }, { 0.3, 1 } }
-local BEAT: Curve = { { 0, 0.3 }, { 0.08, 1.35 }, { 0.16, 1.1 }, { 0.24, 1.2 }, { 0.6, 1.1 }, { 0.95, 0.1 } }
+local BEAT: Curve = { { 0, 0.3 }, { 0.08, 1.35 }, { 0.18, 1 }, { 0.28, 1.05 }, { 0.65, 1.05 }, { 0.95, 0.1 } }
 local CURL: Curve = { { 0, 1 }, { 0.1, 1.25 }, { 0.35, 1 } }
 local HEART, SPLASH = 0.95, 0.35 -- s each is seen
 -- The face to you: on the guns held out by the barrel the arm runs away from you, so there the towel sits by the elbow

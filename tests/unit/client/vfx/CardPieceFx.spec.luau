@@ -567,7 +567,7 @@ describe("CardPieceFx", function()
 		CardPieceFx.step(now)
 		local all = #shown().PaperPlate
 		expect(all).toBeGreaterThan(1)
-		humanoid.Health = 125
+		humanoid.Health = 110 -- three of the four: this body has only a chest, and arms and shoulders lose theirs first
 		CardPieceFx.step(now + 0.1)
 		CardPieceFx.step(now + 1)
 		expect(#shown().PaperPlate).toBeLessThan(all)
