@@ -17,6 +17,7 @@ local WORD_EM = 5.87 -- "knocked out", the longest word under a number
 local ONE_LINE_EM = 6.5 -- a longer name takes two lines
 local COMPACT_UNDER = 340 -- px of stage height: a phone, with the signs in one row over the cards
 local AMOUNT = 48 -- px: the largest text of a number in the rewards
+local MOST_AIR = 36 -- px a phone's cards may move away from the winner
 local EASY, EASY_SHARE = 18, 0.075 -- a name stays on one line while it comes out this big: px, share of card height
 
 -- A row: where it starts and how tall it is, both a share of the card's height. `field`: how far down the colour goes.
@@ -321,6 +322,7 @@ local function fan(
 	local height = if compact or #names == 0 then most else math.clamp(1.95 * total / #names, math.min(228, most), most) -- narrow cards are not left tall and empty
 
 	local cards: { Card } = {}
+	local free = if compact then MOST_AIR else 0 -- what both sides leave empty at the screen's edges
 	for side, slots in sides do
 		local out = if side == 1 then -1 else 1
 		local x = safe.X / 2 + out * column / 2
@@ -343,6 +345,11 @@ local function fan(
 			}
 			x += out * width
 		end
+		free = math.min(free, (if side == 1 then x else safe.X - x) - gap)
+	end
+	for slot, card in cards do -- few awards: that room goes round the winner instead
+		local by = if slot <= left then -free else free
+		card.rect = Rect.new(card.rect.Min + Vector2.new(by, 0), card.rect.Max + Vector2.new(by, 0))
 	end
 	return cards, if height >= 226 and narrowest >= 0.52 * height then ROOMY else COMPACT
 end

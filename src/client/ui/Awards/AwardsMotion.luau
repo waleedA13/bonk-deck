@@ -20,15 +20,14 @@ AwardsMotion.LAND = 0.2 -- the giant card
 AwardsMotion.RISE = 0.26 -- the winner takes off from behind the bar
 AwardsMotion.CROWN = 0.36 -- lets go above them
 AwardsMotion.HIT = 0.54 -- the crown lands: glints and ticks fly
-AwardsMotion.TITLE = 0.8 -- is stamped
-AwardsMotion.NAME = 1
+AwardsMotion.TITLE = 0.66 -- is stamped, right after the crown
+AwardsMotion.NAME = 0.76
 AwardsMotion.STATS = 1.08
 AwardsMotion.DEAL = 1.24 -- the first award card takes off
 AwardsMotion.BAR = 2 -- the rewards rise in the bar, with a pack from before
 AwardsMotion.XP = 2.15
 AwardsMotion.LEVEL = 2.5
-AwardsMotion.TROPHIES = 2.6 -- the first trophies turn
-AwardsMotion.CHEER = 2.6 -- the winner's first cheer
+AwardsMotion.CHEER = 2.6 -- the winner's first cheer, and their crown's turn
 AwardsMotion.BRAIN = 2.72 -- the first brain lands on the counter
 AwardsMotion.PACK = 3.05 -- this match's own pack pops up; any waiting pack rocks once
 AwardsMotion.BONUS = 3.2 -- how much of the brains came from streaks, once they are counted
@@ -39,6 +38,7 @@ AwardsMotion.COUNT_SECONDS = 0.26 -- a number counting up
 AwardsMotion.EXIT_SECONDS = 0.55 -- before the end
 AwardsMotion.DRIFT = 5 -- degrees
 AwardsMotion.PLAY = 16 / 12 -- a trophy's loop: 16 pictures, 12 a second
+AwardsMotion.TROPHIES = AwardsMotion.CHEER + AwardsMotion.PLAY -- the first award's turn, once the crown is still
 local DEAL_STEP = 0.11 -- from one card to the next
 local CHEER_SECONDS = 1.4
 local SHINE_EVERY, SHINE_SECONDS = 1.9, 0.6
@@ -214,11 +214,13 @@ function AwardsMotion.hop(t: number): number
 	return math.sin(math.pi * math.clamp(((t - AwardsMotion.CHEER) % CHEER_SECONDS - 0.26) / 0.3, 0, 1))
 end
 
--- When each trophy plays its loop: every one once, three at a time, the player's own first.
+-- When each trophy plays its loop, every one once: the player's own first, then the rest from left to right, each as
+-- the one before is halfway.
 function AwardsMotion.plays(count: number, own: number?): { number }
 	local starts: { number } = {}
-	for turn = 0, count - 1 do
-		starts[((own or 1) - 1 + turn) % count + 1] = AwardsMotion.TROPHIES + turn // 3 * AwardsMotion.PLAY
+	for slot = 1, count do
+		local turn = if slot == own then 0 elseif own and slot < own then slot else slot - 1
+		starts[slot] = AwardsMotion.TROPHIES + turn * AwardsMotion.PLAY / 2
 	end
 	return starts
 end
