@@ -166,7 +166,7 @@ describe("CurseAim.places", function()
 			for count = 1, CardBarModel.MAX_SHOWN + 1 do
 				local _, _, lifted = CardBarModel.layout(count, 1, safe)
 				local corner = Vector2.new(
-					screen.insets.left + CardBarModel.MARGIN + lifted.position.X - lifted.aside,
+					screen.insets.left + CardBarModel.MARGIN + lifted.position.X,
 					screen.insets.top + lifted.position.Y - lifted.rise
 				)
 				local card = { min = corner, max = corner + lifted.size }
