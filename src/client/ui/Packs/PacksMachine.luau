@@ -233,7 +233,9 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 	local off = strip ~= nil and strip.x > 46
 	machine.flight.Visible = fly ~= nil
 	machine.loose.Visible = off and not reducedMotion
-	machine.strip.part.Parent = if off then machine.loose else machine.flight
+	-- Both halves go to the wide frame then: a tablet shows more below the stage too.
+	local home = if machine.loose.Visible then machine.loose else machine.flight
+	machine.strip.part.Parent, machine.body.part.Parent = home, home
 	machine.strip.part.Transparency = if strip and not (reducedMotion and off) then 0 else 1
 	local hold, scale = CFrame.new(world(TORN.X, TORN.Y)), Vector3.one * HELD -- the strip hangs on this
 	local torn = strip ~= nil or poses.Spread1 ~= nil

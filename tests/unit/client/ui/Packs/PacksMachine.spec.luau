@@ -140,6 +140,25 @@ describe("the pack's frame", function()
 	it("stays as big as the stage: a bigger one may draw the pack less sharp", function()
 		expect(PacksMachine.new(Instance.new("Frame"), 1, 2).flight.Size).toEqual(UDim2.fromOffset(1920, 1080))
 	end)
+
+	it("lets the torn pack go with its strip, or a tablet shows it cut off below the stage", function()
+		for _, reducedMotion in { false, true } do -- reduced motion shows no wide frame
+			local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+			local function frameAt(t: number): Instance?
+				PacksMachine.draw(
+					machine,
+					PacksTimeline.sample(PacksTiming.VendMid, t, 0),
+					Color3.new(),
+					0,
+					reducedMotion
+				)
+				return machine.body.part.Parent
+			end
+			expect(frameAt(1.8)).toBe(machine.flight)
+			expect(frameAt(2.1)).toBe(if reducedMotion then machine.flight else machine.loose)
+			expect(frameAt(1.2)).toBe(machine.flight) -- the next pack
+		end
+	end)
 end)
 
 describe("the torn-off strip", function()
