@@ -282,7 +282,11 @@ local function adopt(block: Instance)
 	placePeel(peel, BananaPeelLook.land(if falls then 0 else BananaPeelLook.LAND, GuiService.ReducedMotionEnabled))
 	if falls then
 		run()
-		task.delay(BananaPeelLook.FALL, HazardFx.sound, "BananaPlop", foot)
+		task.delay(BananaPeelLook.FALL, function()
+			if lying[block] == peel then
+				HazardFx.sound("BananaPlop", foot)
+			end
+		end)
 	end
 end
 
