@@ -196,6 +196,16 @@ describe("ShopController", function()
 		expect(prompted).toEqual({})
 	end)
 
+	it("can be bought from the first frame: no button waits for the opening or grows into place", function()
+		start({ PopQuiz = 11 })
+		ShopPage.idle(shop.page, true)
+		local locker = shop.page.lockers.PopQuiz
+		expect(locker.holder:FindFirstChildOfClass("UIScale")).toBeNil() -- what the menu pops other pages in with
+		expect(locker.buy.button.Interactable).toBe(true)
+		ShopController.press(shop, "PopQuiz")
+		expect(prompted).toEqual({ 11 })
+	end)
+
 	it("puts the item on the board before Roblox's window opens", function()
 		products[12] = { name = "Toasted", price = 19 }
 		start({ PopQuiz = 11, Toasted = 12 })

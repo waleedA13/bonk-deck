@@ -94,7 +94,6 @@ export type Menu = {
 	deckFirst: (() -> GuiObject?)?, -- where a gamepad starts on the DECK page, set by whoever draws it
 	shopBody: Frame?, -- the SHOP page's body, which ShopPage draws into; nil while the shop is switched off
 	shopFirst: (() -> GuiObject?)?, -- as deckFirst
-	shopPops: { UIScale }, -- what pops in on the SHOP page
 	shopSign: ImageLabel?, -- the board its title hangs on
 	tabCount: number,
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
@@ -583,7 +582,6 @@ function MainMenu.new(
 		deckFirst = nil,
 		shopBody = nil,
 		shopFirst = nil,
-		shopPops = {},
 		shopSign = nil,
 		tabCount = #TABS,
 		memeMode = true,
@@ -1200,8 +1198,6 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 			scales[i] = card.scale
 		end
 		popIn(scales, 0.06)
-	elseif name == "Shop" then
-		popIn(menu.shopPops, 0.06)
 	end
 end
 

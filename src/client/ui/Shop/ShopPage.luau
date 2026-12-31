@@ -2,7 +2,7 @@
 -- The shop page: the room of lockers (ShopScene), and on it each item's name and button and the board that says what the
 -- picked one does. It draws what ShopController tells it and decides nothing. Sizes: ShopModel.layout.
 -- Only a button asks for a purchase; a tap on a locker, or a pointer or gamepad coming to it, just picks its item.
--- No label here is ever hidden, only emptied: the menu hides and shows words while a page pops in.
+-- Its buttons are there from the first frame: buying never waits for the opening.
 -- Spec: tests/unit/client/ui/Shop/ShopController.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,7 +24,7 @@ local EM = 0.66 -- how wide a capital of the font is, as a share of its size
 type Slab = { holder: Frame, button: TextButton }
 
 export type Locker = {
-	holder: Frame, -- the name and the button; the menu pops it in
+	holder: Frame, -- the name and the button
 	view: TextButton, -- over the locker in the picture
 	name: TextLabel,
 	buy: Slab,
@@ -41,7 +41,6 @@ export type Page = {
 	title: TextLabel, -- on the board
 	line: TextLabel,
 	picked: string,
-	pops: { UIScale }, -- what the menu pops in as the page opens, in order
 	at: ShopModel.Layout?,
 	scale: number,
 }
@@ -91,7 +90,7 @@ local function newLocker(
 	item: ShopModel.Item,
 	onPick: () -> (),
 	onPress: (id: string) -> ()
-): (Locker, UIScale)
+): Locker
 	local view = Instance.new("TextButton")
 	view.Name = `{item.id}Locker`
 	view.Text = ""
@@ -105,9 +104,6 @@ local function newLocker(
 
 	local holder = box(item.id, body)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	local pop = Instance.new("UIScale")
-	pop.Name = "Pop"
-	pop.Parent = holder
 	local name = UiKit.label("Name", holder, 100)
 	name.Text = item.name
 	local buy: Slab = parts.slab("Buy", holder, "", "Secondary", function()
@@ -139,23 +135,21 @@ local function newLocker(
 		divider = divider,
 		tick = tick,
 		state = "Loading" :: ShopModel.State,
-	},
-		pop
+	}
 end
 
 function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string) -> ()): Page
 	local scene = ShopScene.new(body)
 	local page: Page
-	local lockers, pops = {}, {}
-	for i, item in ShopModel.ITEMS do
-		lockers[item.id], pops[i] = newLocker(parts, body, item, function()
+	local lockers = {}
+	for _, item in ShopModel.ITEMS do
+		lockers[item.id] = newLocker(parts, body, item, function()
 			ShopPage.pick(page, item.id)
 		end, onPress)
 	end
 	local title, line = UiKit.label("BoardTitle", body, 100), UiKit.label("BoardLine", body, 100)
 	title.TextColor3 = Colors.Action
-	page =
-		{ scene = scene, lockers = lockers, title = title, line = line, picked = "", pops = pops, at = nil, scale = 1 }
+	page = { scene = scene, lockers = lockers, title = title, line = line, picked = "", at = nil, scale = 1 }
 	ShopPage.pick(page, ShopModel.ITEMS[1].id)
 	return page
 end
@@ -249,7 +243,7 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	end
 end
 
--- The room plays its show and lives while the page shows.
+-- The room lives while the page shows; its opening plays the first time.
 function ShopPage.idle(page: Page, on: boolean)
 	ShopScene.run(page.scene, on)
 end

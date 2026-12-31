@@ -468,7 +468,6 @@ function MenuController.start()
 	if shopBody then
 		local new = ShopController.start(shopBody, m.parts, ShopStore.live())
 		shop = new
-		m.shopPops = new.page.pops
 		m.shopFirst = function()
 			return ShopPage.firstButton(new.page)
 		end

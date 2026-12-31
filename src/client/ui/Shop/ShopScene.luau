@@ -1,5 +1,5 @@
 --!strict
--- The shop's room (#451): lockers on the cafeteria's counter and Capy at the lever, one Blender scene cut into layers
+-- The shop's room (#451): lockers on the cafeteria's counter and Capy at the bell, one Blender scene cut into layers
 -- (ShopArt). Everything stands in scene units, x right and z up from the counter's foot (ShopModel.layout).
 -- `step` puts every piece where it belongs `t` seconds after the page opened, so a step far along with nothing swaying
 -- is the still picture Reduced Motion gets.
@@ -19,17 +19,23 @@ local ShopScene = {}
 ShopScene.SIZE = Vector2.new(30, 17) -- the stage: x from -15 to 15, z from -4 to 13
 local LEFT, HIGH = -15, 13
 
+-- The opening: he taps the bell, the lockers pop open, the items jump up. All of it within a second.
 local STILL = 60 -- s: long after everything has landed
-local DOOR_AT = { 0.12, 0.12, 0.19, 0.26 } -- s each of ShopArt.DOORS starts to open
-local DOOR_TIME = 0.3
-local ITEM_AT: { [string]: number } = { PopQuiz = 0.2, BigCheese = 0.27, Toasted = 0.34 }
+local LIFTED = 0.24 -- s his hand is off the bell again
+local DING_END = 0.38
+local DOOR_AT = { 0.08, 0.08, 0.14, 0.2 } -- s each of ShopArt.DOORS starts to open
+local DOOR_TIME = 0.26
+local ITEM_AT: { [string]: number } = { PopQuiz = 0.15, BigCheese = 0.21, Toasted = 0.27 }
+local KERNEL_AT = 0.18
 local KERNELS = 5
 
 type Piece = { image: ImageLabel, cell: ShopArt.Cell, anchor: Vector2 }
 
 export type Scene = {
 	stage: Frame,
-	poses: { Piece }, -- Capy and the lever: up, halfway, down
+	poses: { Piece }, -- Capy: his hand over the bell, and on it
+	bell: Piece,
+	ding: Piece, -- the strokes round it as it rings
 	doors: { { shut: Piece, leaf: Piece } },
 	items: { [string]: Piece },
 	kernels: { Piece },
@@ -39,6 +45,7 @@ export type Scene = {
 	picked: string,
 	pickedAt: number, -- s after the page opened; before the show for the item picked from the start
 	started: number,
+	played: boolean, -- the opening, once a visit
 	runner: RBXScriptConnection?,
 }
 
@@ -129,8 +136,9 @@ function ShopScene.new(parent: Frame): Scene
 		}
 	end
 	local lamp = piece(stage, "lamp", Vector2.new(0.5, 0))
+	local bell, ding = piece(stage, "bell", Vector2.new(0.5, 1)), piece(stage, "ding", Vector2.new(0.5, 1))
 	local poses, kernels = {}, {}
-	for i = 1, 3 do
+	for i = 1, 2 do
 		poses[i] = piece(stage, `pose{i}`, Vector2.new(0.5, 1))
 	end
 	for i = 1, KERNELS do
@@ -140,6 +148,8 @@ function ShopScene.new(parent: Frame): Scene
 	local scene: Scene = {
 		stage = stage,
 		poses = poses,
+		bell = bell,
+		ding = ding,
 		doors = doors,
 		items = items,
 		kernels = kernels,
@@ -149,6 +159,7 @@ function ShopScene.new(parent: Frame): Scene
 		picked = "",
 		pickedAt = 0,
 		started = os.clock(),
+		played = false,
 		runner = nil,
 	}
 	ShopScene.pick(scene, ShopModel.ITEMS[1].id)
@@ -191,22 +202,26 @@ function ShopScene.step(scene: Scene, t: number, still: boolean)
 		return if still then 0 else math.sin(t * 2 * math.pi / seconds + shift)
 	end
 
-	local pose = if t < 0.05 then 1 elseif t < 0.12 then 2 elseif t < 0.42 then 3 elseif t < 0.55 then 2 else 1
+	local pose = if t < LIFTED then 2 else 1
 	for i, p in scene.poses do
 		draw(p, 0, 0, 1, 1 + 0.006 * sway(2.6, 0))
 		p.image.Visible = i == pose
 	end
+	local ring = math.exp(-7 * t) * math.cos(42 * t)
+	draw(scene.bell, 0, 0, 1 + 0.05 * ring, 1 - 0.07 * ring)
+	local ding = if t < DING_END then 0.7 + 0.3 * math.min(t / 0.1, 1) else 0
+	draw(scene.ding, 0, 0, ding, ding)
 	for i, door in scene.doors do
 		drawDoor(door, overshoot((t - DOOR_AT[i]) / DOOR_TIME))
 	end
 	for id, p in scene.items do -- each sits on a spring: pressed down behind its door, it jumps up and settles
 		local from = if id == scene.picked then math.max(ITEM_AT[id], scene.pickedAt) else ITEM_AT[id]
-		local u = math.max(t - from, 0) / 0.24
+		local u = math.max(t - from, 0) / 0.2
 		local tall = 1 - 0.3 * math.exp(-1.9 * u) * math.cos(5.2 * u) + 0.01 * sway(2.8, #id)
 		draw(p, 0, 0, 1 + (1 - tall) * 0.35, tall, 1.5 * sway(4.4, #id))
 	end
 	local bucket = scene.items.PopQuiz.cell
-	local from = if scene.picked == "PopQuiz" then math.max(0.24, scene.pickedAt) else 0.24
+	local from = if scene.picked == "PopQuiz" then math.max(KERNEL_AT, scene.pickedAt) else KERNEL_AT
 	for i, p in scene.kernels do -- out of the bucket, up over their places and down to them
 		local u = math.clamp((t - from - 0.03 * i) / 0.42, 0, 1)
 		local left = (1 - u) ^ 3
@@ -221,8 +236,8 @@ function ShopScene.step(scene: Scene, t: number, still: boolean)
 			left * 280 + 8 * sway(4.8, i)
 		)
 	end
-	local swing = math.max(t - 0.1, 0)
-	draw(scene.lamp, 0, 0, 1, 1, 6 * math.exp(-3.4 * swing) * math.sin(swing * 2 * math.pi / 0.62))
+	local swing = math.max(t - DOOR_AT[1], 0)
+	draw(scene.lamp, 0, 0, 1, 1, 6 * math.exp(-4.4 * swing) * math.sin(swing * 2 * math.pi / 0.62))
 end
 
 -- Marks the item's locker and lets it jump once more.
@@ -238,7 +253,14 @@ function ShopScene.pick(scene: Scene, id: string)
 	end
 end
 
--- Plays the show from the start and keeps the room alive, or stops it. Under Reduced Motion the lockers just stand open.
+-- Where the page's clock starts as it opens: at the bell the first time, after the opening from then on.
+function ShopScene.start(scene: Scene): number
+	local t = if scene.played then STILL else 0
+	scene.played = true
+	return t
+end
+
+-- Keeps the room alive while the page shows, or stops it. Under Reduced Motion the lockers just stand open.
 function ShopScene.run(scene: Scene, on: boolean)
 	if scene.runner then
 		scene.runner:Disconnect()
@@ -250,8 +272,9 @@ function ShopScene.run(scene: Scene, on: boolean)
 		ShopScene.step(scene, STILL, true)
 		return
 	end
-	scene.started, scene.pickedAt = os.clock(), 0
-	ShopScene.step(scene, 0, false)
+	local t = ShopScene.start(scene)
+	scene.started, scene.pickedAt = os.clock() - t, 0
+	ShopScene.step(scene, t, false)
 	scene.runner = RunService.RenderStepped:Connect(function()
 		ShopScene.step(scene, os.clock() - scene.started, false)
 	end)

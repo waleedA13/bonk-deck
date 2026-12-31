@@ -46,21 +46,29 @@ describe("ShopScene", function()
 		end
 	end)
 
-	it("pulls the lever down and lets it go", function()
-		local function shown(): number
-			for i, pose in scene.poses do
-				if pose.image.Visible then
-					return i
-				end
+	it("rings the counter bell first, and has every locker open and every item landed within a second", function()
+		ShopScene.step(scene, 0.1, true)
+		expect(scene.poses[2].image.Visible).toBe(true) -- his hand is on the bell
+		expect(scene.ding.image.Visible).toBe(true)
+		ShopScene.step(scene, 1, true)
+		local early = {}
+		for _, image in scene.stage:GetChildren() do
+			if image:IsA("ImageLabel") then
+				early[image] = image.Size
 			end
-			return 0
 		end
-		ShopScene.step(scene, 0, true)
-		expect(shown()).toBe(1)
-		ShopScene.step(scene, 0.25, true)
-		expect(shown()).toBe(3)
 		ShopScene.step(scene, 5, true)
-		expect(shown()).toBe(1)
+		expect(scene.poses[1].image.Visible).toBe(true)
+		expect(scene.ding.image.Visible).toBe(false)
+		for image, size in early do
+			expect(image.Size.X.Scale).toBeCloseTo(size.X.Scale, 2)
+			expect(image.Size.Y.Scale).toBeCloseTo(size.Y.Scale, 2)
+		end
+	end)
+
+	it("plays the opening once: the next time the lockers already stand open", function()
+		expect(ShopScene.start(scene)).toBe(0)
+		expect(ShopScene.start(scene)).toBeGreaterThan(1)
 	end)
 
 	it("marks the picked item's locker, and only that one", function()
