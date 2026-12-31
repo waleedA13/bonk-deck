@@ -207,7 +207,7 @@ local function angles(name: string, t: number, out: number): Vector3
 	local turn = (poses[from][name] or Vector3.zero):Lerp(poses[to][name] or Vector3.zero, share)
 	local alive = ALIVE[name]
 	if alive then
-		turn += alive.turn * AwardsMotion.sway(t, AwardsMotion.TITLE, alive.period, alive.phase)
+		turn += alive.turn * AwardsMotion.sway(t, AwardsMotion.SWAY, alive.period, alive.phase)
 	end
 	if out > 0 then
 		turn = turn:Lerp(poses.Hidden[name] or Vector3.zero, AwardsMotion.leave(out, "Winner"))

@@ -22,6 +22,7 @@ AwardsMotion.CROWN = 0.36 -- lets go above them
 AwardsMotion.HIT = 0.54 -- the crown lands: glints and ticks fly
 AwardsMotion.TITLE = 0.66 -- is stamped, right after the crown
 AwardsMotion.NAME = 0.76
+AwardsMotion.SWAY = 0.8 -- the winner breathes and sways, once the crown lies still
 AwardsMotion.STATS = 1.08
 AwardsMotion.DEAL = 1.24 -- the first award card takes off
 AwardsMotion.BAR = 2 -- the rewards rise in the bar, with a pack from before
