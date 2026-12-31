@@ -24,8 +24,9 @@ local STILL = 60 -- s: long after everything has landed
 local HIT = 0.06 -- s his hand lands on the bell, and stays there
 local DING_END = 0.38
 local DOOR_AT = { 0.08, 0.08, 0.14, 0.2 } -- s each of ShopArt.DOORS starts to open
-local DOOR_TIME = 0.26
+local DOOR_TIME = 0.36
 local ITEM_AT: { [string]: number } = { PopQuiz = 0.15, BigCheese = 0.21, Toasted = 0.27 }
+local CALM: { [string]: number } = { PopQuiz = 4.5, BigCheese = 1.9, Toasted = 4.5 } -- how fast a jump dies down
 local KERNEL_AT = 0.18
 local KERNELS = 5
 
@@ -185,9 +186,10 @@ function ShopScene.fit(scene: Scene, at: ShopModel.Layout, lamp: boolean)
 	scene.rimLines[1].Thickness, scene.rimLines[2].Thickness = 0.24 * unit, 0.14 * unit
 end
 
--- From 0 to 1, a little past it, and back.
+-- From 0 to 1: slowly off, a little past it, and back.
 local function overshoot(u: number): number
-	local v = math.clamp(u, 0, 1) - 1
+	local s = math.clamp(u, 0, 1)
+	local v = s * s * (3 - 2 * s) - 1
 	return 1 + 2.7 * v * v * v + 1.7 * v * v
 end
 
@@ -218,7 +220,7 @@ function ShopScene.step(scene: Scene, t: number, still: boolean)
 	for id, p in scene.items do -- each sits on a spring: pressed down behind its door, it jumps up and settles
 		local from = if id == scene.picked then math.max(ITEM_AT[id], scene.pickedAt) else ITEM_AT[id]
 		local u = math.max(t - from, 0) / 0.2
-		local tall = 1 - 0.3 * math.exp(-1.9 * u) * math.cos(5.2 * u) + 0.01 * sway(2.8, #id)
+		local tall = 1 - 0.3 * math.exp(-CALM[id] * u) * math.cos(5.2 * u) + 0.01 * sway(2.8, #id)
 		draw(p, 0, 0, 1 + (1 - tall) * 0.35, tall, 1.5 * sway(4.4, #id))
 	end
 	local bucket = scene.items.PopQuiz.cell

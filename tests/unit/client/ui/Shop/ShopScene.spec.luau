@@ -69,6 +69,31 @@ describe("ShopScene", function()
 		end
 	end)
 
+	it("swings the doors: they take several frames to open", function()
+		local door, between = scene.doors[1], 0
+		for frame = 0, 60 do
+			ShopScene.step(scene, frame / 60, true)
+			local shut = door.shut.image.Visible and door.shut.image.Size.X.Scale * ShopScene.SIZE.X
+			local leaf = door.leaf.image.Visible and door.leaf.image.Size.X.Scale * ShopScene.SIZE.X
+			if (shut and shut < door.shut.cell.w * 0.99) or (leaf and leaf < door.leaf.cell.w * 0.99) then
+				between += 1
+			end
+		end
+		expect(between).toBeGreaterThan(7)
+	end)
+
+	it("never lets an item bounce out through its locker's roof", function()
+		for i, item in ShopModel.ITEMS do
+			local _, roof = ShopModel.locker(i)
+			local p = scene.items[item.id]
+			local foot = p.cell.z - p.cell.h / 2
+			for frame = 0, 60 do
+				ShopScene.step(scene, frame / 60, true)
+				expect(foot + p.image.Size.Y.Scale * ShopScene.SIZE.Y).toBeLessThanOrEqual(roof)
+			end
+		end
+	end)
+
 	it("plays the opening once: the next time the lockers already stand open", function()
 		expect(ShopScene.start(scene)).toBe(0)
 		expect(ShopScene.start(scene)).toBeGreaterThan(1)
