@@ -23,7 +23,8 @@ export type Layout = { barOffset: number, barHeight: number, barShift: number, c
 -- Where the bar goes for a safe area this size: just above the HUD's HP and ammo (which shrink by HudModel.scale),
 -- with the watched player's card row at the HUD's scale, or smaller when needed so it never reaches the round
 -- timer's faces row. Short phones in landscape are about 240 to 270 px tall; on the shortest the row hides (0).
--- `barShift`: px from the middle. A phone's bar would cover the watched one's hands and gun (#265): it ends left of them.
+-- `barShift`: px from the middle. A phone's bar would cover the watched one's hands and gun (#265): it ends left of them,
+-- or at the screen's left edge.
 function SpectateRules.layout(safe: Vector2): Layout
 	local scale = HudModel.scale(safe)
 	local sizes = HudModel.Sizes
@@ -38,7 +39,7 @@ function SpectateRules.layout(safe: Vector2): Layout
 	local width = SpectateRules.BAR_WIDTH
 	local barWidth = math.clamp(safe.X * width.share, width.min, width.max)
 	local barShift = if safe.Y < HudModel.PHONE_HEIGHT
-		then math.min(safe.Y * SpectateRules.HANDS_LEFT - barWidth / 2, 0)
+		then math.clamp(safe.Y * SpectateRules.HANDS_LEFT - barWidth / 2, math.min((barWidth - safe.X) / 2, 0), 0)
 		else 0
 	return { barOffset = barOffset, barHeight = barHeight, barShift = barShift, cardScale = cardScale }
 end

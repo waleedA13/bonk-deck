@@ -168,19 +168,17 @@ describe("SpectateRules.layout", function()
 	it(
 		"ends the bar left of the watched one's hands on a phone, on the screen, and centres it on a bigger one",
 		function()
-			-- The smallest phone, the Galaxy A06, an iPhone 7, a long phone
+			-- The Galaxy A06, an iPhone 7, a long phone: each has the narrowest bar
+			local width = SpectateRules.BAR_WIDTH.min
 			for _, safe in
 				{ Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(734, 335) }
 			do
-				local width = math.clamp(
-					safe.X * SpectateRules.BAR_WIDTH.share,
-					SpectateRules.BAR_WIDTH.min,
-					SpectateRules.BAR_WIDTH.max
-				)
-				local middle = safe.X / 2 + SpectateRules.layout(safe).barShift
-				expect(middle + width / 2 <= safe.X / 2 + safe.Y * SpectateRules.HANDS_LEFT + 0.01).toBe(true)
-				expect(middle - width / 2 >= 0).toBe(true)
+				local right = SpectateRules.layout(safe).barShift + width / 2 -- from the middle
+				expect(right <= safe.Y * SpectateRules.HANDS_LEFT + 0.01).toBe(true)
+				expect(right - width >= -safe.X / 2).toBe(true)
 			end
+			-- No room for both (seen in Studio on a 568 x 320 screen with a notch): at the left edge, not over it
+			expect(SpectateRules.layout(Vector2.new(472, 240)).barShift).toBe((width - 472) / 2)
 			expect(SpectateRules.layout(Vector2.new(1280, 720)).barShift).toBe(0)
 			expect(SpectateRules.layout(Vector2.new(1024, 700)).barShift).toBe(0)
 		end
