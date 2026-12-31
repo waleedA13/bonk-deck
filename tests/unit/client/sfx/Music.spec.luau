@@ -105,6 +105,12 @@ describe("Music", function()
 		expect(loop("CafeteriaAmbience").Volume).toBe(0)
 	end)
 
+	it("starts the match's music over before the silence its file ends with", function()
+		Music.start()
+		expect(loop("Music").LoopRegion.Max).toBeCloseTo(59.2, 2) -- the file is 61.3 s, silent from 59.4 s
+		expect(loop("MenuTheme").LoopRegion.Max).toBeGreaterThan(80) -- whole: this one has no such end
+	end)
+
 	it("comes back when the awards close in the middle of its fade out", function()
 		Music.start()
 		waitForFade()
