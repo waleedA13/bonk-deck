@@ -36,7 +36,7 @@ WeaponBarModel.TOUCH_TAPS = WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y +
 WeaponBarModel.RELOAD_UP = math.ceil(WeaponBarModel.TOUCH_TAPS + WeaponBarModel.TOUCH_GAP) -- design px under the box
 WeaponBarModel.TOUCH_HEIGHT = WeaponBarModel.RELOAD_UP + WeaponBarModel.RELOAD.Y -- design px of the strip on touch
 WeaponBarModel.CURSE_ICON = 34 -- design px, your own Butter Fingers icon's width (CurseFx)
-WeaponBarModel.CURSE_WIDE = 78 -- design px, that icon with the bar on its left
+WeaponBarModel.CURSE_WIDE = 78 -- design px, from the box's left to that icon's right on top of it: short of the gear
 WeaponBarModel.CURSE_GAP = 6 -- design px between that icon and the box: both ink outlines fit in it
 WeaponBarModel.PAIR_GAP = 4 -- design px between the shots left and the magazine size in the box
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
@@ -105,7 +105,8 @@ function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 end
 
 -- The reload box's bottom left corner while you look through a scope on touch, in px from the safe area's top left.
--- Under the settings gear and in line with it: 8 px below it, or in the middle where SWAP is nearer.
+-- Over SWAP, in line with the settings gear's place (the gear shows in the Practice Range only): 8 px below that, or in
+-- the middle where SWAP is nearer.
 function WeaponBarModel.scopedReload(safeArea: Vector2): Vector2
 	local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 	local gear, swap = buttons.Settings, buttons.Swap

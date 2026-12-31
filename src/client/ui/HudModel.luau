@@ -211,11 +211,13 @@ function HudModel.healthColor(share: number): Color3
 	return above.color
 end
 
--- The room between the left margin and a scope's glass, less a margin, in design px. In a window taller than wide the
--- glass reaches the left edge: then just the heart and the number.
+-- The shortest bar that holds the heart and the number at every health, beside the fill or in it (hpRight).
+local SHORTEST_BAR = 2 * HudModel.HP_TAG + 3 * HP_GAP + 2 * HudModel.HP_BORDER + HudModel.HP_SHADOW
+
+-- The room between the left margin and a scope's glass, less a margin, in design px. The glass is round, so up where the
+-- bar is there is room for the shortest one on every phone and tablet (not in a window taller than wide).
 function HudModel.beside(safeArea: Vector2, glass: number): number
-	local room = math.floor(glass / HudModel.scale(safeArea)) - 2 * HudModel.Sizes.Margin
-	return math.max(room, HudModel.HP_TAG + 2 * HudModel.HP_BORDER + HudModel.HP_SHADOW)
+	return math.max(math.floor(glass / HudModel.scale(safeArea)) - 2 * HudModel.Sizes.Margin, SHORTEST_BAR)
 end
 
 -- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
