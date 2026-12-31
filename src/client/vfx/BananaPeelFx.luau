@@ -20,8 +20,11 @@ local Workspace = game:GetService("Workspace")
 
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local BananaPeelLook = require(script.Parent.BananaPeelLook)
 local MelonHead = require(script.Parent.MelonHead)
+local HazardFx = require(script.Parent.HazardFx)
+local HitFeel = require(script.Parent.HitFeel)
 local VfxWarm = require(script.Parent.VfxWarm)
 
 local BananaPeelFx = {}
@@ -177,6 +180,9 @@ local function stepLeaving(peel: Peel, now: number, calm: boolean): boolean
 					table.insert(stars, take("Star") :: BasePart)
 				end
 				table.insert(dizzy, { body = body, from = now, endsAt = endsAt, stars = stars })
+				HazardFx.sound("BananaSlip", root.Position, HitFeel.OTHER_VOLUME)
+			else
+				Sfx.play("BananaSlip")
 			end
 		elseif now >= leftAt + FIND then
 			peel.slipped, peel.leftAt = false, leftAt + FIND
@@ -292,6 +298,7 @@ local function adopt(block: Instance)
 	placePeel(peel, BananaPeelLook.land(if falls then 0 else BananaPeelLook.LAND, GuiService.ReducedMotionEnabled))
 	if falls then
 		run()
+		task.delay(BananaPeelLook.FALL, HazardFx.sound, "BananaPlop", foot)
 	end
 end
 
