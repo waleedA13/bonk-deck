@@ -1,7 +1,7 @@
 """Pop Quiz (#451): the popcorn bucket of the shop, three popped kernels and the burst behind them (shop and knockout).
 
-python tools/art/shop/pop_quiz.py  ->  export/PopBucket.glb, KernelA.glb, KernelB.glb (it smiles), KernelC.glb, PopStar.glb
-and PopQuiz.png, their one picture. 1 unit = 1 stud. The bucket stands on y = 0, its face looks along +z. A kernel's middle
+python tools/art/shop/pop_quiz.py  ->  export/PopBucket.glb, KernelA.glb, KernelB.glb (it smiles), KernelC.glb, Crumb.glb,
+PopStar.glb and PopQuiz.png, their one picture. 1 unit = 1 stud. The bucket stands on y = 0, its face looks along +z. A kernel's middle
 is at 0. The star is flat, its middle at 0, about 1 stud from there to its points, and looks along +z.
 A kernel is round from its middle out: how far it reaches each way is the farthest of its puffs. So the shape and the paint
 (light from the top left, a dark line where two puffs meet) come from the same sum, and the paint is sharp.
@@ -189,8 +189,8 @@ def bucket():
     return take()
 
 
-def kernel(puffs, cell):
-    ball(puffs, cell, 7, 0.05)
+def kernel(puffs, cell, n=7):
+    ball(puffs, cell, n, 0.05)
     return take()
 
 
@@ -352,6 +352,6 @@ def write_glb(path, p, n, t, f):
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     picture().save(OUT / "PopQuiz.png", optimize=True)
-    for name, made in (("PopBucket", bucket()), ("KernelA", kernel(KERNEL_A, K_A)), ("KernelB", kernel(KERNEL_B, K_B)), ("KernelC", kernel(KERNEL_C, K_C)), ("PopStar", star())):
+    for name, made in (("PopBucket", bucket()), ("KernelA", kernel(KERNEL_A, K_A)), ("KernelB", kernel(KERNEL_B, K_B)), ("KernelC", kernel(KERNEL_C, K_C)), ("Crumb", kernel(KERNEL_A, K_A, 3)), ("PopStar", star())):
         write_glb(OUT / f"{name}.glb", *made)
         print(f"{name}: {len(made[3])} triangles, size {np.round(np.ptp(made[0], axis=0), 2)}")

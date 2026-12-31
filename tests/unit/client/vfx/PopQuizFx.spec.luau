@@ -62,6 +62,14 @@ local function seen(model: Model): number
 	return count
 end
 
+-- The body the flash is on, nil for none.
+local function flashed(): Instance?
+	local light = (Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance):FindFirstChildOfClass(
+			"Highlight"
+		) :: Highlight
+	return if light.Enabled then light.Adornee else nil
+end
+
 -- `seconds` go by at 50 frames a second. Returns whether any burst goes on.
 local function pass(seconds: number): boolean
 	local on = true
@@ -85,8 +93,11 @@ describe("PopQuizFx.play", function()
 		local loser = body()
 		expect(PopQuizFx.play(loser, EYE)).toBe(true)
 		expect(seen(loser)).toBe(3) -- flashes first
+		expect(flashed()).toBe(loser)
 		pass(PopQuizLook.BODY + 0.04)
 		expect(seen(loser)).toBe(0)
+		pass(0.04)
+		expect(flashed()).toBeNil()
 		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
 		expect(pass(PopQuizLook.LIFE)).toBe(false)
 		expect(#shown()).toBe(0)
@@ -99,6 +110,7 @@ describe("PopQuizFx.play", function()
 		PopQuizFx.play(loser, EYE)
 		expect(PopQuizFx.step(0.7)).toBe(true)
 		expect(seen(loser)).toBe(3)
+		expect(flashed()).toBe(loser)
 		expect(PopQuizFx.step(0.7)).toBe(true)
 		expect(seen(loser)).toBe(0)
 		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
@@ -129,7 +141,7 @@ describe("PopQuizFx.play", function()
 	it("shows fewer pieces at a phone's quality", function()
 		ready()
 		PopQuizFx.play(body(), EYE, 0.6)
-		pass(0.2)
+		pass(0.24)
 		expect(#shown()).toBe(11) -- 6 big ones and 5 crumbs
 	end)
 
@@ -168,6 +180,7 @@ describe("PopQuizFx.play", function()
 		expect(seen(loser)).toBe(0)
 		local folder = Workspace:FindFirstChild(PopQuizFx.FOLDER) :: Instance
 		expect(#shown()).toBe(#PopQuizLook.Pieces) -- no star
+		expect(flashed()).toBeNil()
 		local smile = folder:FindFirstChild("KernelB") :: BasePart
 		local before = smile.CFrame
 		pass(0.3)
@@ -185,5 +198,18 @@ describe("PopQuizFx.play", function()
 		pass(0.2)
 		expect(#shown(shop)).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
 		expect(#shown()).toBe(0)
+	end)
+
+	it("a shop closed in the middle of the preview takes nothing from the next knockouts", function()
+		ready()
+		local shop = Instance.new("Folder")
+		shop.Parent = Workspace
+		PopQuizFx.play(body(), EYE, 1, false, shop)
+		pass(0.2)
+		shop:Destroy()
+		expect(pass(PopQuizLook.LIFE)).toBe(false)
+		expect(PopQuizFx.play(body(), EYE)).toBe(true)
+		pass(0.2)
+		expect(#shown()).toBeGreaterThanOrEqual(#PopQuizLook.Pieces)
 	end)
 end)

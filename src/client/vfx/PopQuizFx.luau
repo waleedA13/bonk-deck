@@ -1,8 +1,9 @@
 --!strict
--- Pop Quiz (#451), a knockout effect from the shop: whoever its owner knocks out flashes and bursts into popcorn, on
--- every screen. Looks only, on this client: the server's limp body stays where it is, nobody sees it any more.
+-- Pop Quiz (#451), a knockout effect from the shop: whoever its owner knocks out flashes, is one giant kernel for a
+-- moment and bursts into popcorn, on every screen. Looks only, on this client: the server's limp body stays where it is, nobody sees it any more.
 --   play(model, eye, detail, still, parent)   Knockout calls it in place of the confetti; the shop's preview calls it
---                                             with its own `parent`. False: it can't play, so show the normal one.
+--                                             with its own `parent` and a fresh `model` each time: a body stays
+--                                             hidden. False: it can't play, so show the normal one.
 --   * Only 3D pieces, no particles: a ViewportFrame draws those, so the shop shows exactly what a match shows. Only the
 --     flash on the body is a Highlight, which a ViewportFrame leaves out.
 --   * Parts are used again, touch nothing, and nothing runs while no popcorn flies.
@@ -27,6 +28,7 @@ PopQuizFx.Art = {
 	KernelA = { mesh = "", picture = PICTURE },
 	KernelB = { mesh = "", picture = PICTURE },
 	KernelC = { mesh = "", picture = PICTURE },
+	Crumb = { mesh = "", picture = PICTURE },
 	PopStar = { mesh = "", picture = PICTURE },
 } :: { [string]: MeshArt.Art }
 
@@ -67,6 +69,9 @@ local function take(name: string, parent: Instance): BasePart
 end
 
 local function putBack(part: BasePart)
+	if part.Parent == nil then
+		return -- destroyed with the shop's preview
+	end
 	part.Transparency = 1
 	part.Parent = folder
 	spare[part.Name] = spare[part.Name] or {}

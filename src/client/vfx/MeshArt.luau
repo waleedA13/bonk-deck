@@ -60,6 +60,7 @@ function MeshArt.load(arts: { [string]: Art }, makeModel: Make?, drawOnce: DrawO
 			return models
 		end
 	end
+	warn("[MeshArt] these models did not load, so their effect stays off:", (next(arts)))
 	return nil
 end
 

@@ -113,6 +113,12 @@ describe("Knockout.play with a bought effect", function()
 		expect(Knockout.lastRig()).never.toBeNil()
 		Knockout.play({ victim = ME, attacker = OTHER }, mine, ME, Vector3.new(0, 1.65, 0), nil, false, not_ready)
 		expect(asked).toBe(1)
+		-- a fast fall leaves the camera a few studs behind the head it looks out of, which is hidden for it
+		local fast = body(Vector3.zero);
+		(fast:FindFirstChild("Head") :: BasePart).LocalTransparencyModifier = 1
+		Knockout.play({ victim = ME, attacker = OTHER }, fast, ME, Vector3.new(0, 1.65, 6), nil, false, not_ready)
+		expect(asked).toBe(1)
+		fast:Destroy()
 		loser:Destroy()
 		mine:Destroy()
 	end)

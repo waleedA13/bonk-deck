@@ -22,10 +22,13 @@ local Workspace = game:GetService("Workspace")
 local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local PopQuizFx = require(script.Parent.PopQuizFx)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = require(script.Parent.CombatFx)
+local HazardFx = require(script.Parent.HazardFx)
+local HitFeel = require(script.Parent.HitFeel)
 
 local Knockout = {}
 
@@ -315,13 +318,20 @@ function Knockout.play(
 		return false
 	end
 	local yours = payload.victim == localUserId or payload.victim == watched
-	local inside = yours and distance ~= nil and distance < CombatFx.MIN_CAMERA_DISTANCE
+	local head = model:FindFirstChild("Head")
+	-- A head you look out of is hidden; the camera can be a frame behind a fast body.
+	local hidden = head ~= nil and head:IsA("BasePart") and head.LocalTransparencyModifier >= 1
+	local inside = yours and (hidden or (distance ~= nil and distance < CombatFx.MIN_CAMERA_DISTANCE))
 	if bought and not inside and bought(model, cameraPosition, detail, still) then
 		model:SetAttribute(PLAYED, true)
+		if important then
+			Sfx.play("PopQuiz")
+		else
+			HazardFx.sound("PopQuiz", root.Position, HitFeel.OTHER_VOLUME)
+		end
 		return true
 	end
 	ensure()
-	local head = model:FindFirstChild("Head")
 	if still or inside then
 		-- Reduced Motion, or the body you look out of: the pieces would fly right through the camera. The stars stay
 		-- for the next view.

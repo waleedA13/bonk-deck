@@ -218,6 +218,8 @@ local function portrait(
 			or (heads == FACE_VIEW and BODY[item.Name])
 		then
 			item:Destroy()
+		elseif item:IsA("BasePart") or item:IsA("Decal") then
+			(item :: any).LocalTransparencyModifier = 0 -- popcorn (#451) or a camera may hide the body itself
 		end
 	end
 	local head = copy:FindFirstChild("Head") :: BasePart
