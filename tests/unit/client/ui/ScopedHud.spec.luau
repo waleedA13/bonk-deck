@@ -192,14 +192,20 @@ describe("the health bar, played cards and round timer while you look through th
 		return hud
 	end
 
-	-- What sits left of the glass, in px: the health bar and the last card.
+	-- What sits left of the glass, in px: the health bar and the last card, which leans over to it in the old fan.
 	local function left(hud: Hud.Hud): { Rect }
-		local function boxed(at: UDim2, size: UDim2): Rect
-			local min = Vector2.new(at.X.Offset, at.Y.Offset) * hud.scale.Scale
-			return Rect.new(min, min + Vector2.new(size.X.Offset, size.Y.Offset) * hud.scale.Scale)
+		local function boxed(at: UDim2, size: UDim2, tilt: number): Rect
+			local half = Vector2.new(size.X.Offset, size.Y.Offset) / 2
+			local middle = Vector2.new(at.X.Offset, at.Y.Offset) + half
+			local cos, sin = math.abs(math.cos(math.rad(tilt))), math.abs(math.sin(math.rad(tilt)))
+			local reach = Vector2.new(half.X * cos + half.Y * sin, half.Y * cos + half.X * sin)
+			return Rect.new((middle - reach) * hud.scale.Scale, (middle + reach) * hud.scale.Scale)
 		end
 		local last = hud.fanCards[#hud.fanCards]
-		return { boxed(hud.vitals.Position, hud.vitals.Size), boxed(hud.fan.Position + last.Position, last.Size) }
+		return {
+			boxed(hud.vitals.Position, hud.vitals.Size, 0),
+			boxed(hud.fan.Position + last.Position, last.Size, last.Rotation),
+		}
 	end
 
 	it("stay out of the glass, however many cards, and the timer is gone", function()
@@ -240,18 +246,20 @@ describe("the health bar, played cards and round timer while you look through th
 	end)
 
 	it("are as before once the ring is gone", function()
-		local hud, never = build(true), build(true)
-		for _, screen in SCREENS do
-			Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, 100)
-			Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y)
-			Hud.applyScale(never, safeOf(screen), middleOf(screen).Y)
-			expect(hud.pill.Visible).toBe(true)
-			expect(hud.vitals.Size).toEqual(never.vitals.Size)
-			for i, card in hud.fanCards do
-				expect(card.Position).toEqual(never.fanCards[i].Position)
+		for _, hands in { true, false } do
+			local hud, never = build(hands), build(hands)
+			for _, screen in SCREENS do
+				Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y, 100)
+				Hud.applyScale(hud, safeOf(screen), middleOf(screen).Y)
+				Hud.applyScale(never, safeOf(screen), middleOf(screen).Y)
+				expect(hud.pill.Visible).toBe(true)
+				expect(hud.vitals.Size).toEqual(never.vitals.Size)
+				for i, card in hud.fanCards do
+					expect(card.Position).toEqual(never.fanCards[i].Position)
+				end
 			end
+			Hud.destroy(hud)
+			Hud.destroy(never)
 		end
-		Hud.destroy(hud)
-		Hud.destroy(never)
 	end)
 end)
