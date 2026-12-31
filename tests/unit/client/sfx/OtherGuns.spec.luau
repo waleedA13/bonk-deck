@@ -74,7 +74,7 @@ describe("OtherGuns", function()
 
 	local function sounding(emitter: AudioEmitter): { string }
 		local names = {}
-		for _, player in emitter:GetChildren() do
+		for _, player in (emitter.Parent :: Attachment):GetChildren() do
 			if player:IsA("AudioPlayer") and player.IsPlaying then
 				table.insert(names, player.Name)
 			end
@@ -97,6 +97,22 @@ describe("OtherGuns", function()
 		expect(heard).toBe(1)
 	end)
 
+	it("takes the emitter out of its spot for the move, or a shot can start from the voice's last one", function()
+		local moved = {}
+		for _, emitter in emitters() do
+			(emitter.Parent :: Attachment).ChildAdded:Connect(function(child)
+				if child == emitter then
+					table.insert(moved, emitter)
+				end
+			end)
+		end
+		OtherGuns.play("PistolFire", Vector3.new(150, 0, 0))
+		task.wait()
+		expect(#moved).toBe(1)
+		expect((moved[1].Parent :: Attachment).WorldPosition.X).toBeCloseTo(150, 2)
+		expect(#sounding(moved[1])).toBe(1) -- and it is back before the shot sounds
+	end)
+
 	it("never sounds more than its voices, whatever six players fire", function()
 		for i = 1, 20 do
 			OtherGuns.play("ChickenFire", Vector3.new(i, 0, 0))
@@ -112,10 +128,14 @@ describe("OtherGuns", function()
 	it("is ready for every gun with a shot sound, one take of each layer in every voice", function()
 		expect(#emitters()).toBe(OtherGuns.VOICES)
 		for _, emitter in emitters() do
+			local spot = emitter.Parent :: Attachment
 			for _, name in HitFeel.FIRE_SOUND do
-				expect(emitter:FindFirstChild(name)).never.toBeNil()
+				expect(spot:FindFirstChild(name)).never.toBeNil()
 			end
-			for _, player in emitter:GetChildren() do
+			for _, player in spot:GetChildren() do
+				if not player:IsA("AudioPlayer") then
+					continue
+				end
 				local out = player:FindFirstChildOfClass("Wire") :: Wire
 				expect(out.SourceInstance).toBe(player)
 				expect(out.TargetInstance).toBe(emitter) -- or it plays and nobody hears it
@@ -131,7 +151,7 @@ describe("OtherGuns", function()
 		end
 		task.wait(0.45) -- the last layer comes 0.335 s after the shot
 		local layers = {}
-		for _, player in (emitter :: AudioEmitter):GetChildren() do
+		for _, player in ((emitter :: AudioEmitter).Parent :: Attachment):GetChildren() do
 			if player.Name == "NoodleFire" then
 				table.insert(layers, player :: AudioPlayer)
 			end
