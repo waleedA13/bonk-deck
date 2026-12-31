@@ -33,6 +33,7 @@ local KERNELS = 5
 type Piece = { image: ImageLabel, cell: ShopArt.Cell, anchor: Vector2 }
 
 export type Scene = {
+	window: Frame, -- as wide as the screen: the room ends there
 	stage: Frame,
 	poses: { Piece }, -- Capy: his hand over the bell, and on it
 	bell: Piece,
@@ -91,11 +92,17 @@ local function draw(p: Piece, dx: number, dz: number, wide: number, tall: number
 end
 
 function ShopScene.new(parent: Frame): Scene
+	local window = Instance.new("Frame")
+	window.Name = "Window"
+	window.BackgroundTransparency = 1
+	window.ClipsDescendants = true
+	window.Active = false
+	window.Parent = parent
 	local stage = Instance.new("Frame")
 	stage.Name = "Room"
 	stage.BackgroundTransparency = 1
 	stage.Active = false
-	stage.Parent = parent
+	stage.Parent = window
 	plain("Wall", stage, ShopArt.WALL, 30, 0)
 	plain("Counter", stage, ShopArt.COUNTER, 0, -20)
 	for i = 1, 2 do
@@ -147,6 +154,7 @@ function ShopScene.new(parent: Frame): Scene
 	end
 
 	local scene: Scene = {
+		window = window,
 		stage = stage,
 		poses = poses,
 		bell = bell,
@@ -177,10 +185,12 @@ function ShopScene.new(parent: Frame): Scene
 	return scene
 end
 
--- `lamp`: a phone's page icons hang where the lamp does.
-function ShopScene.fit(scene: Scene, at: ShopModel.Layout, lamp: boolean)
+-- `lamp`: a phone's page icons hang where the lamp does. `page` is the safe area, `edge` what the screen has beside it.
+function ShopScene.fit(scene: Scene, at: ShopModel.Layout, lamp: boolean, page: Vector2, edge: number)
 	local unit = at.unit
-	scene.stage.Position = UDim2.fromOffset(at.origin.X + LEFT * unit, at.origin.Y - HIGH * unit)
+	scene.window.Position = UDim2.fromOffset(-edge, -page.Y) -- far past the screen's top and foot: only its sides matter
+	scene.window.Size = UDim2.fromOffset(page.X + 2 * edge, 3 * page.Y)
+	scene.stage.Position = UDim2.fromOffset(edge + at.origin.X + LEFT * unit, page.Y + at.origin.Y - HIGH * unit)
 	scene.stage.Size = UDim2.fromOffset(ShopScene.SIZE.X * unit, ShopScene.SIZE.Y * unit)
 	scene.lamp.image.ImageTransparency = if lamp then 0 else 1
 	scene.rimLines[1].Thickness, scene.rimLines[2].Thickness = 0.24 * unit, 0.14 * unit
@@ -272,6 +282,7 @@ function ShopScene.run(scene: Scene, on: boolean)
 	if not on then
 		return
 	elseif MenuMotion.reduced or not RunService:IsClient() then -- RenderStepped only exists there; specs run on a server
+		scene.pickedAt = 0
 		ShopScene.step(scene, STILL, true)
 		return
 	end

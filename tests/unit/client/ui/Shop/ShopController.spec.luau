@@ -61,7 +61,7 @@ describe("ShopController", function()
 	local function start(passes: { [string]: number }, silent: boolean?)
 		store.passes = passes
 		shop = ShopController.start(menu.shopBody :: Frame, menu.parts, store)
-		ShopPage.fit(shop.page, Vector2.new(940, 373), MenuModel.layout(true), 0.75)
+		ShopPage.fit(shop.page, Vector2.new(940, 373), MenuModel.layout(true), 0.75, 0)
 		ShopController.opened(shop)
 		if not silent then
 			serverSays("NotOwned")
@@ -164,6 +164,28 @@ describe("ShopController", function()
 		opens = false
 		ShopController.press(shop, "PopQuiz")
 		expect(says("PopQuiz")).toBe("TRY AGAIN")
+	end)
+
+	it("keeps a price it has when a second question, asked meanwhile, finds no answer", function()
+		local ask = store.product
+		local price = { name = "Pop Quiz", price = 49 }
+		store.product = function()
+			shop.facts.PopQuiz.product = price -- the first answer comes in while this one still waits
+			return nil
+		end
+		start({ PopQuiz = 11 })
+		store.product = ask
+		expect(shop.facts.PopQuiz.product).toBe(price)
+		expect(says("PopQuiz")).toBe("BUY")
+	end)
+
+	it("knows while Roblox's window is up, so B closes that and not the page", function()
+		start({ PopQuiz = 11 })
+		expect(ShopController.asking(shop)).toBe(false)
+		ShopController.press(shop, "PopQuiz")
+		expect(ShopController.asking(shop)).toBe(true)
+		closed(11, false)
+		expect(ShopController.asking(shop)).toBe(false)
 	end)
 
 	it("never sells before the server has said what is owned", function()

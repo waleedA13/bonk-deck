@@ -688,6 +688,12 @@ describe("MainMenu", function()
 		expect(open.scene.buttons.Packs.label.Text).toBe("PACKS")
 		expect(open.scene.buttons.Shop.label.Text).toBe("SHOP")
 		expect(menu.scene.buttons.Shop).toBeNil()
+		expect(menu.gui.ClipToDeviceSafeArea).toBe(true) -- only the shop's room may run under the notch
+		expect(open.gui.ClipToDeviceSafeArea).toBe(false)
+		open.scene.runner = open.gui.Changed:Connect(function() end)
+		MainMenu.showPage(open, "Shop")
+		expect(open.scene.runner).toBeNil() -- the lunch counter rests behind the room
+		MainMenu.showHome(open)
 		for _, size in { Vector2.new(568, 240), Vector2.new(705, 280), Vector2.new(1920, 1022) } do
 			MainMenu.applyScale(open, size)
 			MainMenu.showPage(open, "Shop")
@@ -705,6 +711,10 @@ describe("MainMenu", function()
 			MainMenu.showHome(open)
 			expect(open.pages.Shop.Visible).toBe(false)
 		end
+		MenuMotion.reduced = false
+		MainMenu.intro(open)
+		MenuMotion.reduced = true
+		expect((open.slabs.Shop :: any).holder.Visible).toBe(false) -- the opening is the logo's alone
 		expect(opened).toEqual({})
 		MainMenu.destroy(open)
 	end)

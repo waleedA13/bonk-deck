@@ -192,11 +192,11 @@ function ShopPage.pick(page: Page, id: string)
 	ShopScene.pick(page.scene, id)
 end
 
--- `scale` is the menu's UIScale: a text limit counts real px.
-function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale: number)
+-- `scale` is the menu's UIScale: a text limit counts real px. `edge`: design px from the safe area to the screen's side.
+function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale: number, edge: number)
 	local at = ShopModel.layout(design, menu)
 	page.at, page.scale = at, scale
-	ShopScene.fit(page.scene, at, menu.tabsY > 10)
+	ShopScene.fit(page.scene, at, menu.tabsY > 10, design, edge)
 	for i, item in ShopModel.ITEMS do
 		local locker, spot = page.lockers[item.id], at.items[i]
 		put(locker.view, spot.view)
@@ -220,6 +220,9 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 		locker.name.Text = string.upper(product.name)
 		if page.picked == id then
 			page.title.Text = locker.name.Text
+			if page.at then
+				fitWord(page, page.title, page.at.title.size.X)
+			end
 		end
 	end
 	local priced = state == "Buy"

@@ -407,7 +407,7 @@ function MainMenu.new(
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 21
-	gui.ClipToDeviceSafeArea = false -- the shop's room runs under the notch and to the screen's edges
+	gui.ClipToDeviceSafeArea = not shop -- the shop's room runs under the notch and to the screen's edges
 	gui.Parent = parent
 	-- Counter-sized by 1 / scale in applyScale so it stays exactly the safe area (same as the HUD's root).
 	local root = empty("Root", gui)
@@ -1177,6 +1177,9 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	if name ~= "Home" then
 		new.Position = OFF_RIGHT
 	end
+	if oldName == "Shop" then
+		LunchScene.run(menu.scene, not MenuMotion.reduced)
+	end
 	-- Both pages ride one tween, so they stay a screen apart and never draw over each other.
 	MenuMotion.to(old, "SlideIn", { Position = if name == "Home" then OFF_RIGHT else OFF_LEFT }, function()
 		if menu.page ~= oldName then
@@ -1184,6 +1187,9 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 				letGo(menu) -- the pointer can meet another tray while they slide past
 			end
 			old.Visible = false
+			if menu.page == "Shop" then
+				LunchScene.run(menu.scene, false) -- nobody sees the counter behind the shop's room
+			end
 		end
 	end)
 	MenuMotion.to(new, "SlideIn", { Position = CENTRE })
@@ -1255,6 +1261,9 @@ local INTRO_HOLD = 1.1 -- s the logo holds centre stage before the buttons arriv
 -- already the end.
 function MainMenu.intro(menu: Menu): () -> ()
 	local others = { menu.slabs.Play, menu.slabs.Deck, menu.slabs.Skins, menu.slabs.Packs, menu.slabs.Settings }
+	if menu.slabs.Shop then
+		table.insert(others, menu.slabs.Shop)
+	end
 	for _, card in menu.cards do
 		table.insert(others, menu.slabs[card.mode.id])
 	end
@@ -1306,7 +1315,7 @@ function MainMenu.intro(menu: Menu): () -> ()
 end
 
 function MainMenu.setVisible(menu: Menu, visible: boolean)
-	LunchScene.run(menu.scene, visible and not MenuMotion.reduced)
+	LunchScene.run(menu.scene, visible and not MenuMotion.reduced and menu.page ~= "Shop")
 	if not visible then
 		letGo(menu)
 	end

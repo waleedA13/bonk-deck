@@ -61,9 +61,9 @@ local function setCombat(on: boolean)
 	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
 end
 
--- Settings or the pack screen (#111) is open over the menu.
+-- Settings, the pack screen (#111) or Roblox's purchase window is open over the menu.
 local function covered(): boolean
-	return SettingsController.isOpen() or PacksController.isOpen()
+	return SettingsController.isOpen() or PacksController.isOpen() or (shop ~= nil and ShopController.asking(shop))
 end
 
 local function selectForGamepad(m: MainMenu.Menu)
@@ -495,9 +495,12 @@ function MenuController.start()
 	followSkin(m)
 
 	local function fit()
-		MainMenu.applyScale(m, m.gui.AbsoluteSize, m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition)
+		local inset = m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition
+		MainMenu.applyScale(m, m.gui.AbsoluteSize, inset)
 		if shop then
-			ShopPage.fit(shop.page, m.design, MenuModel.layout(m.compact == true), m.scale.Scale)
+			local scale = m.scale.Scale
+			local edge = math.max(inset.X, m.edgeGui.AbsoluteSize.X - m.gui.AbsoluteSize.X - inset.X, 0) / scale
+			ShopPage.fit(shop.page, m.design, MenuModel.layout(m.compact == true), scale, edge)
 		end
 	end
 	fit()

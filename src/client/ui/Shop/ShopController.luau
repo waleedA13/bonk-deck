@@ -55,7 +55,7 @@ local function load(shop: Shop, facts: ShopModel.Facts)
 	facts.failed = nil
 	refresh(shop)
 	task.spawn(function()
-		facts.product = shop.store.product(passId)
+		facts.product = shop.store.product(passId) or facts.product -- the page can ask twice; a miss never undoes an answer
 		facts.failed = facts.product == nil
 		refresh(shop)
 	end)
@@ -100,6 +100,16 @@ function ShopController.opened(shop: Shop)
 		load(shop, facts)
 	end
 	refresh(shop)
+end
+
+-- Roblox's own window is up.
+function ShopController.asking(shop: Shop): boolean
+	for _, facts in shop.facts do
+		if facts.asking then
+			return true
+		end
+	end
+	return false
 end
 
 function ShopController.press(shop: Shop, id: string)
