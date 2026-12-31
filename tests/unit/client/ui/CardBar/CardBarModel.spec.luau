@@ -394,7 +394,8 @@ describe("CardBarModel.tapHint (#28)", function()
 		expect(CardBarModel.tapHint(hand, true, false)).toBe(true)
 		expect(CardBarModel.tapHint(hand, true, true)).toBe(false) -- the break, or you are out
 		expect(CardBarModel.tapHint(hand, false, false)).toBe(false) -- a computer shows its key there
-		CardBarModel.arm(hand) -- a Curse takes one more tap
+		CardBarModel.arm(hand) -- a Curse you readied waits for a target, not for a tap alone
+		expect(CardBarModel.tapHint(hand, true, false)).toBe(false)
 		CardBarModel.select(hand, 2)
 		expect(CardBarModel.tapHint(hand, true, false)).toBe(true)
 		CardBarModel.use(hand)

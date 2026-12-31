@@ -271,6 +271,8 @@ describe("CardBar on a phone", function()
 			local reason = bar.reason
 			local over, under = reason.Position.Y.Offset, reason.Position.Y.Offset + reason.Size.Y.Offset
 			expect(`{name} {top >= over and bottom <= under}`).toBe(`{name} true`)
+			local from, to = reason.Position.X.Offset, reason.Position.X.Offset + reason.Size.X.Offset
+			expect(`{name} {left >= from and left + wide <= to}`).toBe(`{name} true`)
 			holder:Destroy()
 		end
 	end)
