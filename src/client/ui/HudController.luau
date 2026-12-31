@@ -39,6 +39,7 @@ local RENDER_NAME = "BonkHud"
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
+local CIRCLE_LATE = 0.1 -- s the storm's circle may arrive after the loss of health it caused; a tick is 0.5
 
 type State = {
 	hud: Hud.Hud,
@@ -204,14 +205,15 @@ function HudController.popCard(info: { name: string, tier: string, effect: strin
 	Hud.popCard(current().hud, info, cardId)
 end
 
--- Your health changed: the storm's sound, if you stand `outside` its circle. Asked a frame later, because the loss comes
--- just before the circle that caused it (StormUpdate), and the first one would be silent.
+-- Your health changed: the storm's sound, if you stand `outside` its circle. If you don't, it asks once more: the first
+-- loss comes just before the circle that caused it (StormUpdate), and would be silent.
 function HudController.lostHealth(before: number, after: number, outside: () -> boolean)
-	task.delay(0, function()
-		if HudModel.stormHurts(before, after, outside()) then
-			Sfx.play("StormHurt")
-		end
-	end)
+	local function heard(): boolean
+		return HudModel.stormHurts(before, after, outside()) and Sfx.play("StormHurt")
+	end
+	if not heard() then
+		task.delay(CIRCLE_LATE, heard)
+	end
 end
 
 -- Whether you stand outside the storm's circle of this `radius`.
