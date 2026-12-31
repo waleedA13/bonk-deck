@@ -529,8 +529,8 @@ describe("CardWearLook", function()
 		}
 		local moments: { any } = {
 			{ did = 99 },
-			{ did = 0.05, left = 3, by = 1, bath = 1 },
-			{ did = 0.05, left = 0, by = 4, bath = 1 },
+			{ did = 0.045, left = 3, by = 1, bath = 1 },
+			{ did = 0.045, left = 0, by = 4, bath = 1 },
 			{ did = 0.3, left = 0, by = 2, bath = 0.5 },
 		}
 		for cardId in CardWearLook.ON_BODY do
@@ -663,6 +663,19 @@ describe("CardWearLook", function()
 		-- Seen from across the map: what flies off is bigger than it was
 		local rest = spots(4).LeftForearm
 		expect(spots(3, { by = 1, did = 0.12 }).LeftForearm.sx).toBeGreaterThan(1.3 * rest.sx)
+		-- Off the shoulders they go up and out, not through the neck
+		local shoulder, off = spots(4).LeftShoulder, spots(2, { by = 1, did = 0.15 }).LeftShoulder
+		expect(off.x).toBeLessThan(shoulder.x - 0.3)
+		expect(off.z).toBeLessThan(shoulder.z)
+		-- The flash is one solid star in another: the white one is narrower, so it must be thicker to be seen
+		local stars = {}
+		for _, piece in CardWearLook.pieces("PaperPlateArmor", state({ left = 3, by = 1, did = 0.03 })) do
+			if piece.name == "Pop" then
+				stars[piece.color] = piece
+			end
+		end
+		expect(stars.FFFFFF.sx).toBeLessThan(stars["1A1A2E"].sx)
+		expect(stars.FFFFFF.sz).toBeGreaterThan(1.5 * stars["1A1A2E"].sz)
 	end)
 
 	it("Finger Guns: both hands are foam, and every shot snaps the thumb down and kicks the finger up", function()
