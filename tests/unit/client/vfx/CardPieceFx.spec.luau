@@ -286,7 +286,7 @@ describe("CardPieceFx", function()
 			CardPieceFx.worked(BOT, "FingerGuns", now + 0.073 * shot)
 		end
 		expect(apart(now + 0.146 + 0.02) - rest).toBeGreaterThan(40)
-		expect(apart(now + 0.146 + 0.07) - rest).toBeLessThan(3)
+		expect(apart(now + 0.146 + 0.055) - rest).toBeLessThan(3) -- a slow phone draws a frame of it up, too
 	end)
 
 	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()

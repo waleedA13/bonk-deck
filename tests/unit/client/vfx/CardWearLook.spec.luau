@@ -741,10 +741,10 @@ describe("CardWearLook", function()
 				return math.deg(math.acos(math.clamp(up("FoamThumb", did):Dot(up("FoamGun", did)), -1, 1)))
 			end
 			expect(down(0.3 * beat) - down(99)).toBeGreaterThan(40)
-			expect(down(0.95 * beat) - down(99)).toBeLessThan(2)
-			expect(part("FoamThumb", 0.95 * beat).sy).toBeCloseTo(part("FoamThumb", 99).sy, 2)
+			expect(down(0.7 * beat) - down(99)).toBeLessThan(2) -- up for a third of the time, or 30 fps never show it
+			expect(part("FoamThumb", 0.7 * beat).sy).toBeCloseTo(part("FoamThumb", 99).sy, 2)
 			expect(part("FoamBang", 0.3 * beat)).never.toBeNil()
-			expect(part("FoamBang", 0.95 * beat)).toBeNil()
+			expect(part("FoamBang", 0.7 * beat)).toBeNil()
 		end
 	end)
 
@@ -872,23 +872,33 @@ describe("CardWearLook", function()
 	end)
 
 	it(
-		"Hot Spring: your own heart is never behind your cards, the ammo box or the stick, nor on the crosshair",
+		"Hot Spring: your own heart is never behind your cards, their key, the weapons or the stick, nor on the crosshair",
 		function()
 			local screens = {
-				{ size = Vector2.new(705, 338), touch = true }, -- Galaxy A06
-				{ size = Vector2.new(844, 390), touch = true }, -- iPhone 14
+				{ size = Vector2.new(568, 320), touch = true }, -- phones
+				{ size = Vector2.new(705, 338), touch = true },
+				{ size = Vector2.new(844, 390), touch = true },
 				{ size = Vector2.new(1024, 768), touch = true }, -- tablets
 				{ size = Vector2.new(1180, 820), touch = true },
 				{ size = Vector2.new(1280, 800), touch = true },
-				{ size = Vector2.new(1366, 768), touch = false },
+				{ size = Vector2.new(1280, 720), touch = false },
+				{ size = Vector2.new(1280, 800), touch = false },
 				{ size = Vector2.new(1920, 1080), touch = false },
 			}
+			local bar = Vector2.new(0, 58) -- px of Roblox's top bar: the HUD's guis start below it, the heart's screen above
+			local key = Vector2.new(45, 0) -- px right of the raised card where CardBar's use key ends
 			for _, screen in screens do
-				local size, small = screen.size, CardBarModel.isPhone(screen.size)
-				local scale = HudModel.scale(size)
+				local size, gui = screen.size, screen.size - bar
+				local scale = HudModel.scale(gui)
 				local left, right, top, bottom = math.huge, 0, math.huge, 0
 				for frame = 0, 60 do
-					local more = { own = true, bath = 1, did = frame / 60, phone = screen.touch, small = small }
+					local more = {
+						own = true,
+						bath = 1,
+						did = frame / 60,
+						phone = screen.touch,
+						small = CardBarModel.isPhone(gui),
+					}
 					local heart = one("HotSpring", "SpringHeart", more)
 					if heart then
 						expect(heart.at).toBe("screen")
@@ -897,24 +907,27 @@ describe("CardWearLook", function()
 						top, bottom = math.min(top, heart.y * size.Y - half), math.max(bottom, heart.y * size.Y + half)
 					end
 				end
-				local function covers(position: Vector2, box: Vector2): boolean
-					return left < position.X + box.X
-						and right > position.X
-						and top < position.Y + box.Y
-						and bottom > position.Y
+				local function covers(position: Vector2, box: Vector2): boolean -- both in the HUD's gui
+					local from, to = position + bar, position + bar + box
+					return left < to.X and right > from.X and top < to.Y and bottom > from.Y
 				end
 				expect(top / size.Y).toBeGreaterThan(0.55)
 				expect(left / size.X).toBeGreaterThan(0.2) -- right of the stick
 				if screen.touch then
-					local up = Vector2.new(0, WeaponBarModel.TOUCH_HEIGHT * scale)
-					local box = Vector2.new(WeaponBarModel.reloadLeft(size.X, scale), size.Y) - up
-					expect(covers(box, WeaponBarModel.RELOAD * scale)).toBe(false)
+					local low = gui.Y - HudModel.Sizes.Margin * scale
+					local ammo =
+						Vector2.new(WeaponBarModel.reloadLeft(gui.X, scale), low - WeaponBarModel.TOUCH_HEIGHT * scale)
+					local slots = Vector2.new(WeaponBarModel.TOUCH_LEFT * gui.X, low - WeaponBarModel.RELOAD_UP * scale)
+					expect(covers(ammo, WeaponBarModel.RELOAD * scale)).toBe(false)
+					expect(covers(slots, gui - slots)).toBe(false)
 				end
-				for count = 1, CardBarModel.MAX_SHOWN do
+				for count = 1, CardBarModel.MAX_SHOWN + 1 do -- your character card comes on top
 					for _, shape in { "Folded", "Open" } :: { any } do
-						local card, places, lifted = CardBarModel.layout(count, count, size, screen.touch, shape)
+						local card, places, lifted = CardBarModel.layout(count, count, gui, screen.touch, shape)
 						local margin = Vector2.new(CardBarModel.MARGIN, 0)
-						expect(covers(lifted.position + margin, lifted.size)).toBe(false)
+						expect(
+							covers(lifted.position + margin, lifted.size + (if screen.touch then Vector2.zero else key))
+						).toBe(false)
 						for _, place in places do
 							expect(covers(place.position + margin, card)).toBe(false)
 						end
