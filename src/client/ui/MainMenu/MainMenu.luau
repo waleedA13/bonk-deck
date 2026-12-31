@@ -4,7 +4,7 @@
 -- plays its show under a pointer. PLAY starts the only open mode; with more it slides to the mode picker: a lunch tray
 -- for each, with a picture of its place and its own PLAY; two stand either side of the cook.
 -- PACKS (#111) is no page: it opens over the one you are on. Packs are earned, never sold. With the shop switched on
--- (ShopModel.ON_HOME) a SHOP page takes its place, and the earned packs wait there.
+-- (ShopModel.ON_HOME) a SHOP page has its own tray and page icon beside it.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
 -- DisplayOrder 20) holds the counter, clear on Home and the mode picker and washed in its own wall colour behind the full
@@ -95,6 +95,8 @@ export type Menu = {
 	shopBody: Frame?, -- the SHOP page's body, which ShopPage draws into; nil while the shop is switched off
 	shopFirst: (() -> GuiObject?)?, -- as deckFirst
 	shopPops: { UIScale }, -- what pops in on the SHOP page
+	shopSign: ImageLabel?, -- the board its title hangs on
+	tabCount: number,
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
@@ -179,8 +181,9 @@ local TABS: { Tab } = {
 	{ icon = "Settings", page = "Settings" },
 	{ icon = "Packs", page = "Packs" },
 }
-local SHOP_TAB: Tab = { icon = "Store", page = "Shop" } -- instead of the last one, while the shop is on
+local SHOP_TAB: Tab = { icon = "Store", page = "Shop" } -- the last one, while the shop is on (#451)
 local TAB_GAP = 14
+local SHOP_TAB_GAP = 11 -- seven have to share the smallest phone's row with BACK and the title
 local LOAD_WAIT = 6 -- s at most behind the plain wall while the lunch counter's pictures load
 local STAGE_HOVER = 1.05 -- a tray's hover: the usual 1.1 would cover its neighbour
 
@@ -380,7 +383,7 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 end
 
 -- `modes` are the open ones (MenuModel.openModes). `deckSoon`: matches don't use the deck yet, so DECK is shut.
--- `shop`: SHOP stands where PACKS does.
+-- `shop`: SHOP has a tray and a page icon of its own.
 function MainMenu.new(
 	parent: Instance,
 	modes: { MenuModel.Mode },
@@ -581,6 +584,8 @@ function MainMenu.new(
 		shopBody = nil,
 		shopFirst = nil,
 		shopPops = {},
+		shopSign = nil,
+		tabCount = #TABS,
 		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
@@ -628,14 +633,15 @@ function MainMenu.new(
 		MainMenu.showPage(menu, "Skins")
 		callbacks.skins()
 	end)
-	local packs = LunchScene.tray(scene, stage, "Packs", if shop then "SHOP" else "PACKS")
+	local packs = LunchScene.tray(scene, stage, "Packs", "PACKS")
 	onStage("Packs", packs, function()
-		if shop then
-			MainMenu.showPage(menu, "Shop")
-		else
-			MainMenu.openPacks(menu, packs.button)
-		end
+		MainMenu.openPacks(menu, packs.button)
 	end)
+	if shop then
+		onStage("Shop", LunchScene.tray(scene, stage, "Shop", "SHOP"), function()
+			MainMenu.showPage(menu, "Shop")
+		end)
+	end
 	local countFace, packBadge = UiKit.sticker("Count", packs.body, Colors.Danger, UDim.new(0.5, 0))
 	packBadge.AnchorPoint = Vector2.new(0.5, 0.5)
 	packBadge.Position = UDim2.fromScale(0.882, 0.103) -- round, on the tray's top right corner
@@ -744,6 +750,11 @@ function MainMenu.new(
 		local body = sidePage("Shop", "SHOP")
 		body.ZIndex = 0 -- a whole room: BACK and the title stand before it
 		menu.shopBody = body
+		menu.shopSign = LunchScene.sign(menu.pages.Shop)
+		local heading = menu.pages.Shop:FindFirstChild("Title") :: TextLabel
+		heading.AnchorPoint = Vector2.new(0.5, 0.5)
+		heading.TextColor3 = Colors.Text -- as on the modes' boards
+		heading.Rotation = 0
 	end
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,
@@ -752,11 +763,15 @@ function MainMenu.new(
 	tabs.AnchorPoint = Vector2.new(1, 0)
 	tabs.Visible = false
 	menu.tabs = tabs
-	for i, usual in TABS do
-		local entry = if shop and usual.page == "Packs" then SHOP_TAB else usual
+	local entries = table.clone(TABS)
+	if shop then
+		table.insert(entries, SHOP_TAB)
+	end
+	menu.tabCount = #entries
+	for i, entry in entries do
 		local holder = empty(entry.icon, tabs)
 		holder.AnchorPoint = Vector2.new(0.5, 0.5)
-		holder.Position = UDim2.fromScale((i - 0.5) / #TABS, 0.5)
+		holder.Position = UDim2.fromScale((i - 0.5) / #entries, 0.5)
 		holder.Size = UDim2.fromScale(1, 1)
 		holder.SizeConstraint = Enum.SizeConstraint.RelativeYY
 		local shadow = Instance.new("Frame")
@@ -919,7 +934,7 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	local layout = MenuModel.layout(compact)
 	local unit, centre = MenuModel.stage(safeArea)
 	LunchScene.fit(menu.scene, centre + (offset or Vector2.zero), unit)
-	LunchScene.placeTrays(menu.scene, MenuModel.trays(safeArea))
+	LunchScene.placeTrays(menu.scene, MenuModel.trays(safeArea, menu.shopBody ~= nil))
 	menu.stage.Position = UDim2.fromScale(0.5, 0.5) -- `centre`, without rounding it to a pixel twice
 	menu.stage.Size = UDim2.fromOffset(16 * unit / s, 9 * unit / s)
 	-- The corners get what the hanging boards leave: the logo on the left, the badge and SETTINGS on the right.
@@ -952,7 +967,8 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	menu.heroCard.Size = UDim2.fromOffset(layout.heroCard.X, layout.heroCard.Y)
 	menu.heroCard.Position = UDim2.fromScale(layout.heroX, 0.52)
 	buildHeroCard(menu)
-	local tab, tabsWidth = layout.tab, #TABS * layout.tab + (#TABS - 1) * TAB_GAP
+	local tabGap = if menu.shopBody then SHOP_TAB_GAP else TAB_GAP
+	local tab, tabsWidth = layout.tab, menu.tabCount * layout.tab + (menu.tabCount - 1) * tabGap
 	menu.tabs.Size = UDim2.fromOffset(tabsWidth, tab)
 	menu.tabs.Position = UDim2.new(1, -margin, 0, layout.tabsY)
 	-- BACK top-left on every page, level with the tabs; the deck page (#110) keeps it in its bottom row.
@@ -967,12 +983,18 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	-- A page title goes from BACK to the tabs at most.
 	local left = margin + layout.back.size.X + 16
 	local width = math.clamp(menu.design.X - margin - tabsWidth - 16 - left, 0, layout.title.size.X)
-	for _, page in { menu.modes, menu.pages.Shop } do -- the last is nil without a shop
-		local heading = page:FindFirstChild("Title") :: TextLabel
-		heading.AnchorPoint = Vector2.zero
-		heading.Position = UDim2.fromOffset(left, layout.tabsY + (tab - layout.title.size.Y) / 2)
-		heading.Size = UDim2.fromOffset(width, layout.title.size.Y)
-		heading.TextXAlignment = Enum.TextXAlignment.Left
+	local modesTitle = menu.modes:FindFirstChild("Title") :: TextLabel
+	modesTitle.AnchorPoint = Vector2.zero
+	modesTitle.Position = UDim2.fromOffset(left, layout.tabsY + (tab - layout.title.size.Y) / 2)
+	modesTitle.Size = UDim2.fromOffset(width, layout.title.size.Y)
+	modesTitle.TextXAlignment = Enum.TextXAlignment.Left
+	if menu.shopSign then
+		local plate = math.min(width, tab * 2.1)
+		local at = Vector2.new(left + plate / 2, layout.tabsY + tab / 2)
+		LunchScene.hang(menu.shopSign, at, plate)
+		local heading = menu.pages.Shop:FindFirstChild("Title") :: TextLabel
+		heading.Position = UDim2.fromOffset(at.X, at.Y)
+		heading.Size = UDim2.fromOffset(plate * 0.86, plate * 0.4)
 	end
 	-- The deck page's title stays where #110 has it: the middle on PC, the left edge on a phone and wherever the
 	-- tabs leave no room for it, such as an iPad.

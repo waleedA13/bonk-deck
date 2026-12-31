@@ -11,8 +11,8 @@ local MenuModel = require(script.Parent.Parent.MainMenu.MenuModel)
 
 local ShopModel = {}
 
--- The one switch. On, SHOP takes the place of PACKS on the home screen and among the page icons, and the packs a player
--- earned wait in its MY PACKS box. Off, the menu is what it was and shows no shop.
+-- The one switch. On, SHOP has a tray on the home screen and a page icon, beside PACKS. Off, the menu is what it was and
+-- shows no shop.
 ShopModel.ON_HOME = false
 
 export type Item = {

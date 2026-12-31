@@ -39,6 +39,9 @@ local function cell(
 	return { sheet = sheet, px = Vector2.new(left, top), size = Vector2.new(wide, tall), x = x, z = z, w = w, h = h }
 end
 
+-- SHOP's tray on the home screen (LunchScene): the lunch trays' own picture in purple.
+ShopArt.TRAY = cell("pieces1", 0, 0, 8, 8, 0, 0, 3.089, 2.319)
+
 ShopArt.CELLS = table.freeze({
 	back1 = cell("back1", 0, 0, 8, 8, -7.1, 6.1, 14.2, 13.8),
 	back2 = cell("back2", 0, 0, 8, 8, 7.1, 6.1, 14.2, 13.8),

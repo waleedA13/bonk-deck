@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local PacksArt = require(script.Parent.Parent.Packs.PacksArt)
+local ShopArt = require(script.Parent.Parent.Shop.ShopArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuIcons = require(script.Parent.MenuIcons)
@@ -30,6 +31,7 @@ LunchScene.SHEETS = {
 	Capy1 = "rbxassetid://115995966141110",
 	Capy2 = "rbxassetid://122734833509806",
 	Emblems = PacksArt.Emblems, -- the pack screen's own: its last picture is the foil pack
+	Shop = ShopArt.SHEETS[ShopArt.TRAY.sheet],
 } :: { [string]: string }
 
 -- Each sprite: sheet, then x, y, width and height in the sheet's px, then its drawn width and height in stage units.
@@ -41,10 +43,20 @@ local SPRITES: { [string]: { any } } = {
 	trayDeck = { "Trays", 2, 445, 372, 258, 3.352, 2.319 },
 	traySkins = { "Trays", 378, 445, 350, 258, 3.148, 2.319 },
 	trayPacks = { "Trays", 2, 707, 343, 258, 3.089, 2.319 },
+	trayShop = {
+		"Shop",
+		ShopArt.TRAY.px.X,
+		ShopArt.TRAY.px.Y,
+		ShopArt.TRAY.size.X,
+		ShopArt.TRAY.size.Y,
+		3.089,
+		2.319,
+	},
 	haloPlay = { "Glow", 2, 383, 514, 279, 5.434, 2.954 },
 	haloDeck = { "Glow", 599, 2, 334, 226, 3.538, 2.395 },
 	haloSkins = { "Glow", 520, 383, 318, 226, 3.36, 2.395 },
 	haloPacks = { "Glow", 2, 666, 313, 226, 3.309, 2.395 },
+	haloShop = { "Glow", 2, 666, 313, 226, 3.309, 2.395 }, -- PACKS' again
 	starburst = { "Glow", 2, 2, 593, 377, 6.271, 3.986 },
 	yapsalot = { "Food", 2, 2, 287, 363, 2.429, 3.072 },
 	rizzler = { "Food", 293, 2, 286, 352, 2.421, 2.979 },
@@ -81,6 +93,7 @@ local LOOK = {
 	Deck = 10,
 	Skins = 11,
 	Packs = 12,
+	Shop = 12, -- it stands beside PACKS
 	Play = 13,
 }
 local LOOK_UP = 15 -- at a sign over him; the pose before it looks up to our left, the one after to our right
@@ -91,6 +104,7 @@ local TRAY_FACE: { [string]: { tilt: number, icon: MenuIcons.Name, at: { number 
 	Deck = { tilt = -3, icon = "Cards", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.68, 0.55 } },
 	Skins = { tilt = 1, icon = "Characters", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.7, 0.55 } },
 	Packs = { tilt = -2, icon = "Packs", at = { 0, -0.4, 1.7, 1.7 }, word = { 0, 0.53, 2.47, 0.55 } },
+	Shop = { tilt = 2, icon = "Store", at = { 0, -0.36, 1.5, 1.5 }, word = { 0, 0.53, 2.47, 0.55 } },
 	Play = { tilt = 2, icon = "Play", at = { -1.6, -0.05, 1.5, 1.5 }, word = { 0.75, -0.05, 2.65, 1.35 } },
 }
 
@@ -424,7 +438,7 @@ end
 -- Puts the trays where MenuModel.trays says, each as much bigger as its tap area.
 function LunchScene.placeTrays(scene: Scene, rects: { [string]: MenuModel.Units })
 	for name, rect in rects do
-		local art, grow = SPRITES[`tray{name}`], rect.hitW / MenuModel.TRAYS[name].hitW
+		local art, grow = SPRITES[`tray{name}`], rect.hitW / MenuModel.tray(name).hitW
 		put(scene.buttons[name].holder, STAGE, rect.x, rect.y, art[6] * grow, art[7] * grow)
 	end
 end
@@ -443,7 +457,7 @@ end
 
 -- One lunch tray button. `parent` is a frame fitted to the stage. A `soon` tray is grey, with a padlock and no show.
 function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: string, soon: boolean?): Button
-	local rect = MenuModel.TRAYS[name]
+	local rect = MenuModel.tray(name)
 	local art = SPRITES[`tray{name}`]
 	local space = Vector2.new(art[6], art[7])
 	local entry = newButton(scene, name, parent, rect, space)
@@ -510,6 +524,20 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	entry.label.Parent = body -- over the art
 	put(entry.label, space, face.word[1], face.word[2], face.word[3], face.word[4])
 	return entry
+end
+
+-- A page's title on a board like the modes' (#451), behind the words. `hang` puts its plate, `wide` across, round `at`.
+function LunchScene.sign(page: Instance): ImageLabel
+	local image = sprite("board", page, STAGE).image
+	image.Name = "Sign"
+	image.ZIndex = 0
+	return image
+end
+
+function LunchScene.hang(image: ImageLabel, at: Vector2, wide: number)
+	local unit = wide / 2.38
+	image.Size = UDim2.fromOffset(2.59 * unit, 3.952 * unit)
+	image.Position = UDim2.fromOffset(at.X, at.Y - 1.32 * unit) -- the plate hangs under the chains
 end
 
 -- One hanging board, an open game mode; `sign` is where it hangs and how big (MenuModel.signs). A sign, not a button: a
@@ -597,6 +625,11 @@ local function stepButtons(scene: Scene, now: number, t: number)
 			draw(entry.extras[7], 0, top, math.min(k, 1), 5 * math.sin(u * 14))
 			local own = entry.icon :: ImageLabel
 			own.ImageTransparency = math.clamp(k, 0, 1) -- the tray's own pack is the one that jumped
+		elseif name == "Shop" then
+			local at, bag = TRAY_FACE.Shop.at, entry.icon :: ImageLabel -- the bag hops out of the tray and wiggles
+			local size = 1 + 0.25 * k
+			put(bag, (entry.halo :: Sprite).space, at[1], at[2] - 0.45 * k, at[3] * size, at[4] * size)
+			bag.Rotation = 7 * k * math.sin(u * 9)
 		end
 	end
 end
