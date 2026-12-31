@@ -44,9 +44,9 @@ return table.freeze({
 		FloorErrorDeg = 8, -- a steady aim here is about as wide as a bot's first shot at anyone else
 		HitErrorDeg = 13,
 	}),
-	-- Hands only (#430): bots play the character card they hold (+40 health on most of our skins). false: no bot plays
-	-- one, not even the one of a leaver's hand it took over.
-	CharacterCards = true,
+	-- Hands only (#430): whether bots play the character card they hold, also the one of a leaver's hand they took over.
+	-- Off (waleedA13): on most of our skins it is +40 health, and then the starter pistol takes 4 s for one bot.
+	CharacterCards = false,
 	Curse = table.freeze({ -- hands only (#106)
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
 		DelayMax = 5,

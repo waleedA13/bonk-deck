@@ -17,7 +17,7 @@
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round, and throw their Curses at
--- whoever they fight, a short wait apart (#106). BotConfig.CharacterCards switches their character cards off (#430).
+-- whoever they fight, a short wait apart (#106). They play their character card only with BotConfig.CharacterCards on.
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
 local Players = game:GetService("Players")
