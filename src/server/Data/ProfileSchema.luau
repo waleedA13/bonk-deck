@@ -42,6 +42,9 @@ export type PlayerData = {
 	-- The skin the player picked (#182): a skin id, or "" for no pick yet (then they wear the DefaultSkin). SkinService
 	-- checks it is still a skin they own first.
 	equippedSkin: string,
+	-- The shop item the player picked for each slot (#450): [slot] = item id, no entry for an empty slot. Who owns an item
+	-- is Roblox's to say and never saved; ShopService shows a pick only while they own it.
+	equippedShopItems: { [string]: string },
 	-- A match has paid this account (#330). While false, the next match the player takes part in pays them even
 	-- against bots only, and adds RewardConfig.FirstMatchPacks. DataService.awardMatch sets it in the same step as the
 	-- grant, so one save holds both.
@@ -140,6 +143,7 @@ local function newTemplate(): PlayerData
 		packs = 0,
 		packPity = 0,
 		equippedSkin = "", -- added by #182 with no schema step: older saves get "" on their next load
+		equippedShopItems = {}, -- added by #450 the same way
 		firstMatchPaid = false,
 	}
 end
@@ -154,6 +158,12 @@ function ProfileSchema.isSkinId(value: unknown, allowEmpty: boolean?): boolean
 		return false
 	end
 	return allowEmpty == true or value ~= ""
+end
+
+-- Whether `slot` and `id` can be saved in `equippedShopItems` (#450): two names under the same limits as a skin id.
+-- Whether they are a real slot and item is ShopRules' question: a save may hold one from a newer version.
+function ProfileSchema.isShopPick(slot: unknown, id: unknown): boolean
+	return ProfileSchema.isSkinId(slot) and ProfileSchema.isSkinId(id)
 end
 
 -- A fresh copy of the defaults. Every player gets their own; there is no shared default table.
@@ -284,6 +294,14 @@ local function validate(data: { [string]: any }): string?
 	end
 	if not ProfileSchema.isSkinId(data.equippedSkin, true) then
 		return "equippedSkin is not a skin id"
+	end
+	if type(data.equippedShopItems) ~= "table" then
+		return "equippedShopItems is not a table"
+	end
+	for slot, id in data.equippedShopItems do
+		if not ProfileSchema.isShopPick(slot, id) then
+			return "equippedShopItems has an entry that isn't [slot] = item id"
+		end
 	end
 	if type(data.firstMatchPaid) ~= "boolean" then
 		return "firstMatchPaid is not a boolean"
