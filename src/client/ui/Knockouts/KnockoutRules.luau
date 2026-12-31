@@ -17,7 +17,7 @@ KnockoutRules.BELL_GAP = 0.3 -- s without a second bell: one launcher shot can b
 KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its second, louder ring (0.2 to 0.3 s) is over
 -- s until your last knockout's own sounds are over (#28): the round nearly always ends on one, and its end waits.
 KnockoutRules.BELL_SOUND_SECONDS = 1.35 -- the bell (1.2) and the longest sting (0.95, after its delay)
-KnockoutRules.CARD_SOUND_SECONDS = 0.7 -- when you are the one who is out: your tray lies still
+KnockoutRules.CARD_SOUND_SECONDS = 0.85 -- when you are the one who is out: your tray lies still
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",

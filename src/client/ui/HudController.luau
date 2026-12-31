@@ -204,6 +204,16 @@ function HudController.popCard(info: { name: string, tier: string, effect: strin
 	Hud.popCard(current().hud, info, cardId)
 end
 
+-- Your health changed: the storm's sound, if you stand `outside` its circle. Asked a frame later, because the loss comes
+-- just before the circle that caused it (StormUpdate), and the first one would be silent.
+function HudController.lostHealth(before: number, after: number, outside: () -> boolean)
+	task.delay(0, function()
+		if HudModel.stormHurts(before, after, outside()) then
+			Sfx.play("StormHurt")
+		end
+	end)
+end
+
 -- Whether you stand outside the storm's circle of this `radius`.
 local function inStorm(s: State, radius: number?): boolean
 	local centre, root = s.stormCentre, s.rootPart
@@ -272,10 +282,10 @@ local function watchHealth(s: State, character: Model)
 	update()
 	local before = humanoid.Health
 	local function changed(health: number)
-		-- the server's circle, not the drawn one: that one is still closing in when the first loss comes
-		if HudModel.stormHurts(before, health, inStorm(s, s.stormRadius)) then
-			Sfx.play("StormHurt")
-		end
+		HudController.lostHealth(before, health, function()
+			-- the server's circle, not the drawn one: that one is still closing in when the first loss comes
+			return inStorm(s, s.stormRadius)
+		end)
 		before = health
 		update()
 	end
