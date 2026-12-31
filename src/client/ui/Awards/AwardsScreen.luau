@@ -646,7 +646,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		local gone = AwardsMotion.leave(out, "Big")
 		card.Position = cardHome + UDim2.fromOffset(1.2 * gone * scene.safe.X, -1.25 * above * h)
 		card.Size = UDim2.fromOffset(size.X * grown * (1 + 0.8 * flat), size.Y * grown * (1 - flat))
-		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.TITLE, 3.8, 0) + 18 * gone
+		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.SWAY, 3.8, 0) + 18 * gone
 	end)
 
 	local holder = layer("Winner", hero)

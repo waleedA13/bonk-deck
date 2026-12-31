@@ -220,3 +220,15 @@ Drawn for this game with our own script (`tools/art/range/room_maps.py`: noise a
 | 130338783783189 | `BonkDeck_Range_WallShade` | dark edges of the walls and the ceiling |
 | 125828770889634 | `BonkDeck_Range_WindowSky` | the sky outside the windows |
 | 71911825518977 | `BonkDeck_Range_SoftGlow` | the floor's mirrored lights (`src/client/Range/RangeLook.luau`) |
+
+## Banana peel, sauce splats and butter icon (#28, #23, original, not from the pack)
+
+Modelled and drawn for this game, not from the pack or any other source: the peel, its picture and the star with our own script (`tools/art/cards/banana_peel.py`, files in `tools/art/cards/export/`), the splats and the butter icon from our own brief (image-generated, the splats then given a heavier edge with a script; vault `Assets/refs/bonk-deck/bonk-deck-i23-textures/`). Uploaded 2026-12-30 as private assets, owned by the group 237084865.
+
+| Asset id | Mesh id | Name | Use |
+|---|---|---|---|
+| 123218545076453 | 79879266734764 | `BananaPeel` (model) | Banana Drop's peel (`src/client/vfx/BananaPeelFx.luau`) |
+| 88656918145340 | 79625832632587 | `DizzyStar` (model) | the stars round the head of whoever slipped |
+| 124610073909683 | | `BananaPeel` (picture) | the colours of both, 512 px |
+| 104316575143990 | | `sauce_splat_sheet_bold` | Sauce Trail's puddles and drips (`src/client/vfx/CurseFx.luau`), 512 px |
+| 105685552327788 | | `butter_slow_icon` | Butter Fingers' card over its target and by your ammo, 256 px |

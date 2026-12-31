@@ -246,10 +246,10 @@ function HazardFx.find(kind: string, id: string): Instance?
 	return nil
 end
 
-function HazardFx.sound(name: string, position: Vector3)
+function HazardFx.sound(name: string, position: Vector3, scale: number?)
 	local volume = HazardFxModel.loudness(HazardFx.distanceTo(position))
 	if volume > 0 then
-		Sfx.play(name, volume)
+		Sfx.play(name, volume * (scale or 1))
 	end
 end
 

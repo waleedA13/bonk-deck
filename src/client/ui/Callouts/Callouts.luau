@@ -1,7 +1,8 @@
 --!strict
--- The pop-up words (#23) for a round's start and end, a match win and a Leader cursed or down: a sticker with an icon,
--- so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which event, which line, and which
--- waits: one pop-up at a time. Your own knockouts have their own pop-up and card (ui/Knockouts, #278).
+-- The pop-up words (#23) for a round's start and end, a match win, a Leader cursed or down and your first time in the
+-- storm: a sticker with an icon, so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which
+-- event, which line, and which waits: one pop-up at a time. Your own knockouts have their own pop-up and card
+-- (ui/Knockouts, #278).
 
 local GuiService = game:GetService("GuiService")
 local LocalizationService = game:GetService("LocalizationService")
@@ -11,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local HudModel = require(script.Parent.Parent.HudModel)
 local KillFeed = require(script.Parent.Parent.KillFeed.KillFeed)
 local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
@@ -28,11 +30,13 @@ Callouts.GLYPHS = table.freeze({
 	Trophy = "🏆",
 	Mop = "🧽",
 	Curse = "🌶️",
+	Storm = "🌪️",
 } :: { [string]: string })
 
 local state = CalloutRules.new()
 local player: Instance = Players.LocalPlayer
 local showing: string? = nil -- the event that is up
+local inStorm = false -- the storm's line was called and you are still out there
 local covered = false -- a phone's knockout pop-up is where the words go
 local hideTimer: thread? = nil
 local gui: ScreenGui? = nil
@@ -148,9 +152,22 @@ local function showCaption(event: string, text: string)
 	end
 end
 
+local showNext: () -> ()
+
+-- Takes down what is up; the next one, if any, comes up.
+local function hide()
+	showing, hideTimer = nil, nil
+	local frame = sticker
+	if frame then
+		frame.Visible = false
+	end
+	KillFeed.keep(nil)
+	showNext()
+end
+
 -- Shows the waiting callout if none is up, or if the one that is up gives way, then the next one, until none is waiting.
 -- Not behind a pop-up: `cover` below asks again when it leaves.
-local function showNext()
+function showNext()
 	local pending = state.pending
 	if covered or (showing and not (pending and CalloutRules.givesWay(pending.event))) then
 		return
@@ -165,15 +182,7 @@ local function showNext()
 		task.cancel(timer)
 	end
 	showing = event
-	hideTimer = task.delay(CalloutRules.seconds(line.text), function()
-		showing, hideTimer = nil, nil
-		local frame = sticker
-		if frame then
-			frame.Visible = false
-		end
-		KillFeed.keep(nil)
-		showNext()
-	end)
+	hideTimer = task.delay(CalloutRules.seconds(line.text), hide)
 	showCaption(event, line.text)
 end
 
@@ -192,6 +201,8 @@ end
 function Callouts.start(standIn: Instance?)
 	player = standIn or Players.LocalPlayer
 	Knockouts.onCover.Callouts = cover
+	-- Not from the first RoundState: the one sent to a joiner goes to the HUD, so their first round had no words.
+	state.phase = Workspace:GetAttribute("RoundPhase") :: any
 	buildGui()
 end
 
@@ -204,6 +215,19 @@ function Callouts.call(event: string)
 	end
 end
 
+-- The HUD says every frame whether you stand outside the circle, with its red glow. The line comes up once each time you
+-- step out, and goes as soon as you are back or down. Behind your knockout's pop-up nobody reads it: it comes after that.
+function Callouts.storm(out: boolean, alive: boolean)
+	local was = inStorm
+	inStorm = CalloutRules.storm(state, out, alive and not covered, os.clock())
+	if inStorm and not was then
+		Callouts.call("Storm")
+	elseif not inStorm and showing == "Storm" then
+		task.cancel(hideTimer :: thread)
+		hide()
+	end
+end
+
 function Callouts.onKnockout(payload: any, leader: number?)
 	local event = CalloutRules.knockout(payload, leader, Players.LocalPlayer.UserId)
 	if event then
@@ -211,10 +235,28 @@ function Callouts.onKnockout(payload: any, leader: number?)
 	end
 end
 
+-- How a round starts and ends (#28), once each, for everyone in the match. Not behind the menu, which switches the layer
+-- off. The match's end has the awards' fanfare.
+local function sound(event: string)
+	local screen = gui
+	if not (screen and screen.Enabled) then
+		return
+	elseif event == "RoundStart" then
+		Sfx.play("RoundStart")
+	elseif event == "RoundWin" or event == "RoundNoWinner" then
+		task.delay(Knockouts.quietIn(), function()
+			if screen == gui and screen.Enabled then
+				Sfx.play("RoundEnd")
+			end
+		end)
+	end
+end
+
 function Callouts.onRoundState(payload: any)
 	local event = CalloutRules.roundState(state, payload)
 	if event then
 		Callouts.call(event)
+		sound(event)
 	end
 end
 
@@ -223,7 +265,7 @@ function Callouts.stop()
 	if timer then
 		task.cancel(timer)
 	end
-	showing, hideTimer, covered = nil, nil, false
+	showing, hideTimer, covered, inStorm = nil, nil, false, false
 	KillFeed.keep(nil)
 	local g = gui
 	if g then
