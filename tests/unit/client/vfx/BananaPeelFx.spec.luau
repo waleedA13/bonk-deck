@@ -88,6 +88,13 @@ local function bot(at: Vector3, id: number): Model
 	return model
 end
 
+local function listenHere()
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera.CFrame = CFrame.new(FLOOR + Vector3.new(0, 5, 10))
+	end
+end
+
 beforeEach(function()
 	play.mockClear()
 	local folder = Workspace:FindFirstChild("BananaPeels")
@@ -186,6 +193,7 @@ describe("BananaPeelFx", function()
 	it("plops when a dropped peel hits the floor, and not for one that lay there before", function()
 		bot(FLOOR + Vector3.new(5, 0, 0), -5)
 		bot(FLOOR + Vector3.new(40, 0, 0), -6)
+		listenHere()
 		BananaPeelFx.start(mesh)
 		block(FLOOR, -6)
 		task.wait(BananaPeelLook.FALL + 0.1)
@@ -198,29 +206,27 @@ describe("BananaPeelFx", function()
 		expect(play.mock.calls[1][1]).toBe("BananaPlop")
 	end)
 
-	it(
-		"sounds like a slip when somebody steps on it, quieter than your own, and like nothing when its time is up",
-		function()
-			BananaPeelFx.start(mesh)
-			local old = block(FLOOR)
-			task.wait()
-			old:Destroy()
-			task.wait()
-			BananaPeelFx.step(os.clock() + 2)
-			expect(play).never.toHaveBeenCalled()
-			local server = block(FLOOR)
-			local victim = bot(FLOOR + Vector3.new(1, 0, 0), -3)
-			task.wait()
-			server:Destroy()
-			victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
-			task.wait()
-			BananaPeelFx.step(os.clock())
-			BananaPeelFx.step(os.clock() + 0.3)
-			expect(play).toHaveBeenCalledTimes(1)
-			expect(play.mock.calls[1][1]).toBe("BananaSlip")
-			expect(play.mock.calls[1][2]).toBeLessThan(0.6)
-		end
-	)
+	it("slips under a foot, quieter than under your own, and is silent when its time is up", function()
+		listenHere()
+		BananaPeelFx.start(mesh)
+		local old = block(FLOOR)
+		task.wait()
+		old:Destroy()
+		task.wait()
+		BananaPeelFx.step(os.clock() + 2)
+		expect(play).never.toHaveBeenCalled()
+		local server = block(FLOOR)
+		local victim = bot(FLOOR + Vector3.new(1, 0, 0), -3)
+		task.wait()
+		server:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait()
+		BananaPeelFx.step(os.clock())
+		BananaPeelFx.step(os.clock() + 0.3)
+		expect(play).toHaveBeenCalledTimes(1)
+		expect(play.mock.calls[1][1]).toBe("BananaSlip")
+		expect(play.mock.calls[1][2]).toBeLessThan(0.6)
+	end)
 
 	it("lets a peel whose time is up shrink away, and uses its part again", function()
 		BananaPeelFx.start(mesh)
