@@ -200,6 +200,47 @@ describe("CardBar on a phone", function()
 		holder:Destroy()
 	end)
 
+	it("shows a card behind on the part that sticks out, and as usual once it lies open", function()
+		local holder, bar, hand = new(true)
+		local function value(place: number): TextLabel
+			return card(bar, place):FindFirstChild("Value", true) :: TextLabel
+		end
+		CardBar.render(bar, hand, true, "Folded")
+		expect(value(1).Position.X).toEqual(UDim.new(0, 2))
+		expect(value(2).Position.X).toEqual(UDim.new(1, -CardBarModel.PEEK_WIDE))
+		expect(value(2).Text).never.toBe("")
+		-- two numbers side by side read as one: the second stands higher
+		expect(value(3).Position.Y.Offset).toBeLessThan(value(2).Position.Y.Offset)
+		local function picture(place: number): GuiObject
+			return card(bar, place):FindFirstChild("Art", true) :: GuiObject
+		end
+		expect(picture(1).Position.X.Offset).toBe(0)
+		expect(picture(2).Position.X.Offset).toBeGreaterThan(0) -- more of it on the part you see
+		CardBar.render(bar, hand, true, "Open")
+		expect(value(2).Position).toEqual(UDim2.new(0, 2, 0.95, 0))
+		expect(picture(2).Position.X.Offset).toBe(0)
+		holder:Destroy()
+	end)
+
+	it("pins the number to the deck as a dark badge and backs a Curse's skull; a computer keeps both plain", function()
+		local holder, bar, hand = new(true)
+		local function skull(place: number): GuiObject
+			return card(bar, place):FindFirstChild("Badge", true) :: GuiObject
+		end
+		CardBar.render(bar, hand, true, "Folded")
+		expect(bar.count.BackgroundTransparency).toBe(0)
+		expect(bar.count.Size).toEqual(UDim2.fromOffset(CardBarModel.BADGE, CardBarModel.BADGE))
+		expect(skull(1).BackgroundTransparency).toBe(0) -- Butter Fingers
+		expect(skull(2).BackgroundTransparency).toBe(1)
+		holder:Destroy()
+		holder, bar, hand = new(true)
+		bar.gui = { AbsoluteSize = Vector2.new(1366, 768), Enabled = false } :: any
+		CardBar.render(bar, hand)
+		expect(bar.count.BackgroundTransparency).toBe(1)
+		expect(skull(1).BackgroundTransparency).toBe(1)
+		holder:Destroy()
+	end)
+
 	it("raises that card and lays the others out, with no number: you see them all", function()
 		local holder, bar, hand = new(true)
 		CardBar.render(bar, hand, true, "Folded")

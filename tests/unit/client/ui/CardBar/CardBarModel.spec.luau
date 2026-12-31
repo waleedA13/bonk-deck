@@ -613,7 +613,7 @@ describe("CardBarModel, the hand on a phone", function()
 		end
 	end
 
-	it("rests as a deck a thumb hits at once, on 4% of the smallest screen at most, however many cards", function()
+	it("rests as a deck a thumb hits at once, on about 5% of a Galaxy A06 at most, however many cards", function()
 		for _, screen in PHONES do
 			for count = 1, FULL do
 				local left, top, right, bottom = math.huge, math.huge, 0, 0
@@ -621,8 +621,8 @@ describe("CardBarModel, the hand on a phone", function()
 					left, top = math.min(left, card.left), math.min(top, card.top)
 					right, bottom = math.max(right, card.right), math.max(bottom, card.bottom)
 				end
-				local share = (right - left) * (bottom - top) / (screen.X * screen.Y)
-				expect(`{screen.X} {count} {share <= 0.04}`).toBe(`{screen.X} {count} true`)
+				local share = (right - left) * (bottom - top) / (705 * 280)
+				expect(`{screen.X} {count} {share <= 0.053}`).toBe(`{screen.X} {count} true`)
 				expect(right - left).toBeGreaterThanOrEqual(1.25 * UiStyle.MinTouch)
 				expect(bottom - top).toBeGreaterThanOrEqual(1.25 * UiStyle.MinTouch)
 			end
@@ -639,11 +639,38 @@ describe("CardBarModel, the hand on a phone", function()
 				for i, place in places do
 					if i ~= selected then
 						expect(place.order).toBeLessThan(last.order)
-						expect(place.position.X - last.position.X).toBeGreaterThanOrEqual(1.5)
+						expect(place.position.X - last.position.X).toBeGreaterThanOrEqual(1.1)
 						last = place
 					end
 				end
-				expect((pile.count :: Vector2).X).toBeGreaterThan(last.position.X + size.X)
+				-- the number is pinned to the deck's right edge, halfway up
+				local number = pile.count :: Vector2
+				expect(number.X - (last.position.X + size.X)).toBeCloseTo(-CardBarModel.BADGE_OVER)
+				expect(number.Y + CardBarModel.BADGE / 2).toBeCloseTo(up.position.Y + size.Y / 2)
+			end
+		end
+	end)
+
+	it("lets you recognise the next two cards: half the picture and the value, lower than the front one", function()
+		for _, screen in PHONES do
+			for _, count in { 2, 3, 6, FULL } do
+				local size, places = CardBarModel.layout(count, 1, screen, false, "Folded")
+				for i = 2, count do
+					local place, before = places[i], places[i - 1]
+					expect(place.position.Y).toBeGreaterThan(places[1].position.Y)
+					expect(place.rotation).toBeGreaterThan(before.rotation)
+					if i <= 3 then
+						expect(place.peek).toBe(place.position.X - before.position.X)
+						expect(place.peek :: number).toBeGreaterThanOrEqual(size.X / 2)
+						expect(CardBarModel.stripValue("+15", place.peek :: number)).toBe("+15")
+					else
+						expect(place.peek).toBe(0) -- an edge: no value fits
+					end
+				end
+				expect(places[1].peek).toBeNil()
+			end
+			for _, place in select(2, CardBarModel.layout(6, 1, screen, false, "Open")) :: any do
+				expect(place.peek).toBeNil()
 			end
 		end
 	end)
