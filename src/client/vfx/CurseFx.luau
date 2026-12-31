@@ -522,8 +522,8 @@ end
 
 -- A slowed reload runs, in their hands or put away.
 local function reloading(v: Victim, t: number): boolean
-	local player = Players:GetPlayerByUserId(v.id)
-	local endsAt = player and player:GetAttribute("ReloadEndsAt")
+	local signals = Players:GetPlayerByUserId(v.id) or CurseFx.characterOf(v.id) -- a bot's are on its body (#430)
+	local endsAt = signals and signals:GetAttribute("ReloadEndsAt")
 	if typeof(endsAt) == "number" then
 		v.slowUntil = CurseModel.slowUntil(v.slowUntil, t - v.spentAt, endsAt)
 	end
@@ -531,8 +531,6 @@ local function reloading(v: Victim, t: number): boolean
 end
 
 -- What a Curse leaves on its target's body: from its card's hit (`set`) until they are knocked out.
--- shortcut: a bot's reloads never reach the client, so a hand of a bot comes clean as its slow reload starts, not after
--- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
 local function stepLooks(v: Victim, t: number, body: Model?)
 	local id, up = v.id, not knockedOut(body)
 	local slow = reloading(v, t) and CardPieceFx.wearing(id, CurseModel.BUTTER)
