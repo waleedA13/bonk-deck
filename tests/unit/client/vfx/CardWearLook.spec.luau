@@ -686,6 +686,12 @@ describe("CardWearLook", function()
 			end
 			expect(gap(0.035) - gap(99)).toBeGreaterThan(60) -- from behind it drops to half its height
 			expect(part("FoamGun", 99).sx).toBeLessThanOrEqual(if own then 0.85 else 1.15) -- your gun stays in sight
+			-- Seen from behind, a thumb that lies along the finger still points up your screen: yours gets shorter as well
+			local function long(did: number): number
+				return part("FoamThumb", did).sy / part("FoamThumb", did).sx
+			end
+			expect(long(0.035)).toBeCloseTo(if own then 0.6 else 1, 2)
+			expect(long(0.11)).toBeCloseTo(1, 2)
 			expect(apart("FoamGun", 0.035)).toBeGreaterThan(8)
 			expect(apart("FoamThumb", 0.11)).toBeLessThan(2) -- ready again for a gun that fires 30 % faster
 			expect(apart("FoamGun", 0.035, true)).toBeLessThan(0.5)
@@ -766,8 +772,9 @@ describe("CardWearLook", function()
 		expect(wave(0)).toBeNil()
 		expect(wave(1, { own = false })).toBeNil()
 		expect(wave(1).at).toBe("screen")
-		expect(wave(0.05).y).toBeGreaterThan(0.98) -- it comes up from under the edge
-		expect(wave(0.5).y).toBeGreaterThan(wave(1).y + 0.02)
+		expect(wave(0.01).y).toBeGreaterThan(0.99) -- it comes up from under the edge
+		expect(wave(0.1).y).toBeLessThan(0.976) -- and at once far enough to be water: its ink alone looks like a fault
+		expect(wave(0.5).y).toBeGreaterThan(wave(1).y + 0.01)
 		expect(wave(1).y).toBeGreaterThan(0.9) -- and never far into the picture
 		expect(wave(1).y).toBeLessThan(0.96)
 		for _, clock in { 1, 2.3, 4.1 } do -- it sloshes, but its ends stay off the widest screen (21:9)

@@ -751,7 +751,7 @@ describe("CardPieceFx", function()
 	it(
 		"makes the sleeves and the shoulder pads wider on Roblox's own body: its arms are square, a skin's are round",
 		function()
-			models({ "WrapSleeve", "WrapSleeveFull", "PadSleeve", "PuffArm" })
+			models({ "WrapSleeve", "WrapSleeveFull", "PadSleeve", "PuffArm", "PaperPlate" })
 			local model = body(Vector3.zero)
 			local function limb(name: string, size: Vector3, at: Vector3, joint: string, spot: Vector3): BasePart
 				local part = Instance.new("Part")
@@ -783,6 +783,16 @@ describe("CardPieceFx", function()
 			end
 			local sleeve = arms("BubbleWrapArmor", "WrapSleeveFull")[1].Size
 			local pad = arms("ThiccSkin", "PuffArm")[1].Size
+			local function shoulderPlate(): number -- the highest plate out by an arm
+				local top = -math.huge
+				for _, plate in arms("PaperPlateArmor", "PaperPlate") do
+					if math.abs(plate.Position.X) > 0.8 then
+						top = math.max(top, plate.Position.Y)
+					end
+				end
+				return top
+			end
+			local round = shoulderPlate()
 			for side, hand in hands do
 				local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
 				grip.Name = side .. "GripAttachment"
@@ -800,6 +810,7 @@ describe("CardPieceFx", function()
 				expect(wide.Size.X / pad.X).toBeGreaterThan(1.26)
 				expect(math.abs(wide.Position.X)).toBeCloseTo(1.5, 1) -- round the arm, not beside it
 			end
+			expect(shoulderPlate() - round).toBeGreaterThan(0.15) -- on top of the square arm, not sunk into it
 		end
 	)
 
