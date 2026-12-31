@@ -21,7 +21,7 @@ local FILE = 0.5 -- s: the longest file of a part that plays whole (the Foam Pop
 local GROUP = "OtherGuns" -- keeps these emitters and their listener to each other
 
 export type Heard = { freeAt: number, distance: number }
-type Voice = Heard & { spot: Attachment, players: { [string]: { AudioPlayer } }, shots: number }
+type Voice = Heard & { spot: Attachment, emitter: AudioEmitter, players: { [string]: { AudioPlayer } }, shots: number }
 
 local voices: { Voice } = {}
 local listener: AudioListener? = nil
@@ -86,13 +86,13 @@ function OtherGuns.start()
 				player.Name = name
 				player.Asset = part.ids[takeOf(part, i)]
 				wire(player, emitter)
-				player.Parent = emitter
+				player.Parent = spot
 				players[name][p] = player
 			end
 		end
 		emitter.Parent = spot
 		spot.Parent = Workspace.Terrain
-		voices[i] = { freeAt = 0, distance = 0, spot = spot, players = players, shots = 0 }
+		voices[i] = { freeAt = 0, distance = 0, spot = spot, emitter = emitter, players = players, shots = 0 }
 	end
 end
 
@@ -119,7 +119,9 @@ function OtherGuns.play(name: string, position: Vector3)
 	voice.shots += 1
 	local shot = voice.shots
 	voice.freeAt, voice.distance = now + OtherGuns.seconds(name), distance
+	voice.emitter.Parent = nil -- moved in place, every other shot starts where the voice's last one was
 	voice.spot.WorldPosition = position
+	voice.emitter.Parent = voice.spot
 	for p, part in SoundManifest.parts(SoundManifest.Sounds[name]) do
 		local player = voice.players[name][p]
 		local region, volume = SoundManifest.playback(part, takeOf(part, i))
