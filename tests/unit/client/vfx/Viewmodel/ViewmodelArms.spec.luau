@@ -317,6 +317,10 @@ describe("ViewmodelArms.build", function()
 		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.CapyBaraBa)
 		rig.Name = "A skin of next season"
 		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.Rook)
+		-- The body of a player you watch (#265) has their name; the server writes the skin's id on it.
+		rig.Name = "SomePlayer"
+		rig:SetAttribute("SkinId", "CapyBaraBa")
+		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.CapyBaraBa)
 	end)
 
 	it("knows the sleeve colour of every skin (#443)", function()
