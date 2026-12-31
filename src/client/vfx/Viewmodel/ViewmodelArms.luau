@@ -147,6 +147,11 @@ function ViewmodelArms.place(arm: Arm, side: string, handAt: CFrame, lowerAt: CF
 		* CFrame.fromMatrix(elbow + way.Unit * arm.sleeve.Size.X / 2, way.Unit, depth:Cross(way).Unit)
 end
 
+-- Our skins are textured; a plain body (a bot's, or somebody's avatar) has only its parts' colours.
+local function isSkin(upper: BasePart): boolean
+	return upper:FindFirstChildOfClass("SurfaceAppearance") ~= nil
+end
+
 local function sleeveFor(character: Model, upper: BasePart, side: string): Part
 	local _, way = along(upper, side)
 	local sleeve = Instance.new("Part")
@@ -161,9 +166,7 @@ local function sleeveFor(character: Model, upper: BasePart, side: string): Part
 	-- A skin's colours are in its texture; its part's own Color says nothing. A body somebody wears has that player's
 	-- name, so SkinService writes the skin's id on it.
 	local skin = (character:GetAttribute("SkinId") :: string?) or character.Name
-	sleeve.Color = if upper:FindFirstChildOfClass("SurfaceAppearance")
-		then ViewmodelArms.SLEEVES[skin] or ViewmodelArms.SLEEVES.Rook
-		else upper.Color
+	sleeve.Color = if isSkin(upper) then ViewmodelArms.SLEEVES[skin] or ViewmodelArms.SLEEVES.Rook else upper.Color
 	strip(sleeve)
 	return sleeve
 end
@@ -209,6 +212,9 @@ function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
 			if side == "Right" then at.Right else at.Left
 		)
 		sleeve.Parent = model
+		if not isSkin(upper) then
+			upper.Transparency = 1 -- a stock shoulder sits to the side, so its cut end would stick out beside the sleeve
+		end
 	end
 	local shirt = character:FindFirstChildOfClass("Shirt")
 	if shirt then
