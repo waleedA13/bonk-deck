@@ -114,6 +114,18 @@ describe("Callouts on a phone (#347)", function()
 		expect(seen()).toBe(said("MatchWin"))
 	end)
 
+	it("keeps how to win for the first round you see, not one behind the menu (#28)", function()
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		screen.Enabled = false -- the main menu is open while the others play
+		Callouts.onRoundState({ phase = "Draft", round = 1, endsAt = 0 })
+		Callouts.onRoundState({ phase = "Round", round = 2, endsAt = 0 })
+		Callouts.onRoundState({ phase = "Draft", round = 2, endsAt = 0 })
+		task.wait(1.5 * UP)
+		screen.Enabled = true
+		Callouts.onRoundState({ phase = "Round", round = 3, endsAt = 0 })
+		expect(seen()).toBe(said("RoundStart"))
+	end)
+
 	it("gives it back when the words are cut short", function()
 		Callouts.call("LeaderDown")
 		Callouts.stop()
