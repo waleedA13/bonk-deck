@@ -13,14 +13,17 @@ local SpectateRules = {}
 
 SpectateRules.BAR_SHARE = 0.1 -- the bar's height as a share of the safe area's height
 SpectateRules.BAR_MAX = 64 -- px, the bar's tallest
+SpectateRules.BAR_WIDTH = { share = 0.36, min = 280, max = 380 } -- min: room for a name between the arrows
+SpectateRules.HANDS_LEFT = 0.12 -- of the height, from the middle: where the watched one's hands begin beside the bar
 SpectateRules.CARD_GAP = 28 -- px from the bar's top to the card row's bottom, clear of the SPECTATING tag
 SpectateRules.MIN_CARD_SCALE = 0.6 -- card icons smaller than this can't be read: hide the row instead
 
-export type Layout = { barOffset: number, barHeight: number, cardScale: number }
+export type Layout = { barOffset: number, barHeight: number, barShift: number, cardScale: number }
 
 -- Where the bar goes for a safe area this size: just above the HUD's HP and ammo (which shrink by HudModel.scale),
 -- with the watched player's card row at the HUD's scale, or smaller when needed so it never reaches the round
 -- timer's faces row. Short phones in landscape are about 240 to 270 px tall; on the shortest the row hides (0).
+-- `barShift`: px from the middle. A phone's bar would cover the watched one's hands and gun (#265): it ends left of them.
 function SpectateRules.layout(safe: Vector2): Layout
 	local scale = HudModel.scale(safe)
 	local sizes = HudModel.Sizes
@@ -32,7 +35,12 @@ function SpectateRules.layout(safe: Vector2): Layout
 	if cardScale < SpectateRules.MIN_CARD_SCALE then
 		cardScale = 0
 	end
-	return { barOffset = barOffset, barHeight = barHeight, cardScale = cardScale }
+	local width = SpectateRules.BAR_WIDTH
+	local barWidth = math.clamp(safe.X * width.share, width.min, width.max)
+	local barShift = if safe.Y < HudModel.PHONE_HEIGHT
+		then math.min(safe.Y * SpectateRules.HANDS_LEFT - barWidth / 2, 0)
+		else 0
+	return { barOffset = barOffset, barHeight = barHeight, barShift = barShift, cardScale = cardScale }
 end
 
 -- Runs in a round once you are out of it (knocked out, or joined late), stays on the last view through the draft

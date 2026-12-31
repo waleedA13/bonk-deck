@@ -27,6 +27,7 @@ local ViewmodelMath = require(viewmodel.ViewmodelMath)
 local SpectateHands = {}
 
 local SCALE = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE -- the gun model's own studs to studs as drawn
+local SKIN_HAND = 0.53 -- studs across, the widest of our skins'
 local STILL = ViewmodelMath.newPose() -- the gun at rest, for the swap
 
 type Hands = {
@@ -60,7 +61,10 @@ end
 -- Nil while an arm part is still loading: the next frame tries again.
 local function build(body: Model, id: string): Hands?
 	local at = ViewmodelArms.POSES[id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]
-	local arms = ViewmodelArms.build(body, at, Viewmodel.ARMS_SIZE)
+	-- A bot's plain body has arms twice as thick as a skin's: they would hide the gun.
+	local hand = body:FindFirstChild("RightHand")
+	local wide = if hand and hand:IsA("BasePart") then math.max(hand.Size.X / SKIN_HAND, 1) else 1
+	local arms = ViewmodelArms.build(body, at, Viewmodel.ARMS_SIZE / wide)
 	if not arms then
 		return nil
 	end

@@ -335,17 +335,17 @@ local function build()
 	g.DisplayOrder = 11 -- over the HUD (10)
 	g.Enabled = false
 
-	-- Bottom centre, above the HUD's HP and ammo, between the thumbstick and the jump button. Comic sticker look,
+	-- Bottom centre (left of the watched one's hands on a phone), above the HUD's HP and ammo. Comic sticker look,
 	-- like the round timer: a tilted white plate between two HUD-yellow arrows.
 	bar = Instance.new("Frame")
 	bar.Name = "Bar"
 	bar.BackgroundTransparency = 1
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -74) -- placed by fit() below, just above the HUD vitals
-	bar.Size = UDim2.fromScale(0.36, SpectateRules.BAR_SHARE)
+	bar.Size = UDim2.fromScale(SpectateRules.BAR_WIDTH.share, SpectateRules.BAR_SHARE)
 	local size = Instance.new("UISizeConstraint")
-	size.MinSize = Vector2.new(280, UiStyle.MinTouch + 6) -- the plate keeps room for a name between the arrows
-	size.MaxSize = Vector2.new(380, SpectateRules.BAR_MAX)
+	size.MinSize = Vector2.new(SpectateRules.BAR_WIDTH.min, UiStyle.MinTouch + 6)
+	size.MaxSize = Vector2.new(SpectateRules.BAR_WIDTH.max, SpectateRules.BAR_MAX)
 	size.Parent = bar
 	bar.Parent = g
 
@@ -438,7 +438,7 @@ local function build()
 	-- Short phone screens have no room to spare between the round timer and the HUD vitals (SpectateRules.layout).
 	local function fit()
 		local layout = SpectateRules.layout(g.AbsoluteSize)
-		bar.Position = UDim2.new(0.5, 0, 1, -layout.barOffset)
+		bar.Position = UDim2.new(0.5, layout.barShift, 1, -layout.barOffset)
 		cardScale.Scale = math.max(layout.cardScale, 0.01)
 		cards.Visible = layout.cardScale > 0
 	end

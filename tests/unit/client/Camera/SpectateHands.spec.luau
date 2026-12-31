@@ -216,6 +216,22 @@ describe("SpectateHands.draw", function()
 		expect(CardPieceFx.gun()).toBeNil()
 	end)
 
+	it("draws a plain body's thick arms no wider than a skin's, so the gun shows", function()
+		local function handWidth(size: number): number
+			local body = fighter()
+			for _, part in body:GetChildren() do
+				if part:IsA("BasePart") then
+					part.Size = Vector3.new(size, 1, size)
+				end
+			end
+			SpectateHands.draw(camera, 1, body, body)
+			return (shown() :: any).Arms.RightHand.Size.X
+		end
+		local skin = handWidth(0.53)
+		expect(handWidth(0.98)).toBeCloseTo(skin, 3)
+		expect(handWidth(0.4)).toBeCloseTo(skin * 0.4 / 0.53, 3)
+	end)
+
 	it("waits for arms that are still loading", function()
 		local body = fighter()
 		local hand = body:FindFirstChild("LeftHand") :: BasePart
