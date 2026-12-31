@@ -28,7 +28,7 @@ local WinnerPose = require(script.Parent.WinnerPose)
 local Colors = UiStyle.Colors
 local WHITE = Color3.new(1, 1, 1)
 local PUNCH = Color3.fromRGB(224, 32, 122) -- the screen behind it all
-local PLUM, ROSE = Color3.fromRGB(78, 33, 63), Color3.fromRGB(255, 126, 182) -- OPEN PACK: quieter than PLAY AGAIN
+local ROSE = Color3.fromRGB(255, 126, 182) -- OPEN PACK's edge; its fill is PUNCH, the lightest pink white words read on
 local TRACK, CREAM = Color3.fromRGB(64, 67, 98), Color3.fromRGB(255, 241, 174) -- the XP bar
 local JOINED = Color3.fromRGB(73, 201, 93)
 local CENTRE = Vector2.new(0.5, 0.5)
@@ -395,7 +395,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
 		self:open()
 	end, true)
-	pack.BackgroundColor3 = PLUM
+	pack.BackgroundColor3 = PUNCH
 	local edge = pack:FindFirstChildOfClass("UIStroke")
 	if edge then
 		edge.Color = ROSE

@@ -37,6 +37,7 @@ local WORDS = table.freeze({
 	Max = "+%d CELLS",
 })
 PacksModel.WORDS = WORDS
+PacksModel.LEAN = table.freeze({ -4, 2, 5 }) -- degrees each back lies at once it fell; PacksTiming's Spread rows end there
 
 -- The card config's rarity (#5) as the style sheet's tier (same map as HudModel).
 local TIER_OF_RARITY: { [string]: string } = table.freeze({

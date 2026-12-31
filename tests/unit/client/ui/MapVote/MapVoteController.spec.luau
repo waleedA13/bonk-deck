@@ -30,6 +30,7 @@ local play = (require(Client.sfx.Sfx) :: any).play
 local MapVoteArt = require(Client.ui.MapVote.MapVoteArt)
 local MapVoteController = require(Client.ui.MapVote.MapVoteController)
 local MapVoteModel = require(Client.ui.MapVote.MapVoteModel)
+local MapVoteScreen = require(Client.ui.MapVote.MapVoteScreen)
 local PacksController = require(Client.ui.Packs.PacksController)
 local VfxWarm = require(Client.vfx.VfxWarm)
 
@@ -60,6 +61,9 @@ describe("MapVoteController", function()
 			clock = sign,
 			timer = sign,
 			versus = sign,
+			stamp = Instance.new("Frame"),
+			pack = MapVoteScreen.newPack(gui, noop),
+			reducedMotion = true,
 			fx = { stop = noop },
 		}
 		local now = Workspace:GetServerTimeNow()
@@ -128,6 +132,61 @@ describe("MapVoteController", function()
 		expect(state.screen.gui.Enabled).toBe(true)
 	end)
 
+	-- OPEN PACK in the vote: `openable` is how many packs PacksController says can still be opened.
+	local function withPacks(openable: number, run: (opened: () -> number, warm: () -> boolean) -> ())
+		local packs: any = PacksController
+		local was = { openable = packs.openable, openInMatch = packs.openInMatch, warm = packs.warm }
+		local opened, warm = 0, false
+		function packs.openable()
+			return openable
+		end
+		function packs.openInMatch()
+			opened += 1
+		end
+		function packs.warm(on: boolean)
+			warm = on
+		end
+		local ok, problem = pcall(run :: any, function()
+			return opened
+		end, function()
+			return warm
+		end)
+		for name, original in was do
+			packs[name] = original
+		end
+		assert(ok, problem)
+	end
+
+	it("offers a waiting pack beside the cards, and has the machine ready behind the vote", function()
+		state.packs = 2
+		state.screen.cards = { { button = Instance.new("TextButton") }, { button = Instance.new("TextButton") } }
+		state.screen.stamp.Visible = false
+		withPacks(2, function(_opened, warm)
+			task.spawn(MapVoteController.countdown, state, 1, vote)
+			expect(state.screen.pack.holder.Visible).toBe(true)
+			expect(state.screen.pack.button.Interactable).toBe(true)
+			expect(warm()).toBe(true)
+			state.screen.cards = {}
+			result("SomeOtherMap") -- closes at once
+			expect(warm()).toBe(false)
+		end)
+	end)
+
+	it("opens a pack, but not for a thumb still on JUMP as the vote opens, nor once a map has won", function()
+		withPacks(1, function(opened)
+			vote.readyAt = Workspace:GetServerTimeNow() + 5
+			MapVoteController.openPack(state)
+			expect(opened()).toBe(0)
+			vote.readyAt = 0
+			MapVoteController.openPack(state)
+			expect(opened()).toBe(1)
+			expect(vote.mine).toBeNil() -- it is no vote
+			MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { 2, 1 } })
+			MapVoteController.openPack(state)
+			expect(opened()).toBe(1)
+		end)
+	end)
+
 	it("closes at once when neither card plays next", function()
 		result("SomeOtherMap")
 		expect(state.vote).toBeNil()
@@ -149,7 +208,7 @@ describe("MapVoteController", function()
 			end
 		end
 		table.sort(drawn)
-		local wanted = { MapVoteArt.CardFrame }
+		local wanted = { MapVoteArt.CardFrame, MapVoteArt.PackSheet }
 		for _, id in MapVoteArt.Maps do
 			table.insert(wanted, id)
 		end

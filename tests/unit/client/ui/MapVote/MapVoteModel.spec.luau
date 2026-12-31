@@ -267,3 +267,60 @@ describe("MapVoteModel.layout", function()
 		end
 	end)
 end)
+
+describe("MapVoteModel.pack", function()
+	it("offers a pack only while an opening still fits, then says it is saved", function()
+		local vote = open()
+		expect(MapVoteModel.pack(vote, 2, 2)).toBe("Open")
+		expect(MapVoteModel.pack(vote, 2, 0)).toBe("Saved")
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { 2, 1 } })
+		expect(MapVoteModel.pack(vote, 2, 2)).toBe("Saved") -- the winner is up: nothing takes a press any more
+	end)
+
+	it("shows nothing without a pack, or before the server has said", function()
+		expect(MapVoteModel.pack(open(), 0, 0)).toBeNil()
+		expect(MapVoteModel.pack(open(), nil, 0)).toBeNil()
+	end)
+end)
+
+describe("MapVoteModel.packSpot", function()
+	-- The phones above, then iPads, a laptop, a PC and an ultrawide.
+	local AREAS = {
+		Vector2.new(568, 262),
+		Vector2.new(568, 242),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(750, 323),
+		Vector2.new(1024, 718),
+		Vector2.new(1180, 770),
+		Vector2.new(1366, 710),
+		Vector2.new(1920, 1022),
+		Vector2.new(3440, 1382),
+	}
+
+	it("keeps OPEN PACK a thumb wide, on the screen and 8 px off the cards, the winner's growth too", function()
+		local tilt = math.rad(MapVoteModel.TILT)
+		for _, area in AREAS do
+			local spot, layout = MapVoteModel.packSpot(area), MapVoteModel.layout(area, MapVoteModel.PACK_STRIP)
+			local wide = MapVoteModel.WIDE
+			local size = if layout then layout.size else math.min(wide.width * area.X, wide.height * area.Y) * wide.grow
+			local corner = 0.115 * size
+			local reach = (size / 2 - corner) * (math.cos(tilt) + math.sin(tilt)) + corner + 5 -- its outline too
+			local left = if layout then layout.left else wide.left * area.X - spot.shift
+			local right = if layout then layout.right else wide.right * area.X - spot.shift
+			expect(`{area} clear of the card: {spot.x - spot.width / 2 - (right + reach) >= 8}`).toBe(
+				`{area} clear of the card: true`
+			)
+			expect(`{area} on the screen: {area.X - (spot.x + spot.width / 2) >= 7.99}`).toBe(
+				`{area} on the screen: true`
+			)
+			expect(`{area} the other card too: {left - reach >= 7.99}`).toBe(`{area} the other card too: true`)
+			expect(`{area} wide enough: {spot.width >= 100}`).toBe(`{area} wide enough: true`)
+		end
+	end)
+
+	it("moves a PC's cards only when the strip beside them is too narrow", function()
+		expect(MapVoteModel.packSpot(Vector2.new(1920, 1022)).shift).toBe(0)
+		expect(MapVoteModel.packSpot(Vector2.new(1024, 718)).shift).toBeGreaterThan(0)
+	end)
+end)
