@@ -90,11 +90,11 @@ describe("ScopeRing.look", function()
 		expect(look(scope).lid).toBeCloseTo(0.25, 5)
 	end)
 
-	it("darkens the outside by 35% once the ring has been closed a while, and never without the ring", function()
+	it("darkens the outside by 45% once the ring has been closed a while, and never without the ring", function()
 		expect(look(aimed(0.2)).dark).toBe(0)
-		expect(look(aimed(1)).dark).toBeCloseTo(0.35, 5)
+		expect(look(aimed(1)).dark).toBeCloseTo(0.45, 5)
 		local opening = at(0.5)
-		opening.dark = 0.35
+		opening.dark = 0.45
 		expect(look(opening).dark).toBe(0)
 	end)
 
@@ -131,6 +131,7 @@ end)
 
 describe("ScopeRing.draw", function()
 	local HEIGHT = 720
+	local PC, TOUCH = Enum.PreferredInput.KeyboardAndMouse, Enum.PreferredInput.Touch
 	local view: ScopeRing.View
 
 	beforeEach(function()
@@ -140,8 +141,8 @@ describe("ScopeRing.draw", function()
 		view.gui:Destroy()
 	end)
 
-	local function draw(scope: ScopeTiming.Scope, reducedMotion: boolean?)
-		ScopeRing.draw(view, scope, HEIGHT, reducedMotion == true)
+	local function draw(scope: ScopeTiming.Scope, input: Enum.PreferredInput?)
+		ScopeRing.draw(view, scope, HEIGHT, false, input or PC)
 	end
 
 	-- What a gradient has at `along`, 0 to 1 of its way.
@@ -225,7 +226,7 @@ describe("ScopeRing.draw", function()
 		draw(aimed(0.15))
 		expect(view.shade.BackgroundTransparency).toBe(1)
 		draw(aimed(1))
-		expect(view.shade.BackgroundTransparency).toBeCloseTo(0.65, 5)
+		expect(view.shade.BackgroundTransparency).toBeCloseTo(0.55, 5)
 	end)
 
 	it("puts the lid's edge where the look says, with ink under it and nothing below", function()
@@ -268,31 +269,52 @@ describe("ScopeRing.draw", function()
 					expect(d.Transparency).toBeCloseTo(clear, 5)
 				end
 			end
-			expect(strokes).toBe(8) -- four bands, four ticks
-			for _, face in { part("Lid"), part("LidInk"), part("Tick") } do
+			expect(strokes).toBe(10) -- six bands, four ticks
+			for _, face in { part("Lid"), part("LidInk"), part("Tick"), part("Across"), part("Down") } do
 				expect(face.BackgroundTransparency).toBeCloseTo(clear, 5)
 			end
 		end
 	end)
 
 	it("lays the ink, the blue and the line round the eye, in step with the screen's height", function()
-		-- From the eye's edge outwards, in 360ths of the screen's height.
-		local bands = { Rim = { -2, 18 }, Ring = { 0.5, 15.5 }, Track = { 0, 5 }, Line = { 1, 5 } }
-		for _, height in { 360, 1080 } do
-			ScopeRing.draw(view, aimed(1), height, false)
-			for name, band in bands :: { [string]: { number } } do
-				local round = part(name)
-				local stroke = round:FindFirstChildOfClass("UIStroke") :: UIStroke
-				expect(round.Size.X.Scale).toBe(1)
-				expect(round.Size.X.Offset / 2).toBeCloseTo(math.round(2 * band[1] * height / 360) / 2, 5)
-				expect(stroke.Thickness).toBeCloseTo((band[2] - band[1]) * height / 360, 3)
+		-- From the eye's edge outwards, in 360ths of the screen's height: on PC and gamepad, and on touch.
+		local bands = {
+			Rim = { -2, 44, -2, 28 },
+			Ring = { 0.5, 41, 0.5, 26 },
+			Under = { 28, 41, 18, 26 },
+			Shine = { 13, 18, 9, 12 },
+			Track = { 0, 5, 0, 5 },
+			Line = { 1, 5, 1, 5 },
+		}
+		for _, input in { PC, TOUCH, Enum.PreferredInput.Gamepad } do -- one after the other: a hand can change over
+			local first = if input == TOUCH then 3 else 1
+			for _, height in { 360, 1080 } do
+				ScopeRing.draw(view, aimed(1), height, false, input)
+				for name, band in bands :: { [string]: { number } } do
+					local from, to = band[first], band[first + 1]
+					local round = part(name)
+					local stroke = round:FindFirstChildOfClass("UIStroke") :: UIStroke
+					expect(round.Size.X.Scale).toBe(1)
+					expect(round.Size.X.Offset / 2).toBeCloseTo(math.round(2 * from * height / 360) / 2, 5)
+					expect(stroke.Thickness).toBeCloseTo((to - from) * height / 360, 3)
+				end
 			end
 		end
 	end)
 
+	it("shows more through the glass on a phone, and the ring still runs off the top and bottom", function()
+		draw(aimed(1), PC)
+		expect(view.eye.Size.Y.Scale / 2).toBeCloseTo(0.45, 5)
+		draw(aimed(1), TOUCH)
+		local radius = view.eye.Size.Y.Scale / 2
+		expect(radius).toBeCloseTo(0.47, 5)
+		expect(radius + 28 / 360).toBeGreaterThan(0.53)
+		expect(view.shade.Size.Y.Scale * ScopeRing.HOLE).toBeCloseTo(2 * radius, 5) -- dark up to the wider glass
+	end)
+
 	it("puts the blue over its ink, and the line on top", function()
 		local below = 0
-		for _, name in { "LidInk", "Lid", "Rim", "Ring", "Track", "Line" } do
+		for _, name in { "LidInk", "Lid", "Rim", "Ring", "Under", "Shine", "Track", "Line" } do
 			expect(part(name).ZIndex).toBeGreaterThan(below)
 			below = part(name).ZIndex
 		end
@@ -302,13 +324,48 @@ describe("ScopeRing.draw", function()
 		end
 		expect(color("Ring")).never.toEqual(color("Rim"))
 		expect(color("Line")).never.toEqual(color("Track"))
+		expect(color("Line"):ToHex():upper()).toBe("FF7EB6") -- the gun's own pink (hatimthegoat-ui, 2026-12-31)
+	end)
+
+	it("fills the screen's height with a thick tube, and leaves the sides of a phone free", function()
+		draw(aimed(1))
+		local outer = view.eye.Size.Y.Scale / 2 + 44 / 360
+		expect(outer).toBeGreaterThan(0.55) -- off the top and bottom
+		expect(outer).toBeLessThan(0.6) -- a 4:3 screen, the narrowest, is 0.67 to each side
+	end)
+
+	it("draws two thin lines through the middle, from ring to ring, that never hop", function()
+		local scope = aimed(1)
+		for _, blink in { 0, 1 } do
+			for input, tube in { [PC] = 44, [TOUCH] = 28 } do
+				scope.blink = blink
+				draw(scope, input)
+				local radius, hop = view.eye.Size.Y.Scale / 2, 0.5 - view.eye.Position.Y.Scale
+				expect(view.hairs.Position).toEqual(UDim2.fromScale(0.5, 0.5))
+				expect(view.hairs.SizeConstraint).toBe(Enum.SizeConstraint.RelativeYY)
+				local reach = view.hairs.Size.Y.Scale / 2
+				expect(reach).toBeGreaterThan(radius + hop) -- no gap to the ring
+				expect(reach).toBeLessThan(radius - hop + tube / 360) -- and no end sticks out of it
+			end
+		end
+		for _, name in { "Across", "Down" } do
+			local line = part(name)
+			expect(line.Position).toEqual(UDim2.fromScale(0.5, 0.5))
+			local long, thin =
+				math.max(line.Size.X.Scale, line.Size.Y.Scale), math.min(line.Size.X.Scale, line.Size.Y.Scale)
+			expect(long).toBe(1)
+			expect(thin * 360).toBeLessThan(1.6) -- a far target still shows round it
+		end
+		expect(view.hairs.ZIndex).toBeGreaterThan(view.shade.ZIndex)
+		expect(view.eye.ZIndex).toBeGreaterThan(view.hairs.ZIndex) -- under the lid and the ring
+		expect(view.cross.ZIndex).toBeGreaterThan(view.eye.ZIndex)
 	end)
 
 	it("shows its cross only where nothing else marks the middle", function()
-		local cross = ScopeRing.crosses(game:GetService("UserInputService").PreferredInput)
-		view.cross.Visible = not cross
-		draw(aimed(1))
-		expect(view.cross.Visible).toBe(cross)
+		draw(aimed(1), TOUCH)
+		expect(view.cross.Visible).toBe(false)
+		draw(aimed(1), PC)
+		expect(view.cross.Visible).toBe(true)
 	end)
 
 	it("draws the reload line from the top, clockwise", function()

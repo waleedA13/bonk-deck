@@ -227,6 +227,28 @@ describe("TouchControls.toggle", function()
 		out()
 		expect(said).toEqual({ true, false })
 	end)
+
+	it("zooms back in on a tap while the zoom is out for a shot or a reload, and out on the next", function()
+		local said = {}
+		local seen = true
+		local tap, out = TouchControls.toggle(function(on)
+			table.insert(said, on)
+		end, function()
+			return seen
+		end)
+		tap()
+		seen = false -- it dropped out by itself: a tap can only mean "back in"
+		tap()
+		expect(said).toEqual({ true, true })
+		seen = true
+		tap()
+		expect(said).toEqual({ true, true, false })
+		seen = false
+		tap() -- a tap from the normal view still zooms in
+		expect(said).toEqual({ true, true, false, true })
+		out() -- and what ends a zoom ends it, seen or not
+		expect(said).toEqual({ true, true, false, true, false })
+	end)
 end)
 
 describe("TouchControls.aimFace", function()
