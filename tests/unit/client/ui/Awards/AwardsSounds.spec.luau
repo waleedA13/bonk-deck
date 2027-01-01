@@ -79,6 +79,17 @@ describe("AwardsSounds", function()
 		expect(count(all({ winner = false }), "AwardsWin")).toBe(0)
 	end)
 
+	it("lets a crown from the shop squeak along as it lands, also under Reduced Motion", function()
+		for _, still in { false, true } do
+			local cues = AwardsSounds.cues(show({ ownCrown = true, still = still }))
+			local landing = AwardsSounds.between(cues, AwardsMotion.HIT - 0.001, AwardsMotion.HIT)
+			table.sort(landing)
+			expect(landing).toEqual({ "AwardsWin", "BigCheese" })
+		end
+		expect(count(all(), "BigCheese")).toBe(0)
+		expect(count(all({ ownCrown = true, winner = false }), "BigCheese")).toBe(0)
+	end)
+
 	it("pays only what was earned", function()
 		expect(count(all({ levels = 1, packs = 1 }), "AwardsLevel")).toBe(1)
 		expect(count(all({ levels = 1, packs = 1 }), "AwardsBrain")).toBe(2) -- the Brain Cells, then the pack
@@ -100,7 +111,7 @@ describe("AwardsSounds", function()
 	end)
 
 	it("has a licensed take for every name, and lists them all, to cut them when the screen closes", function()
-		for _, name in all({ levels = 1, packs = 1 }) do
+		for _, name in all({ levels = 1, packs = 1, ownCrown = true }) do
 			expect(table.find(AwardsSounds.NAMES, name)).never.toBeNil()
 		end
 		for _, name in AwardsSounds.NAMES do

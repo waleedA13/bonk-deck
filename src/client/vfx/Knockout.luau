@@ -10,6 +10,7 @@
 -- Stars are a small BillboardGui pool turned by one RenderStepped connection that runs only while stars show
 -- (on a client only: the specs also run on a server in CI).
 -- Reduced Motion: nothing flies, only the stars, standing still.
+-- A knockout effect from the shop (#451) plays in place of all this, for whoever its owner knocks out.
 -- Spec: tests/unit/client/vfx/Knockout.spec.luau
 
 local GuiService = game:GetService("GuiService")
@@ -18,11 +19,18 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HitFeedback = require(script.Parent.HitFeedback)
+local PopQuizFx = require(script.Parent.PopQuizFx)
+local PopQuizLook = require(script.Parent.PopQuizLook)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = require(script.Parent.CombatFx)
+local HazardFx = require(script.Parent.HazardFx)
+local HitFeel = require(script.Parent.HitFeel)
 
 local Knockout = {}
 
@@ -277,16 +285,26 @@ local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
+-- A knockout effect from the shop (#451): shows itself on the body, or returns false when it can't.
+export type Bought = (model: Model, eye: Vector3?, detail: number?, still: boolean?) -> boolean
+
+-- What the one who did it has equipped, nil for the normal knockout. `find`: a player by user id.
+function Knockout.effectOf(payload: any, find: (id: number) -> Instance?): Bought?
+	local owner = if finite(payload.attacker) then find(payload.attacker) else nil
+	return if ShopItems.equippedBy(owner, "KnockoutEffect") == "PopQuiz" then PopQuizFx.play else nil
+end
+
 -- Plays the knockout on `model` (the victim's character). `watched`: whose eyes you spectate through, if any.
--- `still`: Reduced Motion.
--- Returns whether the confetti played.
+-- `still`: Reduced Motion. `bought`: plays in place of the confetti and the stars.
+-- Returns whether the confetti or `bought` played.
 function Knockout.play(
 	payload: any,
 	model: Model?,
 	localUserId: number,
 	cameraPosition: Vector3?,
 	watched: number?,
-	still: boolean?
+	still: boolean?,
+	bought: Bought?
 ): boolean
 	if not Knockout.valid(payload) or model == nil or model:GetAttribute(PLAYED) then
 		return false
@@ -301,10 +319,25 @@ function Knockout.play(
 	if not ok then
 		return false
 	end
-	ensure()
-	local head = model:FindFirstChild("Head")
 	local yours = payload.victim == localUserId or payload.victim == watched
-	if still or (yours and distance and distance < CombatFx.MIN_CAMERA_DISTANCE) then
+	local head = model:FindFirstChild("Head")
+	-- A head you look out of is hidden; the camera can be a frame behind a fast body.
+	local hidden = head ~= nil and head:IsA("BasePart") and head.LocalTransparencyModifier >= 1
+	local inside = yours and (hidden or (distance ~= nil and distance < CombatFx.MIN_CAMERA_DISTANCE))
+	if bought and not inside and bought(model, cameraPosition, detail, still) then
+		model:SetAttribute(PLAYED, true)
+		if payload.attacker == localUserId and not still then
+			HitFeedback.hideMarker(PopQuizLook.BODY) -- it would sit on the giant kernel's eye
+		end
+		if important then
+			Sfx.play("PopQuiz")
+		else
+			HazardFx.sound("PopQuiz", root.Position, HitFeel.OTHER_VOLUME)
+		end
+		return true
+	end
+	ensure()
+	if still or inside then
 		-- Reduced Motion, or the body you look out of: the pieces would fly right through the camera. The stars stay
 		-- for the next view.
 		model:SetAttribute(PLAYED, true)
@@ -350,9 +383,13 @@ function Knockout.start()
 			Players.LocalPlayer.UserId,
 			camera and camera.CFrame.Position,
 			Spectate.watched(),
-			GuiService.ReducedMotionEnabled
+			GuiService.ReducedMotionEnabled,
+			Knockout.effectOf(payload, function(id)
+				return Players:GetPlayerByUserId(id)
+			end)
 		)
 	end)
+	PopQuizFx.start()
 end
 
 -- The rig and star ring the last knockout used (specs and the Studio preview).

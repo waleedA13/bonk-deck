@@ -74,6 +74,17 @@ Rendered in Blender for this game from our own scene (#52), not from the pack or
 | 115995966141110 | `BonkDeck_Lunch_Capy1` |
 | 122734833509806 | `BonkDeck_Lunch_Capy2` |
 
+## Shop page images (not from the pack)
+
+Rendered in Blender for this game from our own scene (#451), not from the pack or any other source. Uploaded 2026-12-31 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Shop/ShopArt.luau` (`SHEETS`).
+
+| Image id | Name |
+| --- | --- |
+| 107903115245576 | `ShopRoomBack1` |
+| 90266596499765 | `ShopRoomBack2` |
+| 108152065221619 | `ShopRoomPieces1` |
+| 129552807768894 | `ShopRoomPieces2` |
+
 ## Original meshes (not from the pack)
 
 Modelled in Blender for this game from our own drawings, not from the pack or any other source (the picture references used while drawing were study only, HANDOFF rule 8). Uploaded as private Model assets, owned by the group 237084865. Flat vertex colours stored as sRGB, no textures.
@@ -100,14 +111,15 @@ Drawn (the trophies modelled in Blender) for this game (#25), not from the pack 
 | 118587343046891 | `BonkDeck_Awards_Pill` |
 | 138113935826058 | `BonkDeck_Awards_Star` |
 | 115828882840829 | `BonkDeck_Awards_Brain` |
-| 79059991071986 | `BonkDeck_Awards_Trophy_Mvp` |
-| 131958084404305 | `BonkDeck_Awards_Trophy_MostBonked` |
-| 70842551451743 | `BonkDeck_Awards_Trophy_CardGoblin` |
-| 106833935556746 | `BonkDeck_Awards_Trophy_BonkMachine` |
-| 134711025473130 | `BonkDeck_Awards_Trophy_StormSnack` |
-| 100391546171305 | `BonkDeck_Awards_Trophy_SprayAndPray` |
-| 99247570953297 | `BonkDeck_Awards_Trophy_Slippery` |
+| 76433618165451 | `2-mvp` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 87142780390542 | `5-most-bonked` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 112110712950982 | `3-card-goblin` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 140668012998090 | `7-bonk-machine` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 92019222645053 | `6-storm-snack` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 118230790757295 | `4-spray-and-pray` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 100322297543657 | `8-slippery` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
 | 115159368151136 | `bonk-deck-i25-bar-sheet` (#367, uploaded 2026-12-27, Decal 87166621389213): the bar's pack, grey pack, replay sign and tick |
+| 123191270892640 | `1-big-cheese-crown` (#451, uploaded 2026-12-31, Decal 131645554480451): the shop's cheese crown, sixteen moving pictures, used by `WinCrown.luau` |
 
 ## Card backgrounds (#111, original, not from the pack)
 
@@ -220,3 +232,27 @@ Drawn for this game with our own script (`tools/art/range/room_maps.py`: noise a
 | 130338783783189 | `BonkDeck_Range_WallShade` | dark edges of the walls and the ceiling |
 | 125828770889634 | `BonkDeck_Range_WindowSky` | the sky outside the windows |
 | 71911825518977 | `BonkDeck_Range_SoftGlow` | the floor's mirrored lights (`src/client/Range/RangeLook.luau`) |
+
+## Banana peel, sauce splats and butter icon (#28, #23, original, not from the pack)
+
+Modelled and drawn for this game, not from the pack or any other source: the peel, its picture and the star with our own script (`tools/art/cards/banana_peel.py`, files in `tools/art/cards/export/`), the splats and the butter icon from our own brief (image-generated, the splats then given a heavier edge with a script; vault `Assets/refs/bonk-deck/bonk-deck-i23-textures/`). Uploaded 2026-12-30 as private assets, owned by the group 237084865.
+
+| Asset id | Mesh id | Name | Use |
+|---|---|---|---|
+| 123218545076453 | 79879266734764 | `BananaPeel` (model) | Banana Drop's peel (`src/client/vfx/BananaPeelFx.luau`) |
+| 88656918145340 | 79625832632587 | `DizzyStar` (model) | the stars round the head of whoever slipped |
+| 124610073909683 | | `BananaPeel` (picture) | the colours of both, 512 px |
+| 104316575143990 | | `sauce_splat_sheet_bold` | Sauce Trail's puddles and drips (`src/client/vfx/CurseFx.luau`), 512 px |
+| 105685552327788 | | `butter_slow_icon` | Butter Fingers' card over its target and by your ammo, 256 px |
+
+## Snack Break's biscuit (#207)
+
+Five small shapes of our own, built for this game with our own script (`tools/art/cards/snack_break.py`, files in `tools/art/cards/export/`), colours in their corners, no pictures. Uploaded 2026-12-31 as one private asset, owned by the group 237084865.
+
+| Asset id | Mesh id | Name | Use |
+|---|---|---|---|
+| 112413758481765 | 81580481896115 | `Biscuit` (model) | the whole biscuit (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 103419955444499 | `Bitten` (model) | the same one after the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 115473779096664 | `Heart` (model) | the heart that pops out of the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 113254291516952 | `Glint` (model) | the bite's spark (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 101221292282447 | `Crumb` (model) | its crumbs, tinted in the game (`src/client/vfx/SnackBreakFx.luau`) |

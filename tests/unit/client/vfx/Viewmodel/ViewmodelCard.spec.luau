@@ -21,7 +21,7 @@ local SLAM = ViewmodelCard.SLAM
 -- Thrown at the floor or the Leader, so they never go into the gun
 local THROWN = { "BananaDrop", "ButterFingers", "MelonHead", "SauceTrail" }
 -- For your own body: slapped on below the screen, then the arm comes up with it
-local ON_BODY = { "BubbleWrapArmor", "ThiccSkin" }
+local ON_BODY = { "BubbleWrapArmor", "FingerGuns", "HotSpring", "PaperPlateArmor", "ThiccSkin" }
 local ONTO = ViewmodelCard.ONTO
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 local T = ViewmodelCard.TIMES

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local sfx = StarterPlayer.StarterPlayerScripts.Client.sfx
@@ -54,6 +55,50 @@ describe("Sfx.preload", function()
 			expect(Sfx.play(name, 0)).toBe(true)
 		end
 		expect(#loadedAssets()).toBe(before)
+	end)
+end)
+
+describe("Sfx.bus", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	it("gives the effects and the music a fader each, at their sliders' defaults", function()
+		expect(Sfx.bus("Sfx").Volume).toBeCloseTo(0.8, 5)
+		expect(Sfx.bus("Music").Volume).toBeCloseTo(0.64, 5) -- squared, so the slider feels even
+	end)
+
+	it("turns the music down with Master as much as the effects (#28)", function()
+		expect(Sfx.level("Sfx", 80, 50)).toBeCloseTo(0.4, 5)
+		expect(Sfx.level("Music", 80, 50)).toBeCloseTo(0.32, 5)
+		expect(Sfx.level("Music", 80, 100)).toBeCloseTo(0.64, 5)
+		expect(Sfx.level("Music", 80, 0)).toBe(0)
+	end)
+end)
+
+-- Roblox makes everybody's steps, jumps and landings as Sounds in their root part, outside the mixer (#28).
+describe("Roblox's own character sounds", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	local function level(sound: Sound): number
+		local group = sound.SoundGroup
+		return if group then group.Volume else 1
+	end
+
+	it("are as loud as the effects' fader, those of a body that was there first and of one that comes later", function()
+		local first, later = Instance.new("Sound"), Instance.new("Sound")
+		first.Parent = Workspace
+		Sfx.preload()
+		later.Parent = Workspace
+		local fader = Sfx.bus("Sfx").Volume
+		task.wait() -- Workspace can tell of it a moment later
+		local levels = { level(first), level(later) }
+		first:Destroy()
+		later:Destroy()
+		expect(levels[1]).toBeCloseTo(fader, 5)
+		expect(levels[2]).toBeCloseTo(fader, 5)
 	end)
 end)
 

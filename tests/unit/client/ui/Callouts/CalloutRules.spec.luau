@@ -85,6 +85,15 @@ describe("CalloutRules.line", function()
 		end
 	end)
 
+	it("says how to win as your first round starts, then rotates (#28)", function()
+		for _, memeMode in { true, false } do
+			local s = CalloutRules.new()
+			local first = CalloutRules.line(s, "RoundStart", memeMode) :: any
+			expect(first.text).toBe("Last one standing wins!")
+			expect((CalloutRules.line(s, "RoundStart", memeMode) :: any).text).never.toBe(first.text)
+		end
+	end)
+
 	it("skips meme lines when Meme Mode is off", function()
 		local s = CalloutRules.new()
 		for _ = 1, 6 do
@@ -129,10 +138,38 @@ describe("CalloutRules.seconds", function()
 end)
 
 describe("CalloutRules.givesWay", function()
-	it("lets only the match win replace what is up: the match is over", function()
+	it("lets only the match win and the storm replace what is up: the match is over, or it costs you health", function()
 		for event in CalloutRules.PRIORITY do
-			expect(`{event}: {CalloutRules.givesWay(event)}`).toBe(`{event}: {event == "MatchWin"}`)
+			local now = event == "MatchWin" or event == "Storm"
+			expect(`{event}: {CalloutRules.givesWay(event)}`).toBe(`{event}: {now}`)
 		end
+	end)
+end)
+
+describe("CalloutRules.storm (#28)", function()
+	it("is for you while you stand outside the circle", function()
+		local s = CalloutRules.new()
+		expect(CalloutRules.storm(s, false, true, 0)).toBe(false)
+		expect(CalloutRules.storm(s, true, true, 1)).toBe(true)
+		expect(CalloutRules.storm(s, true, true, 6)).toBe(true)
+		expect(CalloutRules.storm(s, false, true, 7)).toBe(false)
+	end)
+
+	it("never comes again once you have found the way back", function()
+		local s = CalloutRules.new()
+		CalloutRules.storm(s, true, true, 1)
+		CalloutRules.storm(s, false, true, 3)
+		expect(CalloutRules.storm(s, true, true, 20)).toBe(false)
+	end)
+
+	it("comes again after a slip over the edge, a knockout or a round that ended outside", function()
+		local s = CalloutRules.new()
+		CalloutRules.storm(s, true, true, 1)
+		CalloutRules.storm(s, false, true, 1.3) -- a slip
+		expect(CalloutRules.storm(s, true, true, 2)).toBe(true)
+		expect(CalloutRules.storm(s, true, false, 6)).toBe(false) -- out, or the round is over
+		CalloutRules.storm(s, false, true, 30)
+		expect(CalloutRules.storm(s, true, true, 60)).toBe(true)
 	end)
 end)
 

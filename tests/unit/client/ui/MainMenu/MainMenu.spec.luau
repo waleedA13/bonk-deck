@@ -363,6 +363,23 @@ describe("MainMenu", function()
 		end
 	end)
 
+	it("keeps every character big enough to tap and clear of the next one, on the smallest phone too", function()
+		local gui, area = Instance.new("ScreenGui"), Instance.new("Frame")
+		area.Parent = gui
+		menu.root.Parent = area -- a screen of our own size
+		menu.pages.Skins.Visible = true
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1280, 720) } do
+			area.Size = UDim2.fromOffset(size.X, size.Y)
+			MainMenu.applyScale(menu, size)
+			local first, second = menu.skinTiles[1].button, menu.skinTiles[2].button
+			local box = first.AbsoluteSize
+			local gap = second.AbsolutePosition.X - first.AbsolutePosition.X - box.X
+			local fits = box.X >= UiStyle.MinTouch and box.Y >= UiStyle.MinTouch and gap >= 3
+			expect(`{size}: {fits}, {box}, gap {gap}`).toMatch("true")
+		end
+		gui:Destroy()
+	end)
+
 	local function most(word: Instance): number
 		return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
 	end
@@ -676,6 +693,48 @@ describe("MainMenu", function()
 		MainMenu.destroy(fresh)
 		folder:Destroy()
 		skins:Destroy()
+	end)
+
+	it("shows no shop until it is switched on, and then beside PACKS, which stays what it was", function()
+		expect(menu.shopBody).toBeNil()
+		expect(menu.tabFaces.Shop).toBeNil()
+		expect(menu.pages.Shop).toBeNil()
+		local open = MainMenu.new(parent, MenuModel.openModes(MenuModel.MODES, {}), menu.callbacks, false, true)
+		expect(open.tabFaces.Packs).never.toBeNil()
+		expect(open.tabFaces.Shop).never.toBeNil()
+		expect(open.scene.buttons.Packs.label.Text).toBe("PACKS")
+		expect(open.scene.buttons.Shop.label.Text).toBe("SHOP")
+		expect(menu.scene.buttons.Shop).toBeNil()
+		expect(menu.gui.ClipToDeviceSafeArea).toBe(true) -- only the shop's room may run under the notch
+		expect(open.gui.ClipToDeviceSafeArea).toBe(false)
+		expect(open.gui.ZIndexBehavior).toBe(Enum.ZIndexBehavior.Sibling) -- the room lies under BACK and the names
+		open.scene.runner = open.gui.Changed:Connect(function() end)
+		MainMenu.showPage(open, "Shop")
+		expect(open.scene.runner).toBeNil() -- the lunch counter rests behind the room
+		MainMenu.showHome(open)
+		for _, size in { Vector2.new(568, 240), Vector2.new(705, 280), Vector2.new(1920, 1022) } do
+			MainMenu.applyScale(open, size)
+			MainMenu.showPage(open, "Shop")
+			expect(open.pages.Shop.Visible).toBe(true)
+			expect(MainMenu.firstButton(open)).toBe(open.sideBacks.Shop.button)
+			-- BACK, the SHOP board and the page icons share the row without touching.
+			local title = open.pages.Shop:FindFirstChild("Title") :: TextLabel
+			local back = open.sideBacks.Shop.holder
+			local left = title.Position.X.Offset - title.Size.X.Offset / 2
+			expect(left).toBeGreaterThanOrEqual(back.Position.X.Offset + back.Size.X.Offset)
+			expect(title.Position.X.Offset + title.Size.X.Offset / 2).toBeLessThanOrEqual(
+				open.design.X + open.tabs.Position.X.Offset - open.tabs.Size.X.Offset
+			)
+			expect(title.Size.X.Offset * open.scale.Scale).toBeGreaterThanOrEqual(UiStyle.MinText * 3) -- SHOP at 14 px
+			MainMenu.showHome(open)
+			expect(open.pages.Shop.Visible).toBe(false)
+		end
+		MenuMotion.reduced = false
+		MainMenu.intro(open)
+		MenuMotion.reduced = true
+		expect((open.slabs.Shop :: any).holder.Visible).toBe(false) -- the opening is the logo's alone
+		expect(opened).toEqual({})
+		MainMenu.destroy(open)
 	end)
 
 	it("keeps the logo, badge and SETTINGS clear of the hanging boards on every screen", function()

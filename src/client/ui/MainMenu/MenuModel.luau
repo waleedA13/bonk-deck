@@ -52,6 +52,12 @@ MenuModel.MODES = table.freeze({
 	}),
 }) :: { Mode }
 
+-- Whether MENU asks LEAVE THE MATCH? first. Not once the match is over: the cards are gone and the XP is paid, so there
+-- is nothing to lose, and the menu is where packs open (#28).
+function MenuModel.asksToLeave(phase: unknown): boolean
+	return phase ~= "MatchEnd"
+end
+
 -- The modes a player can start now, in their order: the menu hangs a sign and lays a card for each. `shut` closes one
 -- whose way in isn't in the game yet (#135: the Practice Range until its place exists), which would close the menu onto
 -- a player with no body.
@@ -214,9 +220,34 @@ function MenuModel.stage(safeArea: Vector2): (number, Vector2)
 	return unit, safeArea / 2
 end
 
--- Where the trays go on a safe area of this size.
-function MenuModel.trays(safeArea: Vector2): { [string]: Units }
+-- A tray at its full size. SHOP's (#451) is PACKS' in another colour.
+function MenuModel.tray(name: string): Units
+	return MenuModel.TRAYS[name] or MenuModel.TRAYS.Packs
+end
+
+local WITH_SHOP = { "Deck", "Skins", "Packs", "Shop", "Play" }
+
+-- Where the trays go on a safe area of this size. With the shop on there are five: one row round the middle, as big as
+-- the screen's width allows.
+function MenuModel.trays(safeArea: Vector2, shop: boolean?): { [string]: Units }
 	local unit = MenuModel.stage(safeArea)
+	if shop then
+		local gap = math.max(12 / unit, 0.26) -- as in the rows of four
+		local wide = 0
+		for _, name in WITH_SHOP do
+			wide += MenuModel.tray(name).hitW
+		end
+		local gaps = gap * (#WITH_SHOP - 1)
+		local size = math.min((safeArea.X - 16) / unit - gaps, wide) / wide
+		local trays, x = {}, -(wide * size + gaps) / 2
+		for _, name in WITH_SHOP do
+			local full = MenuModel.tray(name)
+			local w = full.hitW * size
+			trays[name] = { x = x + w / 2, y = full.y, hitY = 0, hitW = w, hitH = full.hitH * size }
+			x += w + gap
+		end
+		return trays
+	end
 	local row = 2 * (MenuModel.PHONE_TRAYS.Play.x + MenuModel.PHONE_TRAYS.Play.hitW / 2)
 	local room = safeArea.X >= row * unit + 16 -- 8 px at each end
 	return if MenuModel.compact(safeArea) and room then MenuModel.PHONE_TRAYS else MenuModel.TRAYS

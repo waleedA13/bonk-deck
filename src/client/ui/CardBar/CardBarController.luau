@@ -5,7 +5,7 @@
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
 -- A phone's hand rests as a small deck (after the playtest of 29 December 2026): the first press only opens it, whatever
--- it was, and it folds again a few seconds after the last one.
+-- it was, and it folds again a few seconds after the last one. It opens by itself for a deal and as a round starts.
 -- A Curse takes two uses: the first readies it, the second throws it at whoever the crosshair is on (CurseAim, CurseMark).
 -- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
 -- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
@@ -34,6 +34,7 @@ local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "Packs", "LeaveBox" }
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
 type State = {
+	player: Player,
 	bar: CardBar.Bar,
 	mark: CurseMark.Mark,
 	hand: CardBarModel.Hand,
@@ -72,7 +73,8 @@ local function redraw(s: State)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local open = #s.hand.ids > 0 and not (playerGui and covered(playerGui))
 	s.hand.armed = s.hand.armed and open and not s.blocked
-	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true, shape(s))
+	CardBar.render(s.bar, s.hand, touch or s.player:GetAttribute("Spectating") == true, shape(s))
+	s.bar.hint.Visible = CardBarModel.tapHint(s.hand, touch, s.blocked ~= nil)
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
 	CurseMark.show(s.mark, s.hand.armed, s.bar.lifted)
@@ -88,26 +90,37 @@ local function wake(s: State): boolean
 	return CardBarModel.wake(s.hand, s.bar.gui.AbsoluteSize, os.clock())
 end
 
+-- A press that plays no card: the sound for no, and why not.
+local function refuse(s: State, reason: string?, back: boolean?)
+	if s.bar.gui.Enabled then -- the server's no can come after the awards or a menu covered the hand
+		Sfx.play("Refused")
+	end
+	CardBar.say(s.bar, Refusals.text(reason), back)
+end
+
 local function use(s: State)
 	if not s.bar.gui.Enabled then
 		return
 	elseif wake(s) then
+		Sfx.play("MenuPress")
 		redraw(s)
 		return
 	end
 	if s.blocked then
-		CardBar.say(s.bar, Refusals.text(s.blocked))
+		refuse(s, s.blocked)
 		return
 	end
 	local press = CurseAim.press(s.hand, function()
 		return (CurseMark.aimed())
 	end, os.clock())
 	if press.refused then
-		CardBar.say(s.bar, Refusals.text(press.refused))
+		refuse(s, press.refused)
 		return -- nothing changed, and a redraw would end the shake
 	elseif press.id then
 		CardBar.playBurst(s.bar)
-		s.send(press.id, press.target)
+		s.send(press.id, press.target) -- its sound comes with the card (CardFx)
+	elseif s.hand.armed then
+		Sfx.play("MenuPress") -- a Curse is ready to throw
 	end
 	redraw(s)
 end
@@ -152,6 +165,11 @@ function CardBarController.setBlocked(reason: string?)
 	if s and s.blocked ~= reason then
 		s.blocked = reason
 		s.bar.blocked = reason ~= nil
+		-- The round starts for you: a new player sees the cards while they can be played (#28). The raised card comes up
+		-- under a finger that was about to open the deck, so it doesn't listen at once.
+		if reason == nil and wake(s) then
+			s.hand.usedAt = os.clock()
+		end
 		redraw(s)
 	end
 end
@@ -167,7 +185,7 @@ function CardBarController.giveBack(id: string, reason: string?)
 			end
 			wake(s)
 			redraw(s)
-			CardBar.say(s.bar, Refusals.text(reason), true)
+			refuse(s, reason, true)
 		end
 	end
 end
@@ -179,17 +197,21 @@ function CardBarController.setSender(send: (cardId: string, target: number?) -> 
 	end
 end
 
-function CardBarController.start()
+-- `standIn`: for the spec, which has no local player.
+function CardBarController.start(standIn: Instance?)
 	if state then
 		return
 	end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local player: Player = (standIn :: any) or Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
 	local context = Instance.new("InputContext")
 	context.Name = "Cards"
 	context.Enabled = false
 	local s: State
 	s = {
+		player = player,
 		bar = CardBar.new(playerGui, function(place: number)
+			Sfx.play("MenuPress")
 			if not wake(s) then
 				CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
 			end
@@ -234,7 +256,7 @@ function CardBarController.start()
 			end
 		end)
 	end
-	context.Parent = Players.LocalPlayer:WaitForChild("PlayerScripts")
+	context.Parent = player:WaitForChild("PlayerScripts")
 
 	local function watch(signal: RBXScriptSignal)
 		table.insert(
@@ -258,7 +280,7 @@ function CardBarController.start()
 	)
 	watch(s.bar.gui:GetPropertyChangedSignal("AbsoluteSize"))
 	watch(UserInputService:GetPropertyChangedSignal("PreferredInput"))
-	watch(Players.LocalPlayer:GetAttributeChangedSignal("Spectating"))
+	watch(player:GetAttributeChangedSignal("Spectating"))
 	table.insert(
 		s.connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()

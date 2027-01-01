@@ -57,7 +57,7 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
--- The sound your own shot makes.
+-- The sound a gun's shot makes: yours, and everyone else's from where they stand (sfx/OtherGuns).
 HitFeel.FIRE_SOUND = table.freeze({
 	ChickenBlaster = "ChickenFire",
 	NoodleSniper = "NoodleFire",
@@ -173,6 +173,12 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		number = if mine and not hurt then HitFeel.damageText(payload.damage) else nil,
 		sting = if headshot then HitFeel.HEADSHOT_STING else nil,
 	}
+end
+
+-- Whether a hit makes a sound: when its burst is `shown` or it is about you, and only in the match (`inMatch`): the
+-- menu lies over one that goes on.
+function HitFeel.heard(plan: Plan, shown: boolean, inMatch: boolean): boolean
+	return inMatch and (shown or plan.marker or plan.hurt)
 end
 
 return HitFeel

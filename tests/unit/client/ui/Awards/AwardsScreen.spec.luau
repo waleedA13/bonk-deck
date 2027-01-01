@@ -12,6 +12,7 @@ local AwardsLayout = require(Awards.AwardsLayout)
 local AwardsMotion = require(Awards.AwardsMotion)
 local AwardsPreview = require(Awards.AwardsPreview)
 local AwardsScreen = require(Awards.AwardsScreen)
+local WinCrown = require(Awards.WinCrown)
 local CalloutRules = require(Awards.Parent.Callouts.CalloutRules)
 
 local describe = JestGlobals.describe
@@ -589,14 +590,21 @@ describe("AwardsScreen", function()
 		moving.openPack = function()
 			opened += 1
 		end
+		local clicks = 0
+		moving.play = function(name)
+			clicks += if name == "MenuPress" then 1 else 0
+		end
 		at(0.3)
 		moving:again()
 		moving:open()
 		expect(text("Words", moving._play)).toBe("PLAY AGAIN")
 		expect(opened).toBe(0)
+		expect(clicks).toBe(0)
 		at(AwardsMotion.HIT + 0.1)
 		moving:again()
+		moving:again() -- in already
 		moving:open()
+		expect(clicks).toBe(1) -- PLAY AGAIN's; the pack machine has its own button sound
 		expect(text("Words", moving._play)).toBe("YOU'RE IN!")
 		expect(opened).toBe(1)
 		moving:hide()
@@ -731,6 +739,70 @@ describe("AwardsScreen", function()
 		local landed = find(body, "Crown").Position.Y.Scale
 		at(AwardsMotion.HIT - 0.05)
 		expect(find(body, "Crown").Position.Y.Scale).toBeLessThan(landed)
+		moving:hide()
+	end)
+
+	-- The "full" show again, won by somebody whose own crown is this picture; the local player only watches.
+	local function crowned(reduced: boolean?): (any, (seconds: number) -> (), any)
+		local moving: any, at, body = open("full", reduced)
+		moving.crownOf = function(id: number): string?
+			return if id == 1 then "rbxassetid://1" else nil
+		end
+		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, 0)
+		return moving, at, body
+	end
+
+	it("puts the winner's own crown on their head, for everyone who watches", function()
+		local moving, at, body = crowned()
+		expect(find(body, "Crown").Image).toBe("rbxassetid://1")
+		at(AwardsMotion.CROWN + 0.05)
+		expect(find(body, "Crown").ImageRectOffset).toEqual(Vector2.new(256, 0)) -- still shut
+		at(AwardsMotion.HIT + 0.2)
+		expect(find(body, "Crown").ImageRectOffset).toEqual(Vector2.new(0, 256)) -- the mouse is out
+		moving:hide()
+	end)
+
+	it("gives a winner without a crown of their own the free one", function()
+		local moving, at, body = crowned()
+		moving:show(AwardsPreview.summary("youWin", ME, "Me"), ME, 0)
+		at(AwardsMotion.HIT)
+		expect(find(body, "Crown").Image).toBe(AwardsScreen.Images.Mvp)
+		expect(find(body, "Crown").ImageRectOffset).toEqual(Vector2.zero) -- it moves first with the cheer
+		moving:hide()
+	end)
+
+	it("keeps the winner's own crown when they leave while the screen is up", function()
+		local moving, _, body = crowned()
+		moving.crownOf = function()
+			return nil
+		end
+		moving:_draw() -- a turned phone, or a pack that was counted late
+		expect(find(body, "Crown").Image).toBe("rbxassetid://1")
+		moving:hide()
+	end)
+
+	it("shows the calm picture of the winner's own crown under Reduced Motion", function()
+		local moving, at, body = crowned(true)
+		expect(find(body, "Crown").Image).toBe("rbxassetid://1")
+		for t = 0, 5 do
+			at(t)
+			expect(find(body, "Crown").Visible).toBe(true)
+			expect(find(body, "Crown").ImageRectOffset).toEqual(Vector2.zero)
+			expect(find(body, "Crown").ImageRectSize).toEqual(Vector2.new(256, 256))
+		end
+		moving:hide()
+	end)
+
+	it("draws the winner's own crown once from the start, so it isn't late when it falls", function()
+		local moving, at, body = crowned()
+		at(0)
+		local early = false
+		for _, object in body:GetDescendants() do
+			if object:IsA("ImageLabel") and object.Image == "rbxassetid://1" and object.Name == "Early" then
+				early = object.Visible
+			end
+		end
+		expect(early).toBe(true)
 		moving:hide()
 	end)
 
@@ -1243,15 +1315,16 @@ describe("AwardsScreen", function()
 
 	it("lists every picture it can show, to load them before it opens", function()
 		local parts, images = AwardsScreen.Parts, AwardsScreen.Images
-		local card, crown = parts.Card, images.Mvp
-		parts.Card, images.Mvp = "rbxassetid://1", "rbxassetid://2"
+		local card, crown, cheese = parts.Card, images.Mvp, WinCrown.Images.BigCheese
+		parts.Card, images.Mvp, WinCrown.Images.BigCheese = "rbxassetid://1", "rbxassetid://2", "rbxassetid://3"
 		local seen: { [string]: boolean } = {}
 		for _, object in screen:pictures() do
 			seen[(object :: ImageLabel).Image] = true
 		end
-		parts.Card, images.Mvp = card, crown
+		parts.Card, images.Mvp, WinCrown.Images.BigCheese = card, crown, cheese
 		expect(seen["rbxassetid://1"]).toBe(true)
 		expect(seen["rbxassetid://2"]).toBe(true)
+		expect(seen["rbxassetid://3"]).toBe(true) -- a crown from the shop
 		expect(seen[""]).toBeNil() -- not uploaded yet
 	end)
 

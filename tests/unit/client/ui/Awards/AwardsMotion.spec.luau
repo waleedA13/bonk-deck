@@ -31,6 +31,11 @@ describe("AwardsMotion's beats", function()
 		expect(AwardsMotion.LAND).toBeLessThanOrEqual(0.25)
 	end)
 
+	it("says who won right after the crown lands", function()
+		expect(AwardsMotion.TITLE - AwardsMotion.HIT).toBeLessThanOrEqual(0.15)
+		expect(AwardsMotion.NAME - AwardsMotion.HIT).toBeLessThanOrEqual(0.25)
+	end)
+
 	it(
 		"has every name and number readable within 2.6 seconds, a late start time included before the way out",
 		function()
@@ -207,30 +212,39 @@ describe("AwardsMotion.frame", function()
 end)
 
 describe("AwardsMotion.plays", function()
-	it("gives every trophy one whole turn before the way out, never more than three at once", function()
+	it("gives every trophy one whole turn after the winner's crown had its own, never more than two at once", function()
 		for count = 1, 6 do
 			local starts = AwardsMotion.plays(count, nil)
 			expect(#starts).toBe(count)
-			for step = 0, 300 do
+			for step = 0, 500 do
 				local moving = 0
 				for _, start in starts do
 					if AwardsMotion.frame(step / 50, start) > 0 then
 						moving += 1
 					end
 				end
-				expect(moving).toBeLessThanOrEqual(3)
+				expect(moving).toBeLessThanOrEqual(2)
 			end
 			for _, start in starts do
-				expect(start).toBeGreaterThanOrEqual(AwardsMotion.TROPHIES)
+				expect(start).toBeGreaterThanOrEqual(AwardsMotion.CHEER + AwardsMotion.PLAY)
 				expect(start + AwardsMotion.PLAY).toBeLessThanOrEqual(EXIT)
 			end
 		end
 	end)
 
-	it("moves the player's own trophy first", function()
+	it("moves one after the other: the player's own trophy first, then the rest from left to right", function()
 		for count = 1, 6 do
-			for own = 1, count do
-				expect(AwardsMotion.plays(count, own)[own]).toBe(AwardsMotion.TROPHIES)
+			for own = 0, count do
+				local starts = AwardsMotion.plays(count, if own > 0 then own else nil)
+				local first = math.max(own, 1)
+				local before = starts[first]
+				expect(before).toBe(AwardsMotion.TROPHIES)
+				for slot, start in starts do
+					if slot ~= first then
+						expect(start - before).toBeCloseTo(AwardsMotion.PLAY / 2, 5)
+						before = start
+					end
+				end
 			end
 		end
 	end)

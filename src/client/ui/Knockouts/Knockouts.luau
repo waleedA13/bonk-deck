@@ -2,13 +2,15 @@
 -- The knockout pop-up and the "bonked by" card (#278, look "Comic Slam", picked by shakoifish-dotcom 2026-12-23):
 -- your own knockout slams in with their face and name, and when you are out a card shows who did it and their gun.
 -- Knockouts and headshots in a row have their number on the burst (#315). KnockoutRules says what shows,
--- KnockoutLayout where and KnockoutMotion how it moves. Rebuilt for each one, nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
+-- KnockoutLayout where and KnockoutMotion how it moves. KnockoutToast is the shop's Toasted (#451). Rebuilt for each
+-- one, nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
@@ -20,6 +22,7 @@ local KnockoutLayout = require(script.Parent.KnockoutLayout)
 local KnockoutMotion = require(script.Parent.KnockoutMotion)
 local KnockoutPose = require(script.Parent.KnockoutPose)
 local KnockoutRules = require(script.Parent.KnockoutRules)
+local KnockoutToast = require(script.Parent.KnockoutToast)
 
 local Knockouts = {}
 
@@ -28,6 +31,7 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
+local TOAST_VIEW = 1.15 -- heads high: in the slice's window the face counts, a tall hat is cut
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
 local HEM = 0.98 -- how much of its height a body fills: the ink under it closes the outline where it is cut
@@ -192,7 +196,8 @@ local function thicken(body: Model, line: number)
 end
 
 -- A still copy of their body from their front right, so they look at the words, with a thick ink outline, `heads` heads
--- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body that is already falling over still shows its face.
+-- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body
+-- that is already falling over still shows its face.
 local function portrait(
 	name: string,
 	parent: Instance,
@@ -215,9 +220,11 @@ local function portrait(
 			item:IsA("LuaSourceContainer")
 			or item:IsA("ForceField")
 			or item:IsA("Sound")
-			or (heads == FACE_VIEW and BODY[item.Name])
+			or (heads <= FACE_VIEW and BODY[item.Name])
 		then
 			item:Destroy()
+		elseif item:IsA("BasePart") or item:IsA("Decal") then
+			(item :: any).LocalTransparencyModifier = 0 -- first person hides your own head, and you can be in the toast
 		end
 	end
 	local head = copy:FindFirstChild("Head") :: BasePart
@@ -228,8 +235,8 @@ local function portrait(
 	local fieldOfView = 30
 	local tall = math.max(head.Size.Y * heads, KnockoutPose.shoulders(copy) * WIDE_VIEW)
 	local distance = tall / 2 / math.tan(math.rad(fieldOfView / 2)) * 1.1
-	local focus = Vector3.new(0, (head.Size.Y * FACE_VIEW - tall) / 2, 0) -- lower when more than the head shows
-	local towards = Vector3.new(if heads == FACE_VIEW then 0.3 else 0.5, 0.1, -1).Unit * distance
+	local focus = Vector3.new(0, math.min((head.Size.Y * FACE_VIEW - tall) / 2, 0), 0) -- lower when more than the head shows
+	local towards = Vector3.new(if heads <= FACE_VIEW then 0.3 else 0.5, 0.1, -1).Unit * distance
 	local function view(body: Model): ViewportFrame
 		local frame = Instance.new("ViewportFrame")
 		frame.Name = name
@@ -356,7 +363,13 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	if id and weaponId then
 		plate("Slab", frame, parts.GunPlate) -- the character stands in front of it
 	end
-	if id and parts.Face1 then
+	local toast = show.toast
+	if toast and parts.Face1 then
+		local box = parts.Face1
+		KnockoutToast.draw(frame, box.position, box.size, parts.GunName ~= nil, function(window, across)
+			portrait("Face1", window, toast, { position = Vector2.zero, size = Vector2.one * across }, TOAST_VIEW)
+		end)
+	elseif id and parts.Face1 then
 		portrait(
 			"Face1",
 			frame,
@@ -470,6 +483,8 @@ function Knockouts.animate(
 			table.insert(limits, item)
 		end
 	end
+	local toast = frame:FindFirstChild("Toaster") or frame:FindFirstChild("Toast")
+	local toasting = if toast then KnockoutToast.animate(toast :: Frame) else nil
 	local lean = frame.Rotation
 	local side = if right then -1 else 1
 	local gone = if right then right + size.X else -size.X -- past the strip beside a phone's camera too
@@ -483,6 +498,9 @@ function Knockouts.animate(
 				then KnockoutMotion.piece("Count", t - counted)
 				else KnockoutMotion.piece("Number", t)
 			grown.Scale = rest * pose.scale
+		end
+		if toasting then
+			toasting(t)
 		end
 		local whole = KnockoutMotion.whole(t, hold, most)
 		local x = centre.X + (gone - centre.X) * whole.away
@@ -523,19 +541,49 @@ local function leave()
 	end
 end
 
--- The bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the card or the menu took
--- its place in between.
-local function ring(state: KnockoutRules.State, streak: number?)
+local quietAt = 0 -- os.clock() when your last knockout's sounds are over
+
+-- Seconds until then, for a sound that must not play over them.
+function Knockouts.quietIn(): number
+	return math.max(quietAt - os.clock(), 0)
+end
+
+-- The card's sound, and the toaster's as it throws the slice out; or the bell of your own knockout's pop-up, then its
+-- streak's sting. The second sound stays away when another pop-up, the card or the menu took its place in between.
+function Knockouts.ring(state: KnockoutRules.State, show: KnockoutRules.Show)
+	if show.kind == "Card" then
+		local seconds = if show.toast then KnockoutRules.TOAST_SOUND_SECONDS else KnockoutRules.CARD_SOUND_SECONDS
+		quietAt = math.max(quietAt, os.clock() + seconds) -- your bell may still ring
+		Sfx.play("KnockedOut")
+		if show.toast then
+			local card = showing
+			task.delay(KnockoutToast.POP, function()
+				if showing == card then
+					Sfx.play("Toasted")
+				end
+			end)
+		end
+		return
+	end
+	quietAt = os.clock() + KnockoutRules.BELL_SOUND_SECONDS
 	if KnockoutRules.bell(state, os.clock()) then
 		Sfx.play("KnockoutConfirm", KnockoutRules.BELL_VOLUME)
 	end
-	local mine, sting = showing, KnockoutRules.sting(streak)
+	local mine, sting = showing, KnockoutRules.sting(show.streak)
 	if sting then
 		task.delay(KnockoutRules.STING_DELAY, function()
 			if showing == mine then
 				Sfx.play(sting)
 			end
 		end)
+	end
+end
+
+-- Puts you (`me`) in the toast when the one who knocked you out wears Toasted (#451). `find`: a player by user id.
+function Knockouts.dress(show: KnockoutRules.Show, me: number, find: (id: number) -> Instance?)
+	local killer = if show.kind == "Card" and show.who[1] then find(show.who[1]) else nil
+	if ShopItems.equippedBy(killer, "KnockoutCard") == KnockoutToast.ITEM then
+		show.toast = me
 	end
 end
 
@@ -603,7 +651,7 @@ function Knockouts.start()
 	screen.DisplayOrder = 11 -- over the HUD (10), under a PC's pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
 	gui = screen
-	local pictures = {}
+	local pictures = { KnockoutToast.SHEET }
 	for _, id in Knockouts.Images do
 		table.insert(pictures, id)
 	end
@@ -636,10 +684,11 @@ function Knockouts.start()
 			local show = KnockoutRules.knockout(state, payload, player.UserId, os.clock())
 			-- Rules first, so a knockout behind the menu still counts for a double.
 			if show and not behindMenu() then
+				Knockouts.dress(show, player.UserId, function(id)
+					return Players:GetPlayerByUserId(id)
+				end)
 				slam(screen, show)
-				if show.kind ~= "Card" then
-					ring(state, show.streak)
-				end
+				Knockouts.ring(state, show)
 			end
 		end)
 	end)

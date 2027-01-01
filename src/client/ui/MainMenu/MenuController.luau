@@ -3,7 +3,8 @@
 -- `play(modeId)` for the match loop (#13) or warm-up (#24), `skins` for the picker (#30), `settings` for #18.
 -- Until a hook is set, PLAY just closes the menu into the map, and SKINS and SETTINGS show "SOON".
 -- Brain Cells (#21) and the last-picked card arrive through setBrainCells and setCard; the menu never guesses.
--- From a match, MENU in the top bar or M opens LeaveBox, and the Settings window has BACK TO MENU: two steps each.
+-- From a match, MENU in the top bar or M opens LeaveBox, and the Settings window has BACK TO MENU: two steps each. Once
+-- the match is over, MENU and M go straight to the menu.
 -- Preview: in Studio, set the Workspace attribute `MenuPreview = true` to see every piece filled with sample
 -- values. A live server never runs it.
 
@@ -24,12 +25,16 @@ local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
-local MenuSounds = require(script.Parent.MenuSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
+local ShopController = require(script.Parent.Parent.Shop.ShopController)
+local ShopModel = require(script.Parent.Parent.Shop.ShopModel)
+local ShopPage = require(script.Parent.Parent.Shop.ShopPage)
+local ShopStore = require(script.Parent.Parent.Shop.ShopStore)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Music = require(script.Parent.Parent.Parent.sfx.Music)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 
 local MenuController = {}
@@ -44,6 +49,7 @@ export type Hooks = {
 
 local hooks: Hooks = {}
 local menu: MainMenu.Menu? = nil
+local shop: ShopController.Shop? = nil -- only while ShopModel.ON_HOME
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
@@ -55,9 +61,11 @@ local function setCombat(on: boolean)
 	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
 end
 
--- Settings or the pack screen (#111) is open over the menu.
+-- Settings, the pack screen (#111) or, on the shop page, Roblox's purchase window is open over the menu.
 local function covered(): boolean
-	return SettingsController.isOpen() or PacksController.isOpen()
+	return SettingsController.isOpen()
+		or PacksController.isOpen()
+		or (shop ~= nil and shop.page.shown and ShopController.asking(shop))
 end
 
 local function selectForGamepad(m: MainMenu.Menu)
@@ -171,14 +179,22 @@ local function topBarButton(
 	end
 	show()
 	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(show))
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		MenuController.cue("Press")
+		onPress()
+	end)
 end
 
--- Opens LEAVE THE MATCH? over whatever the match shows (the draft and the map vote too). Not over the menu itself.
+-- MENU or M: LEAVE THE MATCH? over whatever the match shows, or straight to the menu once the match is over. Not over
+-- the menu itself.
 local function askToLeave()
 	if menu and leaveBox and not menu.gui.Enabled then
 		SettingsController.close() -- one window at a time; before the box, because closing it turns combat on
-		leaveBox.open()
+		if MenuModel.asksToLeave(Workspace:GetAttribute("RoundPhase")) then
+			leaveBox.open()
+		else
+			MenuController.open()
+		end
 	end
 end
 
@@ -303,32 +319,41 @@ function MenuController.setHooks(new: Hooks)
 end
 
 -- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
--- doubles what the pop and the ink splat already show, so nothing depends on it.
-function MenuController.cue(cue: MainMenu.Cue)
+-- doubles what the pop and the ink splat already show, so nothing depends on it. `input` is the last one used:
+-- a finger gets no hover sound, as a tap enters the button (MouseEnter) and presses it at once, so both would play (#28).
+function MenuController.cue(cue: MainMenu.Cue, input: Enum.UserInputType?)
+	if cue == "Hover" and input == Enum.UserInputType.Touch then
+		return
+	end
 	Sfx.play(`Menu{cue}`)
 end
 
--- The menu follows the settings SettingsController (#18) keeps as Player attributes: its theme the music and master
--- volumes, the hero card Meme Mode.
-local function followSettings(m: MainMenu.Menu)
-	local player = Players.LocalPlayer
-	local function get(id: string): number
-		return SettingsController.get(id)
-	end
+-- The hero card follows Meme Mode, which SettingsController (#18) keeps as a Player attribute.
+local function followMemeMode(m: MainMenu.Menu)
 	local function update()
-		MenuSounds.setMusicVolume(SettingsModel.volume(get("Music"), get("Master")))
-		MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+		MainMenu.setMemeMode(m, SettingsController.get("MemeMode") ~= 0)
 	end
 	update()
-	for _, id in { "Music", "Master", "MemeMode" } do
-		table.insert(connections, player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(update))
-	end
+	local changed = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute("MemeMode"))
+	table.insert(connections, changed:Connect(update))
+end
+
+-- LEAVE THE MATCH? closes as the match ends: it would cover the awards, and there is nothing left to lose (#28).
+function MenuController.followMatchEnd(box: LeaveBox.LeaveBox)
+	table.insert(
+		connections,
+		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
+			if not MenuModel.asksToLeave(Workspace:GetAttribute("RoundPhase")) then
+				box.close()
+			end
+		end)
+	)
 end
 
 -- The theme plays while the menu shows, whatever opened or closed it.
 function MenuController.followTheme(gui: ScreenGui)
 	local function update()
-		MenuSounds.setTheme(gui.Enabled)
+		Music.set("menu", gui.Enabled)
 	end
 	update()
 	table.insert(connections, gui:GetPropertyChangedSignal("Enabled"):Connect(update))
@@ -413,6 +438,14 @@ function MenuController.start()
 			end
 		end,
 		packs = PacksController.open,
+		shop = function(on: boolean)
+			if shop then
+				ShopPage.idle(shop.page, on)
+				if on then
+					ShopController.opened(shop)
+				end
+			end
+		end,
 		settings = function()
 			if hooks.settings then
 				hooks.settings()
@@ -442,13 +475,21 @@ function MenuController.start()
 			if hooks.sound then
 				hooks.sound(cue)
 			else
-				MenuController.cue(cue)
+				MenuController.cue(cue, UserInputService:GetLastInputType())
 			end
 		end,
-	}, not Config.Hands.Enabled) -- the draft doesn't use the deck: DECK opens by itself with hands
+	}, not Config.Hands.Enabled, ShopModel.ON_HOME) -- the draft doesn't use the deck: DECK opens by itself with hands
 	menu = m
 	DeckBuilderController.start(m.deckBody, m.parts)
 	m.deckFirst = DeckBuilderController.firstButton
+	local shopBody = m.shopBody
+	if shopBody then
+		local new = ShopController.start(shopBody, m.parts, ShopStore.live())
+		shop = new
+		m.shopFirst = function()
+			return ShopPage.firstButton(new.page)
+		end
+	end
 	menuButton = newMenuButton(m.gui.Parent :: Instance)
 	local box: LeaveBox.LeaveBox
 	box = LeaveBox.new(m.gui.Parent :: Instance, function(open: boolean)
@@ -462,18 +503,24 @@ function MenuController.start()
 		end
 	end, MenuController.open)
 	leaveBox = box
+	MenuController.followMatchEnd(box)
 	SettingsController.setLeave(function()
 		box.close()
 		return not m.gui.Enabled
 	end, MenuController.open)
-	MenuSounds.start()
-	followSettings(m)
+	followMemeMode(m)
 	MenuController.followTheme(m.gui)
 	MenuController.followNewModes(m, player)
 	followSkin(m)
 
 	local function fit()
-		MainMenu.applyScale(m, m.gui.AbsoluteSize, m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition)
+		local inset = m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition
+		MainMenu.applyScale(m, m.gui.AbsoluteSize, inset)
+		if shop then
+			local scale = m.scale.Scale
+			local edge = math.max(inset.X, m.edgeGui.AbsoluteSize.X - m.gui.AbsoluteSize.X - inset.X, 0) / scale
+			ShopPage.fit(shop.page, m.design, MenuModel.layout(m.compact == true), scale, edge)
+		end
 	end
 	fit()
 	for _, gui in { m.gui, m.edgeGui } do
@@ -701,9 +748,13 @@ function MenuController.stop()
 	snapBack = nil
 	if menu then
 		DeckBuilderController.stop()
+		if shop then
+			ShopController.stop(shop)
+			shop = nil
+		end
 		MainMenu.destroy(menu)
 		menu = nil
-		MenuSounds.stop()
+		Music.set("menu", false)
 		aimBackdrop(false)
 		setHudVisible(true)
 	end

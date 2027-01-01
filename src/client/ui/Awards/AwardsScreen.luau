@@ -23,6 +23,7 @@ local AwardsLayout = require(script.Parent.AwardsLayout)
 local AwardsMotion = require(script.Parent.AwardsMotion)
 local AwardsSounds = require(script.Parent.AwardsSounds)
 local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
+local WinCrown = require(script.Parent.WinCrown)
 local WinnerPose = require(script.Parent.WinnerPose)
 
 local Colors = UiStyle.Colors
@@ -95,16 +96,16 @@ local WORDS = table.freeze({
 local AwardsScreen = {}
 AwardsScreen.__index = AwardsScreen
 
--- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL). All sixteen are the calm pose for now, so nothing moves
--- until a moving sheet takes its place. One left empty shows an emoji. The winner wears Mvp, so that crown has no foot.
+-- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL): one loop, the first is its calm pose. One left empty
+-- shows an emoji. The winner wears Mvp, so that crown has no foot.
 AwardsScreen.Images = {
-	Mvp = "rbxassetid://79059991071986",
-	MostBonked = "rbxassetid://131958084404305",
-	CardGoblin = "rbxassetid://70842551451743",
-	BonkMachine = "rbxassetid://106833935556746",
-	StormSnack = "rbxassetid://134711025473130",
-	SprayAndPray = "rbxassetid://100391546171305",
-	Slippery = "rbxassetid://99247570953297",
+	Mvp = "rbxassetid://76433618165451",
+	MostBonked = "rbxassetid://87142780390542",
+	CardGoblin = "rbxassetid://112110712950982",
+	BonkMachine = "rbxassetid://140668012998090",
+	StormSnack = "rbxassetid://92019222645053",
+	SprayAndPray = "rbxassetid://118230790757295",
+	Slippery = "rbxassetid://100322297543657",
 } :: { [string]: string }
 
 -- The screen's own pictures (rbxassetid). The white and grey ones take their colour from the code.
@@ -130,6 +131,7 @@ export type AwardsScreen = typeof(setmetatable(
 		play: (name: string) -> (), -- starts a sound; AwardsController sets it
 		openPack: () -> (), -- OPEN PACK; the controller sets it
 		covered: () -> boolean, -- whether the pack screen hides all of this; the controller sets it
+		crownOf: (id: number) -> string?, -- the picture of a player's own crown, nil: the free one; the controller sets it
 		_backdrop: ScreenGui, -- its own gui: it runs under the top bar and notches, the content stays clear of them
 		_under: Frame, -- all of the backdrop, and
 		_root: Frame, -- all of the content: these two roll in and drop out together
@@ -142,6 +144,7 @@ export type AwardsScreen = typeof(setmetatable(
 		_joined: boolean, -- PLAY AGAIN was pressed
 		_unit: number, -- AwardsLayout.Bar's, in the last drawing
 		_summary: AwardRules.Summary?,
+		_crown: string?, -- the winner's own, from when the show began: they may leave before it ends
 		_localId: number,
 		_endsAt: number,
 		_openedAt: number, -- os.clock when the show began; far back when a late player sees it finished
@@ -251,14 +254,15 @@ local function art(parent: Instance, icon: string, image: string): GuiObject
 	return object
 end
 
--- Makes placed art a trophy: its sheet's calm pose. The step plays its loop once from `start`; an emoji has none.
-local function trophy(prize: GuiObject, start: number): Step?
+-- Makes placed art a trophy: its sheet's calm pose. The step plays its loop once from `start`, or shows the picture
+-- `frameAt` says; an emoji has none.
+local function trophy(prize: GuiObject, start: number, frameAt: ((t: number) -> number)?): Step?
 	if not prize:IsA("ImageLabel") then
 		return nil
 	end
 	prize.ImageRectSize = CELL
 	return function(t)
-		local frame = AwardsMotion.frame(t, start)
+		local frame = if frameAt then frameAt(t) else AwardsMotion.frame(t, start)
 		prize.ImageRectOffset = Vector2.new(frame % 4, frame // 4) * CELL
 	end
 end
@@ -359,6 +363,9 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		covered = function()
 			return false
 		end,
+		crownOf = function(_id: number): string?
+			return nil
+		end,
 		_backdrop = backdrop,
 		_under = under,
 		_root = root,
@@ -371,6 +378,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_joined = false,
 		_unit = 1,
 		_summary = nil :: AwardRules.Summary?,
+		_crown = nil :: string?,
 		_localId = 0,
 		_endsAt = 0,
 		_openedAt = -math.huge,
@@ -387,13 +395,14 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
-	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection.
+	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection. Quiet: `again` clicks for a press it
+	-- takes, and the pack machine has its own button sound.
 	self._play = UiKit.button("Play", root, "", "Primary", function()
 		self:again()
-	end)
+	end, true)
 	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
 		self:open()
-	end)
+	end, true)
 	pack.BackgroundColor3 = PUNCH
 	local edge = pack:FindFirstChildOfClass("UIStroke")
 	if edge then
@@ -574,6 +583,7 @@ type Scene = {
 	deals: { number }, -- when each one's card takes off
 	plays: { number }, -- when each one's trophy plays its loop
 	localId: number,
+	crown: string?, -- the winner's own
 	still: boolean, -- Reduced Motion
 	steps: { Step },
 }
@@ -636,7 +646,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		local gone = AwardsMotion.leave(out, "Big")
 		card.Position = cardHome + UDim2.fromOffset(1.2 * gone * scene.safe.X, -1.25 * above * h)
 		card.Size = UDim2.fromOffset(size.X * grown * (1 + 0.8 * flat), size.Y * grown * (1 - flat))
-		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.TITLE, 3.8, 0) + 18 * gone
+		card.Rotation = layout.tilt.big + tilt + 1.1 * AwardsMotion.sway(t, AwardsMotion.SWAY, 3.8, 0) + 18 * gone
 	end)
 
 	local holder = layer("Winner", hero)
@@ -699,7 +709,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		end
 	local _, foot = worn(math.huge, 0)
 	sparks(scene, holder, UDim2.fromScale(0.5, foot - wide / 2), 0.3 * h, AwardsMotion.HIT)
-	local crown = art(holder, "👑", AwardsScreen.Images.Mvp)
+	local crown = art(holder, "👑", scene.crown or AwardsScreen.Images.Mvp)
 	crown.Name = "Crown"
 	table.insert(scene.steps, function(t, out)
 		local drop, tilt, press = AwardsMotion.crown(t)
@@ -711,7 +721,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		crown.Size = UDim2.fromScale(wide * h / w * (1 + press), wide * (1 - press))
 		crown.Rotation = tilt + lean
 	end)
-	local play = trophy(crown, AwardsMotion.CHEER)
+	local play = trophy(crown, AwardsMotion.CHEER, if scene.crown then WinCrown.frame else nil)
 	if play and not scene.still then
 		table.insert(scene.steps, play)
 	end
@@ -1300,6 +1310,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		deals = AwardsMotion.deals(#awards, own),
 		plays = AwardsMotion.plays(#awards, own),
 		localId = localId,
+		crown = self._crown,
 		still = self.reducedMotion,
 		steps = {},
 	}
@@ -1320,7 +1331,11 @@ function AwardsScreen._draw(self: AwardsScreen)
 			UDim2.new(0.5, -h * (if result.mvp or t < AwardsMotion.HIT then AwardsMotion.shake(t) else 0), 0.5, 0)
 		burst.Rotation = AwardsMotion.drift(t)
 	end)
-	for _, id in AwardsScreen.Images do -- a picture is some 0.3 s late the first time it is drawn, loaded or not
+	local soon = table.clone(AwardsScreen.Images)
+	if self._crown then
+		soon.Crown = self._crown
+	end
+	for _, id in soon do -- a picture is some 0.3 s late the first time it is drawn, loaded or not
 		local early = picture("Early", body, id, Enum.ScaleType.Fit)
 		early.Size = UDim2.fromOffset(2, 2)
 		early.ImageTransparency = 0.99
@@ -1368,6 +1383,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 
 	self._cues = AwardsSounds.cues({
 		winner = result.mvp ~= nil,
+		ownCrown = self._crown ~= nil,
 		deals = scene.deals,
 		own = own,
 		xp = if reward then reward.xp else 0,
@@ -1406,6 +1422,8 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 	end
 	local late = AwardRules.isLate(now, endsAt)
 	self._summary, self._localId, self._endsAt, self._joined = summary, localId, endsAt, false
+	local winner = AwardRules.compute(summary).mvp
+	self._crown = if winner then self.crownOf(winner.id) else nil
 	self._openedAt, self._heard = os.clock() - (if late then AwardsMotion.DONE else 0), math.huge
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
@@ -1435,7 +1453,8 @@ function AwardsScreen.pictures(self: AwardsScreen): { Instance }
 			table.insert(pictures, object)
 		end
 	end
-	for _, ids in { AwardsScreen.Parts :: { [string]: string }, AwardsScreen.Images } do -- most are drawn at each opening
+	-- most are drawn at each opening
+	for _, ids in { AwardsScreen.Parts :: { [string]: string }, AwardsScreen.Images, WinCrown.Images } do
 		for _, id in ids do
 			if id ~= "" then
 				local label = Instance.new("ImageLabel")
@@ -1493,6 +1512,7 @@ end
 function AwardsScreen.again(self: AwardsScreen)
 	if not self._joined and self:_ready() then
 		self._joined = true
+		self.play("MenuPress")
 		drawPlay(self._play, true, self._unit)
 		if not self.reducedMotion then
 			local scale = scaleOf(self._play:FindFirstChild("Face") :: Frame)

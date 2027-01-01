@@ -113,7 +113,7 @@ describe("CurseFx.dropSplat (#145)", function()
 		end
 	end)
 
-	it("draws an Ink ring round the green on the pooled part itself, with no extra parts", function()
+	it("draws one of the four drawn splats, in curse green, on the pooled part itself", function()
 		local ground = Instance.new("Part")
 		ground.Anchored = true
 		ground.Size = Vector3.new(20, 1, 20)
@@ -140,17 +140,12 @@ describe("CurseFx.dropSplat (#145)", function()
 				expect(item.CanCollide).toBe(false)
 				expect(item.CanQuery).toBe(false)
 				expect(item.CastShadow).toBe(false)
-				local fill = item:FindFirstChild("Fill", true) :: Frame
-				local edge = fill:FindFirstChild("Edge") :: UIStroke
-				expect(fill.BackgroundColor3:ToHex()).toBe(UiStyle.Colors.Curse:ToHex())
-				expect(edge.Color:ToHex()).toBe(UiStyle.Colors.Ink:ToHex())
-				-- the green disc plus the stroke on both sides fills the 256 px canvas exactly
-				expect(fill.Size.X.Scale).toBeCloseTo(1 - CurseModel.SPLAT_EDGE, 5)
-				expect(fill.Size.Y.Scale).toBeCloseTo(1 - CurseModel.SPLAT_EDGE, 5)
-				expect(edge.Thickness).toBeCloseTo(256 * CurseModel.SPLAT_EDGE / 2, 3)
-				if edge.Transparency == 0 then
+				local splat = item:FindFirstChildWhichIsA("ImageLabel", true) :: ImageLabel
+				expect(splat.Image).toMatch("^rbxassetid://%d+$")
+				expect(splat.ImageColor3:ToHex()).toBe(UiStyle.Colors.Curse:ToHex())
+				expect(splat.ImageRectSize).toEqual(Vector2.new(256, 256)) -- one of the sheet's four, never all of them
+				if splat.ImageTransparency == 0 then
 					shown += 1
-					expect(fill.BackgroundTransparency).toBe(0)
 					expect(item.Position.Y).toBeCloseTo(200.05, 2)
 					expect(item.CFrame.RightVector.Y).toBeCloseTo(1, 3) -- the pictured face looks up
 				end
@@ -158,6 +153,41 @@ describe("CurseFx.dropSplat (#145)", function()
 		end
 		expect(parts).toBe(CurseModel.SPLAT_POOL)
 		expect(shown).toBe(1)
+	end)
+
+	it("lies on the floor, not on a trigger box or a fighter who walks on and leaves it in the air", function()
+		local ground = Instance.new("Part")
+		ground.Anchored = true
+		ground.Size = Vector3.new(40, 1, 20)
+		ground.Position = Vector3.new(900, 199.5, 900) -- top at y 200
+		ground.Parent = Workspace
+		floor = ground
+		local trigger = Instance.new("Part")
+		trigger.Anchored = true
+		trigger.CanCollide = false
+		trigger.Position = Vector3.new(890, 201, 900)
+		trigger.Parent = ground
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local fighter = Instance.new("Part")
+		fighter.Anchored = true
+		fighter.Position = Vector3.new(910, 201, 900)
+		fighter.Parent = bots
+		bots.Parent = Workspace
+
+		local laid = {}
+		for _, over in { trigger, fighter } do
+			CurseFx.dropSplat(over.Position + Vector3.yAxis * 2, Instance.new("Model"))
+		end
+		for _, part in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetChildren() do
+			if (part :: BasePart).Position.X > 800 then
+				table.insert(laid, (part :: BasePart).Position.Y)
+			end
+		end
+		bots:Destroy()
+		expect(#laid).toBe(2)
+		expect(laid[1]).toBeCloseTo(200.05, 2)
+		expect(laid[2]).toBeCloseTo(200.05, 2)
 	end)
 end)
 
@@ -182,6 +212,7 @@ describe("CurseFx.selfIcon", function()
 		local digits = 56 -- two of them at that text size, with the outlines
 		local holder, bar = CurseFx.selfIcon(Instance.new("Frame"))
 		local icon = holder:FindFirstChild("ButterCard") :: Frame
+		expect((icon:FindFirstChild("Glyph") :: ImageLabel).Image).toMatch("^rbxassetid://%d+$") -- drawn, no emoji
 		-- both hang from the holder's bottom right corner, and that is on the spot
 		local spot = WeaponBarModel.curseSpot(false)
 		local corner = count * Vector2.new(spot.X.Scale, spot.Y.Scale) + Vector2.new(spot.X.Offset, spot.Y.Offset)
@@ -345,7 +376,9 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(root:FindFirstChild("SauceDrip")).toBeNil() -- the card is still on its way
 		CardPieceFx.wear(BOT, "SauceTrail", false, 0) -- it hits
 		task.wait(0.1)
-		expect(root:FindFirstChild("SauceDrip")).never.toBeNil()
+		local drip = root:FindFirstChild("SauceDrip") :: ParticleEmitter
+		expect(drip.Texture).toBe(CurseFx.Images.SplatSheet)
+		expect(drip.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2) -- or every drop is all four splats
 		humanoid.Health = 0
 		task.wait(0.1)
 		expect(root:FindFirstChild("SauceDrip")).toBeNil()
@@ -426,12 +459,29 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT, "MelonHead")).toBe(false) -- it ran out
 	end)
 
+	it("leaves the first puddle as soon as there is floor under whoever was in the air", function()
+		local function laid(): number
+			local count = 0
+			for _, part in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetChildren() do
+				count += if ((part :: BasePart).Position - AT).Magnitude < 10 then 1 else 0
+			end
+			return count
+		end
+		curse("SauceTrail")
+		CardPieceFx.wear(BOT, "SauceTrail", false, 0) -- it hits
+		task.wait(CurseModel.SPLAT_INTERVAL + 0.1)
+		expect(laid()).toBe(0)
+		table.insert(made, block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, Workspace))
+		task.wait(CurseModel.SPLAT_INTERVAL + 0.1)
+		expect(laid()).toBe(1) -- they stand still, so no second one
+	end)
+
 	it("dries up the puddles of a Sauce Trail that another Curse replaced, and nobody else's", function()
-		block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, made[2])
+		table.insert(made, block(Vector3.new(20, 1, 20), AT - Vector3.yAxis * 3.5, Workspace))
 		local function wet(): number
 			local count = 0
 			for _, item in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetDescendants() do
-				count += if item:IsA("UIStroke") and item.Transparency < 1 then 1 else 0
+				count += if item:IsA("ImageLabel") and item.ImageTransparency < 1 then 1 else 0
 			end
 			return count
 		end
