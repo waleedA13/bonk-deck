@@ -182,7 +182,7 @@ describe("ShopModel.layout", function()
 			end
 			expect(at.title.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText)
 			expect(at.line.size.Y * s).toBeGreaterThanOrEqual(UiStyle.MinText * 2) -- two rows
-			expect(at.line.size.X * s).toBeGreaterThanOrEqual(UiStyle.MinText * 7.8) -- the longest row, measured
+			expect(at.line.size.X * s).toBeGreaterThanOrEqual(UiStyle.MinText * 8) -- the longest row, measured
 		end)
 	end)
 

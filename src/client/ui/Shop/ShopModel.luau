@@ -36,7 +36,7 @@ ShopModel.ITEMS = table.freeze({
 		kind = "KNOCKOUT ANIMATION",
 		short = "KO ANIMATION",
 		line = "Knockouts pop\ninto popcorn",
-		long = "Anyone you knock out\npops into popcorn.\nEveryone sees it!",
+		long = "Anyone you knock out\npops into popcorn.\nEveryone else sees it!",
 	}),
 	table.freeze({
 		id = "BigCheese",
@@ -172,7 +172,7 @@ function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
 		local x, y, w, h = plate.position.X, plate.position.Y, plate.size.X, plate.size.Y
 		local buy = math.max(TOUCH, h * 0.53)
 		items[i] = {
-			view = at(locker[1], locker[1] + locker[2], FOOT + locker[3], FOOT),
+			view = at(locker[1], locker[1] + locker[2], FOOT + locker[3], PLATE_TOP), -- with its tag
 			tag = rect(x + (w - across) / 2, y - TAG_LIFT - tall, across, tall),
 			kind = kind,
 			name = rect(x, y, w, h - buy),

@@ -22,7 +22,7 @@ local Colors, Paint = UiStyle.Colors, UiStyle.Menu.Paint
 local ROBUX = utf8.char(0xE002)
 local EM = 0.66 -- how wide a capital of the font is, as a share of its size
 local ROW = 1.2 -- how high a row of it is
-local LONG = 16 -- px, the smallest text the board's long words get; below it stands the short line
+local LONG = 15 -- px, the smallest text the board's long words get; below it stands the short line
 
 type Slab = { holder: Frame, button: TextButton }
 
@@ -46,7 +46,8 @@ export type Page = {
 	title: TextLabel, -- on the board
 	line: TextLabel,
 	picked: string,
-	long: boolean, -- the board has room for an item's long words
+	two: number, -- px, how big the board's line is in two rows, and in three
+	three: number,
 	at: ShopModel.Layout?,
 	scale: number,
 	shown: boolean,
@@ -170,7 +171,8 @@ function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string)
 		title = title,
 		line = line,
 		picked = "",
-		long = false,
+		two = UiStyle.MinText,
+		three = 0,
 		at = nil,
 		scale = 1,
 		shown = false,
@@ -213,8 +215,13 @@ local function tell(page: Page)
 	for _, item in ShopModel.ITEMS do
 		if item.id == page.picked then
 			local locker = page.lockers[item.id]
+			local late = locker.state == "Late"
+			local long = not late and page.three >= LONG
 			page.title.Text = locker.name.Text
-			page.line.Text = if locker.state == "Late" then ShopModel.LATE elseif page.long then item.long else item.line
+			page.line.Text = if late then ShopModel.LATE elseif long then item.long else item.line;
+			(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = if long
+				then page.three
+				else page.two
 		end
 	end
 	if page.at then
@@ -262,13 +269,10 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 	end
 	put(page.title, at.title)
 	put(page.line, line)
-	-- Two short rows or three long ones, each no longer than its box is wide (ShopModel's spec has the letters).
-	local long = math.min(line.size.Y / 3.25, line.size.X / 12) * scale
-	page.long = long >= LONG
-	tell(page);
-	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = if page.long
-		then long
-		else math.max(UiStyle.MinText, math.min(line.size.Y / 2.15, line.size.X / 7.8) * scale)
+	-- Each row is no longer than its box is wide: ShopModel's spec has the letters.
+	page.two = math.max(UiStyle.MinText, math.min(line.size.Y / 2.15, line.size.X / 8) * scale)
+	page.three = math.min(line.size.Y / 3.65, line.size.X / 12) * scale
+	tell(page)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)

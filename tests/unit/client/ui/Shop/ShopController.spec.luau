@@ -387,6 +387,12 @@ describe("ShopController", function()
 		expect(page.line.Text).toBe(ShopModel.ITEMS[1].long)
 		ShopPage.pick(page, "Toasted")
 		expect(page.line.Text).toBe(ShopModel.ITEMS[3].long)
+		local limit = page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+		local three = limit.MaxTextSize
+		ShopPage.setItem(page, "Toasted", "Late")
+		expect(page.line.Text).toBe(ShopModel.LATE)
+		expect(limit.MaxTextSize).toBeGreaterThan(three) -- two rows: bigger letters
+		ShopPage.setItem(page, "Toasted", "Soon")
 		ShopPage.fit(page, Vector2.new(568, 240) / 0.75, MenuModel.layout(true), 0.75, 0)
 		expect(page.line.Text).toBe(ShopModel.ITEMS[3].line)
 	end)
