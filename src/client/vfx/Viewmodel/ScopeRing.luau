@@ -2,7 +2,7 @@
 -- What you look through with the Noodle Sniper (#312): the inside of its googly eye. A thick blue tube with a slanted lid
 -- at the top closes in until it fills the screen's height, two thin lines cross in the middle, and once it has been
 -- closed a while the screen outside darkens. The lid blinks at a shot and comes down in a reload, both only if you stay
--- zoomed in for it; the mint line inside the ring fills with the reload.
+-- zoomed in for it; the pink line inside the ring fills with the reload.
 -- Only a picture: ScopeTiming says when, the server never reads it, and it takes no taps.
 --   build   once, then parent `gui`
 --   draw    once per frame, after ScopeTiming.step
@@ -22,7 +22,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ScopeRing = {}
 
 local BLUE = Color3.fromHex("#3A9BE2") -- the sniper's own blue (`sniper_blue` in weapon_lib.py)
-local MINT = Color3.fromHex("#A6F9CB") -- the pale rim of its noodle (#270)
+local PINK = Color3.fromHex("#FF7EB6") -- its own foam (`berry` in weapon_lib.py)
 local INK = UiStyle.Colors.Ink
 local UNDER = BLUE:Lerp(INK, 0.35) -- the tube's far side
 local SHINE = BLUE:Lerp(UiStyle.Colors.Text, 0.45)
@@ -56,7 +56,7 @@ export type Look = {
 	opacity: number, -- of the ring, lid and cross
 	dark: number, -- over the screen outside
 	lid: number, -- how much of the eye's height the lid covers
-	line: number, -- how much of the mint line shows
+	line: number, -- how much of the pink line shows
 }
 
 -- One circle of the ring: its inner edge from the eye's, outwards, and its width, both in px at LINES.
@@ -213,7 +213,7 @@ function ScopeRing.build(): View
 	local line = Instance.new("UIGradient")
 	line.Type = Enum.GradientType.Conical
 	line.Rotation = -90 -- from the top, clockwise
-	line.Parent = band("Line", MINT, 8, 1, 4, 1, 4)
+	line.Parent = band("Line", PINK, 8, 1, 4, 1, 4)
 
 	local cross = frame("Cross", gui, INK, 4) -- in the middle of the screen, where the shots go: it never hops
 	cross.SizeConstraint = Enum.SizeConstraint.RelativeYY
