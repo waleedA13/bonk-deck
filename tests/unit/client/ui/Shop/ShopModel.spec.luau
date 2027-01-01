@@ -70,6 +70,28 @@ describe("ShopModel.ITEMS", function()
 		expect(#ShopModel.ITEMS).toBe(#ShopItems.List)
 	end)
 
+	it("says what kind of thing each one is, and never calls one a card: cards are not for sale", function()
+		local kinds = {}
+		for i, item in ShopModel.ITEMS do
+			kinds[i] = item.kind
+			for _, words in { item.kind, item.short, item.line, item.long } do
+				local low = string.lower(words)
+				expect(string.find(low, "card") or string.find(low, "pack")).toBeNil()
+			end
+		end
+		expect(kinds).toEqual({ "KNOCKOUT ANIMATION", "WINNER CROWN", "KNOCKOUT SCREEN" })
+	end)
+
+	it("says who sees it and when in three rows where a board has room for 23 letters", function()
+		for _, item in ShopModel.ITEMS do
+			local rows = string.split(item.long, "\n")
+			expect(#rows).toBe(3)
+			for _, row in rows do
+				expect(#row).toBeLessThanOrEqual(23)
+			end
+		end
+	end)
+
 	it("says what each one does in two short rows: a phone's board has room for 15 letters", function()
 		local lines = { ShopModel.LATE }
 		for _, item in ShopModel.ITEMS do
@@ -163,6 +185,34 @@ describe("ShopModel.layout", function()
 			expect(at.line.size.X * s).toBeGreaterThanOrEqual(UiStyle.MinText * 7.8) -- the longest row, measured
 		end)
 	end)
+
+	it(
+		"hangs a tag over every name on every screen, none into a name or another tag, its word at least 14 px",
+		function()
+			local full = {}
+			each(function(at, s, page)
+				expect(at.word * s).toBeGreaterThanOrEqual(UiStyle.MinText - 0.01)
+				table.insert(full, at.items[1].kind == ShopModel.ITEMS[1].kind)
+				for i, spot in at.items do
+					inside(spot.tag, page)
+					expect(spot.kind).toBe(if full[#full] then ShopModel.ITEMS[i].kind else ShopModel.ITEMS[i].short)
+					-- Its outline is 3 wide, and its shadow falls 3 to the right and 5 down.
+					expect(spot.tag.position.Y + spot.tag.size.Y).toBeLessThanOrEqual(spot.name.position.Y - 3)
+					expect(spot.tag.size.Y).toBeGreaterThanOrEqual(at.word * 1.22)
+					for j, other in at.items do
+						if i ~= j then
+							local apart = math.abs(
+								other.tag.position.X + other.tag.size.X / 2 - spot.tag.position.X - spot.tag.size.X / 2
+							) - (other.tag.size.X + spot.tag.size.X) / 2
+							expect(apart).toBeGreaterThanOrEqual(9)
+						end
+					end
+				end
+			end)
+			-- Phones have room for the short words only; the big iPhone, tablets and computers for all of them.
+			expect(full).toEqual({ false, false, false, false, true, true, true, true, true })
+		end
+	)
 
 	it("fills the screen with the room, up to its sides", function()
 		each(function(at, _, page)

@@ -1,6 +1,6 @@
 --!strict
--- The shop page: the room of lockers (ShopScene), and on it each item's name and button and the board that says what the
--- picked one does. It draws what ShopController tells it and decides nothing. Sizes: ShopModel.layout.
+-- The shop page: the room of lockers (ShopScene), and on it each item's tag, name and button and the board that says what
+-- the picked one does. It draws what ShopController tells it and decides nothing. Sizes: ShopModel.layout.
 -- Only a button asks for a purchase; a tap on a locker, or a pointer or gamepad coming to it, just picks its item.
 -- Its buttons are there from the first frame: buying never waits for the opening.
 -- Spec: tests/unit/client/ui/Shop/ShopController.spec.luau
@@ -22,12 +22,15 @@ local Colors, Paint = UiStyle.Colors, UiStyle.Menu.Paint
 local ROBUX = utf8.char(0xE002)
 local EM = 0.66 -- how wide a capital of the font is, as a share of its size
 local ROW = 1.2 -- how high a row of it is
+local LONG = 16 -- px, the smallest text the board's long words get; below it stands the short line
 
 type Slab = { holder: Frame, button: TextButton }
 
 export type Locker = {
 	holder: Frame, -- the name and the button
 	view: TextButton, -- over the locker in the picture
+	tag: Frame, -- on the locker's foot, in the room: the show flies over it
+	kind: TextLabel,
 	name: TextLabel,
 	buy: Slab,
 	word: TextLabel,
@@ -43,6 +46,7 @@ export type Page = {
 	title: TextLabel, -- on the board
 	line: TextLabel,
 	picked: string,
+	long: boolean, -- the board has room for an item's long words
 	at: ShopModel.Layout?,
 	scale: number,
 	shown: boolean,
@@ -90,6 +94,7 @@ end
 local function newLocker(
 	parts: MenuPages.Parts,
 	body: Instance,
+	room: Frame,
 	item: ShopModel.Item,
 	onPick: () -> (),
 	onPress: (id: string) -> ()
@@ -104,6 +109,11 @@ local function newLocker(
 	parts.bind(view, view)
 	view.Activated:Connect(onPick)
 	view.MouseEnter:Connect(onPick)
+
+	local face, tag = UiKit.sticker(`{item.id}Kind`, room, Colors.Text)
+	local kind = UiKit.number("Kind", face, UiStyle.MinText) -- a fixed size, so the three are alike
+	kind.Size = UDim2.fromScale(1, 1)
+	inkWord(kind)
 
 	local holder = box(item.id, body)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -131,6 +141,8 @@ local function newLocker(
 	return {
 		holder = holder,
 		view = view,
+		tag = tag,
+		kind = kind,
 		name = name,
 		buy = buy,
 		word = word,
@@ -146,7 +158,7 @@ function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string)
 	local page: Page
 	local lockers = {}
 	for _, item in ShopModel.ITEMS do
-		lockers[item.id] = newLocker(parts, body, item, function()
+		lockers[item.id] = newLocker(parts, body, scene.stage, item, function()
 			ShopPage.pick(page, item.id)
 		end, onPress)
 	end
@@ -158,6 +170,7 @@ function ShopPage.new(body: Frame, parts: MenuPages.Parts, onPress: (id: string)
 		title = title,
 		line = line,
 		picked = "",
+		long = false,
 		at = nil,
 		scale = 1,
 		shown = false,
@@ -201,7 +214,7 @@ local function tell(page: Page)
 		if item.id == page.picked then
 			local locker = page.lockers[item.id]
 			page.title.Text = locker.name.Text
-			page.line.Text = if locker.state == "Late" then ShopModel.LATE else item.line
+			page.line.Text = if locker.state == "Late" then ShopModel.LATE elseif page.long then item.long else item.line
 		end
 	end
 	if page.at then
@@ -228,9 +241,13 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 	local at = ShopModel.layout(design, menu)
 	page.at, page.scale = at, scale
 	ShopScene.fit(page.scene, at, menu.tabsY > 10, design, edge)
+	local room = page.scene.stage.Position - UDim2.fromOffset(edge, design.Y) -- where its corner lies on the page
 	for i, item in ShopModel.ITEMS do
 		local locker, spot = page.lockers[item.id], at.items[i]
 		put(locker.view, spot.view)
+		put(locker.tag, spot.tag)
+		locker.tag.Position -= room
+		locker.kind.Text, locker.kind.TextSize = spot.kind, at.word
 		put(locker.holder, { position = spot.name.position, size = spot.name.size + Vector2.new(0, spot.buy.size.Y) })
 		put(locker.name, { position = Vector2.zero, size = spot.name.size })
 		put(locker.buy.holder, { position = Vector2.new(0, spot.name.size.Y), size = spot.buy.size })
@@ -245,10 +262,13 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 	end
 	put(page.title, at.title)
 	put(page.line, line)
-	fitWord(page, page.title, at.title.size.X);
-	-- Two rows, each no longer than its box is wide (ShopModel's spec): only their height limits them.
-	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize =
-		math.max(UiStyle.MinText, math.min(line.size.Y / 2.15, line.size.X / 7.8) * scale)
+	-- Two short rows or three long ones, each no longer than its box is wide (ShopModel's spec has the letters).
+	local long = math.min(line.size.Y / 3.25, line.size.X / 12) * scale
+	page.long = long >= LONG
+	tell(page);
+	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = if page.long
+		then long
+		else math.max(UiStyle.MinText, math.min(line.size.Y / 2.15, line.size.X / 7.8) * scale)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)

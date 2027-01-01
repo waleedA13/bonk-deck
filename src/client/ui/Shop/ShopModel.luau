@@ -23,24 +23,36 @@ ShopModel.WAITS = table.freeze({
 export type Item = {
 	id: Types.ShopItemId, -- as in the shared list (Shop.ShopItems); also its picture's name (ShopArt)
 	name: string, -- until Roblox sends the pass's own
+	kind: string, -- what kind of thing it is, on its locker's tag; never "card": those are not for sale
+	short: string, -- the same where a phone has no room
 	line: string, -- what it does, in two rows on the board
+	long: string, -- and who sees it and when, in three, on a bigger one
 }
 
 ShopModel.ITEMS = table.freeze({
 	table.freeze({
 		id = "PopQuiz",
 		name = "POP QUIZ",
+		kind = "KNOCKOUT ANIMATION",
+		short = "KO ANIMATION",
 		line = "Knockouts pop\ninto popcorn",
+		long = "Anyone you knock out\npops into popcorn.\nEveryone sees it!",
 	}),
 	table.freeze({
 		id = "BigCheese",
 		name = "BIG CHEESE",
+		kind = "WINNER CROWN",
+		short = "WIN CROWN",
 		line = "A cheese crown\nwhen you win",
+		long = "Wear this cheese crown\nwhen you win a match.\nEveryone sees it!",
 	}),
 	table.freeze({
 		id = "Toasted",
 		name = "TOASTED",
-		line = "Toast on their\nBONKED BY card",
+		kind = "KNOCKOUT SCREEN",
+		short = "KO SCREEN",
+		line = "Toast on their\nknockout screen",
+		long = "Whoever you knock out\nsees their own face\npop out of a toaster!",
 	}),
 }) :: { Item }
 
@@ -89,6 +101,8 @@ type Rect = MenuModel.Rect
 
 export type Spot = {
 	view: Rect, -- the locker: a tap on it picks its item
+	tag: Rect, -- on the locker's foot, over the name: what kind of thing it is
+	kind: string, -- what the tag says here
 	name: Rect,
 	buy: Rect,
 }
@@ -98,6 +112,7 @@ export type Layout = {
 	origin: Vector2, -- where the scene's (0, 0) lies on the page
 	top: number, -- how high the room is free, in scene units: the page icons hang above
 	items: { Spot }, -- as ITEMS
+	word: number, -- text size of the tags
 	title: Rect, -- on the board: the picked item's name, and what it does
 	line: Rect,
 }
@@ -116,6 +131,9 @@ local BOARD = { left = 5.74, right = 10.6, top = 2.05, foot = 0.25 } -- inside i
 local SIDE = 8 -- design px kept free left and right
 local TABS_GAP = 8 -- under the page icons, whose picked one is a little bigger
 local TOUCH = UiStyle.MinTouch / 0.75 + 1 -- 0.75: HudModel.scale's least
+local WORD = UiStyle.MinText / 0.75
+local TAG = { letter = 0.66, pad = 0.6, tall = 1.25 } -- shares of its text size: a letter, its sides, its height
+local TAG_GAP, TAG_LIFT = 10, 4 -- design px to the next tag and to the name, for its outline and shadow
 
 local function rect(x: number, y: number, w: number, h: number): Rect
 	return { position = Vector2.new(x, y), size = Vector2.new(w, h) }
@@ -136,13 +154,27 @@ function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
 	local function at(left: number, right: number, high: number, low: number): Rect
 		return rect(origin.X + left * unit, origin.Y - high * unit, (right - left) * unit, (high - low) * unit)
 	end
+	local word = math.max(WORD, unit * 0.33)
+	local function wide(kind: string): number
+		return (TAG.letter * #kind + TAG.pad) * word
+	end
+	local full = true -- room for the whole words, beside each other
+	for i = 2, #PLATES do
+		local both = (wide(ShopModel.ITEMS[1].kind) + wide(ShopModel.ITEMS[i].kind)) / 2
+		full = full and both + TAG_GAP <= math.abs(PLATES[i] - PLATES[1]) * unit
+	end
 	local items = {}
 	for i, locker in LOCKERS do
+		local item = ShopModel.ITEMS[i]
+		local kind = if full then item.kind else item.short
+		local across, tall = wide(kind), TAG.tall * word
 		local plate = at(PLATES[i] - PLATE_HALF, PLATES[i] + PLATE_HALF, PLATE_TOP, PLATE_FOOT)
 		local x, y, w, h = plate.position.X, plate.position.Y, plate.size.X, plate.size.Y
 		local buy = math.max(TOUCH, h * 0.53)
 		items[i] = {
 			view = at(locker[1], locker[1] + locker[2], FOOT + locker[3], FOOT),
+			tag = rect(x + (w - across) / 2, y - TAG_LIFT - tall, across, tall),
+			kind = kind,
 			name = rect(x, y, w, h - buy),
 			buy = rect(x, y + h - buy, w, buy),
 		}
@@ -154,6 +186,7 @@ function ShopModel.layout(page: Vector2, menu: MenuModel.Layout): Layout
 		origin = origin,
 		top = (origin.Y - top) / unit,
 		items = items,
+		word = word,
 		title = rect(board.position.X, board.position.Y, board.size.X, row),
 		line = rect(board.position.X, board.position.Y + row, board.size.X, row * 2),
 	}

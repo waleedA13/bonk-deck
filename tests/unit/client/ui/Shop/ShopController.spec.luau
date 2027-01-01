@@ -359,6 +359,38 @@ describe("ShopController", function()
 		expect(page.title.Visible).toBe(true)
 	end)
 
+	it("says what kind of thing all three are before anything is picked, in one size, under the show", function()
+		start({ PopQuiz = 11 })
+		local page = shop.page
+		local function kinds(): { string }
+			local words = {}
+			for i, item in ShopModel.ITEMS do
+				local locker = page.lockers[item.id]
+				expect(locker.kind.TextSize).toBe(page.lockers.PopQuiz.kind.TextSize)
+				expect(locker.tag.Parent).toBe(page.scene.stage)
+				expect(locker.tag.ZIndex).toBeLessThan(2) -- the show's layers start there
+				expect(locker.tag.Interactable).toBe(false) -- a tap goes through to the locker
+				words[i] = locker.kind.Text
+			end
+			return words
+		end
+		expect(kinds()).toEqual({ "KO ANIMATION", "WIN CROWN", "KO SCREEN" }) -- Galaxy A06
+		ShopPage.fit(page, Vector2.new(1477, 786), MenuModel.layout(false), 1.3, 0)
+		expect(kinds()).toEqual({ "KNOCKOUT ANIMATION", "WINNER CROWN", "KNOCKOUT SCREEN" })
+	end)
+
+	it("tells the whole story of an item where the board has room for it", function()
+		start({ PopQuiz = 11 })
+		local page = shop.page
+		expect(page.line.Text).toBe(ShopModel.ITEMS[1].line) -- Galaxy A06
+		ShopPage.fit(page, Vector2.new(1477, 786), MenuModel.layout(false), 1.3, 0)
+		expect(page.line.Text).toBe(ShopModel.ITEMS[1].long)
+		ShopPage.pick(page, "Toasted")
+		expect(page.line.Text).toBe(ShopModel.ITEMS[3].long)
+		ShopPage.fit(page, Vector2.new(568, 240) / 0.75, MenuModel.layout(true), 0.75, 0)
+		expect(page.line.Text).toBe(ShopModel.ITEMS[3].line)
+	end)
+
 	it("writes every word in the game's one font", function()
 		start({ PopQuiz = 11 })
 		for _, object in (menu.shopBody :: Frame):GetDescendants() do
