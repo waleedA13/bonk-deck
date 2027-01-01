@@ -60,6 +60,7 @@ export type Hud = {
 	fan: Frame,
 	fanCards: { Frame },
 	safeArea: Vector2, -- the last one fitted to
+	glass: number?, -- where a scope's glass starts (applyScale)
 	pop: Frame,
 	popScale: UIScale,
 	popToken: number,
@@ -470,10 +471,15 @@ function Hud.setTouch(hud: Hud, touch: boolean)
 	end
 end
 
--- The owned cards: a tilted fan, or with hands on the straight row of played ones, which follows the screen.
+-- The owned cards: a tilted fan, or with hands on the straight row of played ones, which follows the screen. Both end
+-- before a scope's glass on every phone and tablet (HudModel.beside).
 local function layoutFan(hud: Hud)
+	local beside = if hud.glass then HudModel.beside(hud.safeArea, hud.glass) else nil
 	if hud.options.hands then
 		local size, step = HudModel.playedRow(hud.safeArea)
+		if beside and #hud.fanCards > 1 then
+			step = math.min(step, (beside - size.X) / (#hud.fanCards - 1))
+		end
 		hud.fan.Size = UDim2.fromOffset(math.ceil(size.X + step * (HudModel.PLAYED_MAX - 1)), size.Y)
 		for i, card in hud.fanCards do
 			card.Size = UDim2.fromOffset(size.X, size.Y)
@@ -482,7 +488,7 @@ local function layoutFan(hud: Hud)
 		end
 		return
 	end
-	local slots = HudModel.fan(#hud.fanCards)
+	local slots = HudModel.fan(#hud.fanCards, beside)
 	for i, card in hud.fanCards do
 		card.Position = UDim2.fromOffset(slots[i].x, 0)
 		card.Rotation = slots[i].rotation
@@ -491,7 +497,8 @@ local function layoutFan(hud: Hud)
 end
 
 -- `middle`: where the crosshair is, in px from the safe area's top. Left out: far below the round timer.
-function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?)
+-- `glass`: where a scope's glass starts, in px from the left, while you look through one on touch (ScopedHud).
+function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?, glass: number?)
 	local s = HudModel.scale(safeArea)
 	placePill(hud, HudModel.pillLayout(middle or math.huge, s))
 	hud.scale.Scale = s
@@ -499,8 +506,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2, middle: number?)
 	local box = HudModel.popBox(safeArea)
 	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
 	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
-	fitBar(hud, HudModel.vitalsWidth(safeArea, hud.options.hands))
-	hud.safeArea = safeArea
+	fitBar(hud, HudModel.vitalsWidth(safeArea, hud.options.hands, glass))
+	hud.pill.Visible = glass == nil
+	hud.safeArea, hud.glass = safeArea, glass
 	layoutFan(hud)
 end
 

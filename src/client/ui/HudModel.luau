@@ -217,14 +217,24 @@ function HudModel.healthColor(share: number): Color3
 	return above.color
 end
 
+-- The shortest bar that holds the heart and the number at every health, beside the fill or in it (hpRight).
+local SHORTEST_BAR = 2 * HudModel.HP_TAG + 3 * HP_GAP + 2 * HudModel.HP_BORDER + HudModel.HP_SHADOW
+
+-- The room between the left margin and a scope's glass, less a margin, in design px. The glass is round, so up where the
+-- bar is there is room for the shortest one on every phone and tablet, but not on a nearly square screen (a foldable).
+function HudModel.beside(safeArea: Vector2, glass: number): number
+	return math.max(math.floor(glass / HudModel.scale(safeArea)) - 2 * HudModel.Sizes.Margin, SHORTEST_BAR)
+end
+
 -- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
--- the hand on a computer (`hands`).
-function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?): number
+-- the hand on a computer (`hands`). `glass`: where a scope's glass starts on touch, in px from the safe area's left.
+function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?, glass: number?): number
 	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
 	local most = if hands and safeArea.Y >= HudModel.PHONE_HEIGHT
 		then HudModel.HANDS_VITALS
 		else HudModel.Sizes.Vitals.X
-	return math.clamp(math.floor(room), 200, most)
+	local width = math.clamp(math.floor(room), 200, most)
+	return if glass then math.min(width, HudModel.beside(safeArea, glass)) else width
 end
 
 -- The row of played cards, in design px: a card's size and the step to the next one, so that all PLAYED_MAX end left
@@ -373,14 +383,14 @@ end
 export type FanSlot = { x: number, rotation: number }
 
 -- Left offsets and tilts for `count` owned cards. They spread across the fan's width and overlap more as they
--- pile up, so the fan never grows past Sizes.Fan.X; the middle card stands upright.
-function HudModel.fan(count: number): { FanSlot }
+-- pile up, so the fan never grows past Sizes.Fan.X, or `width` if that is less; the middle card stands upright.
+function HudModel.fan(count: number, width: number?): { FanSlot }
 	local slots: { FanSlot } = {}
 	if count <= 0 then
 		return slots
 	end
 	local card = HudModel.Sizes.FanCard.X
-	local room = HudModel.Sizes.Fan.X - card
+	local room = math.min(HudModel.Sizes.Fan.X, width or math.huge) - card
 	local step = if count > 1 then math.min(card * 0.7, room / (count - 1)) else 0
 	local tiltStep = if count > 1 then HudModel.FAN_MAX_TILT * 2 / (count - 1) else 0
 	for i = 1, count do
