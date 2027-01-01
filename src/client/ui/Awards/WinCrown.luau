@@ -12,7 +12,7 @@ local WinCrown = {}
 
 -- By the item's id in the shop (rbxassetid). While one is empty its owner wears the free crown.
 WinCrown.Images = {
-	BigCheese = "",
+	BigCheese = "rbxassetid://123191270892640",
 } :: { [string]: string }
 
 local JUMP = AwardsMotion.HIT - 0.14 -- where its loop would have begun for the mouse to peek 0.11 s after the landing
