@@ -363,6 +363,23 @@ describe("MainMenu", function()
 		end
 	end)
 
+	it("keeps every character big enough to tap and clear of the next one, on the smallest phone too", function()
+		local gui, area = Instance.new("ScreenGui"), Instance.new("Frame")
+		area.Parent = gui
+		menu.root.Parent = area -- a screen of our own size
+		menu.pages.Skins.Visible = true
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1280, 720) } do
+			area.Size = UDim2.fromOffset(size.X, size.Y)
+			MainMenu.applyScale(menu, size)
+			local first, second = menu.skinTiles[1].button, menu.skinTiles[2].button
+			local box = first.AbsoluteSize
+			local gap = second.AbsolutePosition.X - first.AbsolutePosition.X - box.X
+			local fits = box.X >= UiStyle.MinTouch and box.Y >= UiStyle.MinTouch and gap >= 3
+			expect(`{size}: {fits}, {box}, gap {gap}`).toMatch("true")
+		end
+		gui:Destroy()
+	end)
+
 	local function most(word: Instance): number
 		return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
 	end
