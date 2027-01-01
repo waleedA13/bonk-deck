@@ -1,4 +1,4 @@
-"""Builds the six Bonk Deck weapon assets from scratch, checks them, renders QA views and exports GLBs.
+"""Builds the eight Bonk Deck weapon assets from scratch, checks them, renders QA views and exports GLBs.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
         --python tools/blender/weapons/build_all.py -- [--renders <dir>] [--no-export] [--only <Name>]
@@ -45,7 +45,7 @@ EXPORT = os.path.join(HERE, "export")
 ONLY = arg("--only")
 DO_EXPORT = "--no-export" not in ARGV and not ONLY
 ASSETS = ["chicken_blaster", "noodle_sniper", "starter_pistol", "projectile_chicken", "projectile_noodle",
-          "projectile_dart"]
+          "projectile_dart", "noodle_sniper_mint", "projectile_noodle_mint"]
 HAND = Vector((-1.5, -1.75, 3.5))   # right hand centre of the stand-in character (it faces -Y, its right is -X)
 
 
