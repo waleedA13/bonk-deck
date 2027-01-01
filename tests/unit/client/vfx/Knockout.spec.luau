@@ -97,6 +97,8 @@ describe("Knockout.play with a bought effect", function()
 		local folder = Instance.new("Folder")
 		folder.Parent = workspace
 		HitFeedback.guiParent = folder
+		local hold = HitFeedback.MARKER_HOLD
+		HitFeedback.MARKER_HOLD = 5 -- a slow test server must not end it by itself
 		local function bought()
 			return true
 		end
@@ -110,6 +112,7 @@ describe("Knockout.play with a bought effect", function()
 			expect(marker.Visible).toBe(left)
 			loser:Destroy()
 		end
+		HitFeedback.MARKER_HOLD = hold
 		HitFeedback.stop()
 		HitFeedback.guiParent = nil
 		folder:Destroy()

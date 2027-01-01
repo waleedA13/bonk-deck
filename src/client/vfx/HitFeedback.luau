@@ -212,12 +212,14 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	end)
 end
 
--- Off at once: something else marks this hit.
-function HitFeedback.hideMarker()
-	markerToken += 1
-	if marker then
-		marker.Visible = false
-	end
+-- Takes the X off early, because something else marks this hit, unless a newer hit shows its own by then.
+function HitFeedback.hideMarker(after: number)
+	local token = markerToken
+	task.delay(after, function()
+		if token == markerToken and marker then
+			marker.Visible = false
+		end
+	end)
 end
 
 local function flashCharacter(character: Model)

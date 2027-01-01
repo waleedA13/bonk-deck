@@ -47,18 +47,24 @@ describe("HitFeedback.showBadge", function()
 end)
 
 describe("HitFeedback.hideMarker", function()
-	it("takes the X off at once, and the next hit shows it again", function()
+	it("takes the X off early, but never the one of a newer hit", function()
 		local folder = Instance.new("Folder")
 		folder.Parent = workspace
 		parent = folder
 		HitFeedback.guiParent = folder
-		HitFeedback.hideMarker() -- before the first hit there is nothing to hide
+		local hold = HitFeedback.MARKER_HOLD
+		HitFeedback.MARKER_HOLD = 5 -- a slow test server must not end it by itself
+		HitFeedback.hideMarker(0) -- before the first hit there is nothing to hide
 		HitFeedback.showMarker(HitFeel.tier("Finisher"))
 		local marker = folder:FindFirstChild("Marker", true) :: Frame
-		HitFeedback.hideMarker()
-		expect(marker.Visible).toBe(false)
+		HitFeedback.hideMarker(0.03)
 		HitFeedback.showMarker(HitFeel.tier("ChickenBlaster"))
+		task.wait(0.1)
 		expect(marker.Visible).toBe(true)
+		HitFeedback.hideMarker(0.03)
+		task.wait(0.1)
+		expect(marker.Visible).toBe(false)
+		HitFeedback.MARKER_HOLD = hold
 	end)
 end)
 

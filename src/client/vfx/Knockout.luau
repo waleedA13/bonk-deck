@@ -327,7 +327,7 @@ function Knockout.play(
 	if bought and not inside and bought(model, cameraPosition, detail, still) then
 		model:SetAttribute(PLAYED, true)
 		if payload.attacker == localUserId and not still then
-			task.delay(PopQuizLook.BODY, HitFeedback.hideMarker) -- it would sit on the giant kernel's eye
+			HitFeedback.hideMarker(PopQuizLook.BODY) -- it would sit on the giant kernel's eye
 		end
 		if important then
 			Sfx.play("PopQuiz")
