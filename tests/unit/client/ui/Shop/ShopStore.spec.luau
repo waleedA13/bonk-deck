@@ -27,7 +27,7 @@ describe("ShopStore.passes", function()
 		expect(ShopStore.live().passes).toEqual(ShopStore.passes(game.GameId))
 	end)
 
-	it("keeps Pop Quiz at SOON until its models are uploaded, and Toasted until its card is in the game", function()
+	it("keeps Pop Quiz at SOON until its models are uploaded", function()
 		local popcorn = true
 		for _, art in PopQuizFx.Art do
 			popcorn = popcorn and art.mesh ~= "" and art.picture ~= ""
@@ -37,10 +37,13 @@ describe("ShopStore.passes", function()
 			expect(passes.PopQuiz).toBeNil()
 			expect(ShopModel.state({ passId = passes.PopQuiz } :: any)).toBe("Soon")
 		end
-		if not Client.ui.Knockouts:FindFirstChild("KnockoutToast") then
-			expect(passes.Toasted).toBeNil()
-			expect(ShopModel.state({ passId = passes.Toasted } :: any)).toBe("Soon")
-		end
+		-- Toasted's card is in the game: its pass decides, and without a price it is SOON too.
+		expect(passes.Toasted).never.toBeNil()
+		expect(ShopModel.state({
+			passId = passes.Toasted,
+			product = { name = "Toasted" },
+			owned = "NotOwned",
+		})).toBe("Soon")
 	end)
 
 	it("knows no pass in an experience that has none", function()
