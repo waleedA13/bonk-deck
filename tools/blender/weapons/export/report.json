@@ -396,6 +396,135 @@
         "ProjectileDart.glb": 15372
       },
       "mesh_count": 1
+    },
+    "NoodleSniperMint": {
+      "name": "NoodleSniperMint",
+      "tris": 1400,
+      "verts": 758,
+      "shells": 29,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.64,
+        -3.8,
+        -0.48
+      ],
+      "bbox_max_blender": [
+        0.537,
+        1.18,
+        2.407
+      ],
+      "size_blender_xyz": [
+        1.177,
+        4.98,
+        2.887
+      ],
+      "size_studs_roblox_xyz": [
+        1.177,
+        2.887,
+        4.98
+      ],
+      "bbox_centre_blender": [
+        -0.051,
+        -1.31,
+        0.964
+      ],
+      "colour_area_share": {
+        "sniper_blue": 0.238,
+        "sky_deep": 0.186,
+        "sky_dark": 0.179,
+        "mint": 0.157,
+        "mint_dark": 0.101,
+        "white": 0.086,
+        "ink": 0.032,
+        "hud": 0.009,
+        "steel": 0.006,
+        "mint_rim": 0.004
+      },
+      "budget_tris": 1500,
+      "within_budget": true,
+      "origin": "grip point (middle of the handle)",
+      "muzzle_from_grip_roblox": [
+        0.0,
+        0.77,
+        -3.8
+      ],
+      "grip_from_part_centre_roblox": [
+        -0.051,
+        -0.964,
+        1.31
+      ],
+      "muzzle_from_part_centre_roblox": [
+        -0.051,
+        -0.194,
+        -2.49
+      ],
+      "clean": true,
+      "export": {
+        "NoodleSniperMint.glb": 79332
+      },
+      "mesh_count": 1
+    },
+    "ProjectileNoodleMint": {
+      "name": "ProjectileNoodleMint",
+      "tris": 176,
+      "verts": 90,
+      "shells": 1,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.34,
+        -0.95,
+        -0.51
+      ],
+      "bbox_max_blender": [
+        0.34,
+        0.95,
+        0.51
+      ],
+      "size_blender_xyz": [
+        0.68,
+        1.9,
+        1.02
+      ],
+      "size_studs_roblox_xyz": [
+        0.68,
+        1.02,
+        1.9
+      ],
+      "bbox_centre_blender": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colour_area_share": {
+        "mint": 0.832,
+        "mint_dark": 0.135,
+        "ink": 0.033
+      },
+      "budget_tris": 300,
+      "within_budget": true,
+      "origin": "centre; flies along -Y Blender = -Z Roblox",
+      "origin_from_part_centre_roblox": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "clean": true,
+      "export": {
+        "ProjectileNoodleMint.glb": 6668
+      },
+      "mesh_count": 1
     }
   }
 }
