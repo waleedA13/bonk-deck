@@ -327,6 +327,18 @@ local function followMemeMode(m: MainMenu.Menu)
 	table.insert(connections, changed:Connect(update))
 end
 
+-- LEAVE THE MATCH? closes as the match ends: it would cover the awards, and there is nothing left to lose (#28).
+function MenuController.followMatchEnd(box: LeaveBox.LeaveBox)
+	table.insert(
+		connections,
+		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
+			if not MenuModel.asksToLeave(Workspace:GetAttribute("RoundPhase")) then
+				box.close()
+			end
+		end)
+	)
+end
+
 -- The theme plays while the menu shows, whatever opened or closed it.
 function MenuController.followTheme(gui: ScreenGui)
 	local function update()
@@ -464,6 +476,7 @@ function MenuController.start()
 		end
 	end, MenuController.open)
 	leaveBox = box
+	MenuController.followMatchEnd(box)
 	SettingsController.setLeave(function()
 		box.close()
 		return not m.gui.Enabled
