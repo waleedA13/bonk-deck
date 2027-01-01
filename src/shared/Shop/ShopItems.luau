@@ -34,7 +34,7 @@ local ShopItems = {}
 ShopItems.List = table.freeze({
 	item("PopQuiz", "KnockoutEffect", 2136348614, 0), -- whoever you knock out bursts into popcorn
 	item("BigCheese", "WinCrown", 2135879884, 0), -- a cheese crown lands on your head when you win the match
-	item("Toasted", "LobbyPortrait", 2136181198, 0), -- your lobby portrait sits in a slice of toast
+	item("Toasted", "KnockoutCard", 2136181198, 0), -- toast on the "bonked by" card of whoever you knock out
 }) :: { Item }
 
 local byId: { [string]: Item } = {}
