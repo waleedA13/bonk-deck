@@ -18,7 +18,6 @@ ShopModel.ON_HOME = true
 -- an item's effect takes its line out.
 ShopModel.WAITS = table.freeze({
 	PopQuiz = true,
-	BigCheese = true,
 	Toasted = true,
 }) :: { [string]: boolean }
 
