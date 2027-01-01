@@ -232,3 +232,15 @@ Modelled and drawn for this game, not from the pack or any other source: the pee
 | 124610073909683 | | `BananaPeel` (picture) | the colours of both, 512 px |
 | 104316575143990 | | `sauce_splat_sheet_bold` | Sauce Trail's puddles and drips (`src/client/vfx/CurseFx.luau`), 512 px |
 | 105685552327788 | | `butter_slow_icon` | Butter Fingers' card over its target and by your ammo, 256 px |
+
+## Snack Break's biscuit (#207)
+
+Five small shapes of our own, built for this game with our own script (`tools/art/cards/snack_break.py`, files in `tools/art/cards/export/`), colours in their corners, no pictures. Uploaded 2026-12-31 as one private asset, owned by the group 237084865.
+
+| Asset id | Mesh id | Name | Use |
+|---|---|---|---|
+| 112413758481765 | 81580481896115 | `Biscuit` (model) | the whole biscuit (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 103419955444499 | `Bitten` (model) | the same one after the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 115473779096664 | `Heart` (model) | the heart that pops out of the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 113254291516952 | `Glint` (model) | the bite's spark (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 101221292282447 | `Crumb` (model) | its crumbs, tinted in the game (`src/client/vfx/SnackBreakFx.luau`) |
