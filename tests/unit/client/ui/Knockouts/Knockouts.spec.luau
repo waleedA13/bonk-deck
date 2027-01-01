@@ -108,6 +108,17 @@ describe("Knockouts.draw", function()
 		expect(frame:FindFirstChild("Digits", true)).toBeNil()
 	end)
 
+	it("still shows the face of a body its popcorn or a camera hides on this screen (#451)", function()
+		local bot = bots:FindFirstChildOfClass("Model") :: Model
+		(bot:FindFirstChild("Head") :: BasePart).LocalTransparencyModifier = 1
+		local frame = Knockouts.draw(holder, { kind = "Double" :: "Double", who = { -3, -3 }, streak = 2 }, PLACE)
+		for _, item in frame:GetDescendants() do
+			if item:IsA("BasePart") then
+				expect(item.LocalTransparencyModifier).toBe(0)
+			end
+		end
+	end)
+
 	it("draws each streak's own piece, and no empty picture", function()
 		for _, show in
 			{

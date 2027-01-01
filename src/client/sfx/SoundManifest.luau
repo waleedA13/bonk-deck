@@ -13,6 +13,7 @@ local AwardSounds = require(script.Parent.AwardSounds)
 local CardPlaySounds = require(script.Parent.CardPlaySounds)
 local MomentSounds = require(script.Parent.MomentSounds)
 local PackSounds = require(script.Parent.PackSounds)
+local PopQuizSounds = require(script.Parent.PopQuizSounds)
 local SoundRecipe = require(script.Parent.SoundRecipe)
 
 local SoundManifest = {}
@@ -1151,7 +1152,7 @@ local Sounds: { [string]: Sound } = {
 	},
 }
 
-SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds, CardPlaySounds, MomentSounds))
+SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds, CardPlaySounds, MomentSounds, PopQuizSounds))
 
 local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
 	for i, id in sound.ids do
