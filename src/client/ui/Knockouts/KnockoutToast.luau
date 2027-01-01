@@ -13,7 +13,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local KnockoutToast = {}
 
 KnockoutToast.ITEM = "Toasted" -- ShopItems' id
-KnockoutToast.SHEET = "" -- tools/art/shop/export/toasted/ToastedCard.png
+KnockoutToast.SHEET = "rbxassetid://70899158384402" -- tools/art/shop/export/toasted/ToastedCard.png
 
 local PX = 110 -- of the sheet, per stud
 local SLICE = 2.1 -- the slice's width and height
