@@ -103,7 +103,7 @@ describe("ShopController", function()
 		expect(prompted).toEqual({})
 	end)
 
-	it("moves a locker's tag on a press, never the unseen button under the pointer (#28)", function()
+	it("puts the press feel on a locker's tag, never on its unseen button (#28)", function()
 		start({})
 		for _, item in ShopModel.ITEMS do
 			local locker = shop.page.lockers[item.id]
