@@ -639,6 +639,25 @@ describe("PacksScreen.step", function()
 		expect(clicks).toBe(3)
 	end)
 
+	it("keeps VEND down from the tap to its release, with the server's answer in between", function()
+		for _, best in { "Mid", "Based", "Goated" } do
+			local screen = at(0, "Vend", false, best)
+			local function plate(t: number): Vector2
+				PacksScreen.step(screen, screen.startedAt + t)
+				return screen.vend.button.ImageRectOffset
+			end
+			local up = plate(0.3)
+			screen.phase = "Waiting"
+			local down = plate(0)
+			expect(down == up).toBe(false)
+			screen.phase = "Open"
+			for _, t in { 0, 0.03, 0.05, 0.1, 0.2 } do
+				expect(`{best}, {t} s: {plate(t) == down}`).toBe(`{best}, {t} s: true`)
+			end
+			expect(plate(0.3) == up).toBe(true)
+		end
+	end)
+
 	it("moves on by one beat a tap: the pack tears, a card comes, a card turns, the summary", function()
 		local screen, cuts = at(0, "Vend"), 0
 		screen.callbacks.skipped = function()
@@ -763,6 +782,15 @@ describe("PacksScreen in a match", function()
 		expect(screen.vote.button.ZIndex > screen.skipButton.ZIndex).toBe(true) -- else a press there only skips
 		PacksScreen.setVote(screen, nil)
 		expect(screen.vote.button.Visible).toBe(false)
+	end)
+
+	it("keeps the vote's seconds off the word VOTE, also once a mouse or a finger was on them", function()
+		local vote = build().vote
+		local rest = vote.word.Position
+		for _, down in { false, true, false } do -- the mouse comes, presses, lets go
+			PacksScreen.sink(vote, down)
+			expect(`{down}: {vote.word.Position}`).toBe(`{down}: {rest}`)
+		end
 	end)
 
 	it("knows when LEAVE THE MATCH? stands over it", function()
