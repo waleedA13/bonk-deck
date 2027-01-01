@@ -513,8 +513,8 @@ export type ShopItemId = string
 -- Where an item shows. A player has at most one item equipped in each slot.
 --   KnockoutEffect  what a knockout by this player looks like
 --   WinCrown        on their head on the awards screen when they win the match
---   LobbyPortrait   round their portrait in the lobby
-export type ShopSlot = "KnockoutEffect" | "WinCrown" | "LobbyPortrait"
+--   KnockoutCard    on the "bonked by" card of whoever they knock out
+export type ShopSlot = "KnockoutEffect" | "WinCrown" | "KnockoutCard"
 
 -- What the server knows about one item for one player.
 --   Unknown   not known yet: Roblox hasn't answered, or a purchase is being confirmed. The server keeps asking and sends
