@@ -36,6 +36,14 @@ describe("ShopItems.List", function()
 		end
 	end)
 
+	it("has its pass in Test for every item (#452), so the shop can be tried there and in Studio", function()
+		for _, entry in ShopItems.List do
+			for _, universeId in { TEST, 0 } do
+				expect(`{entry.id}: {type(ShopItems.passId(entry, universeId))}`).toBe(`{entry.id}: number`)
+			end
+		end
+	end)
+
 	it("uses no pass id twice, so a purchase always means one item", function()
 		local seen = {}
 		for _, entry in ShopItems.List do
