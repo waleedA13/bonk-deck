@@ -78,8 +78,8 @@
     },
     "NoodleSniper": {
       "name": "NoodleSniper",
-      "tris": 1364,
-      "verts": 726,
+      "tris": 1220,
+      "verts": 654,
       "shells": 22,
       "non_manifold_edges": 0,
       "loose_verts": 0,
@@ -90,7 +90,7 @@
       "transforms_applied": true,
       "bbox_min_blender": [
         -0.63,
-        -4.15,
+        -3.7,
         -0.48
       ],
       "bbox_max_blender": [
@@ -100,29 +100,28 @@
       ],
       "size_blender_xyz": [
         1.151,
-        5.33,
+        4.88,
         2.61
       ],
       "size_studs_roblox_xyz": [
         1.151,
         2.61,
-        5.33
+        4.88
       ],
       "bbox_centre_blender": [
         -0.054,
-        -1.485,
+        -1.26,
         0.825
       ],
       "colour_area_share": {
-        "sniper_blue": 0.249,
-        "sky_deep": 0.224,
-        "berry": 0.215,
-        "sky_dark": 0.109,
-        "berry_dark": 0.092,
-        "white": 0.048,
-        "ink": 0.037,
-        "beak": 0.013,
-        "hud": 0.007,
+        "sniper_blue": 0.252,
+        "sky_deep": 0.227,
+        "berry": 0.192,
+        "sky_dark": 0.11,
+        "berry_dark": 0.083,
+        "white": 0.065,
+        "ink": 0.045,
+        "hud": 0.021,
         "sky": 0.005
       },
       "budget_tris": 1500,
@@ -130,22 +129,22 @@
       "origin": "grip point (middle of the handle)",
       "muzzle_from_grip_roblox": [
         0.0,
-        0.65,
-        -4.15
+        0.77,
+        -3.7
       ],
       "grip_from_part_centre_roblox": [
         -0.054,
         -0.825,
-        1.485
+        1.26
       ],
       "muzzle_from_part_centre_roblox": [
         -0.054,
-        -0.175,
-        -2.665
+        -0.055,
+        -2.44
       ],
       "clean": true,
       "export": {
-        "NoodleSniper.glb": 64860
+        "NoodleSniper.glb": 70620
       },
       "mesh_count": 1
     },

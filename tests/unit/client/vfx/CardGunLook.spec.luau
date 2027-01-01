@@ -99,7 +99,7 @@ describe("CardGunLook", function()
 		local guns: { [string]: { x: number, y: number, z: number, up: number, out: number } } = {
 			StarterPistol = { x = 0.7, y = -0.76, z = -1.5, up = 0.75, out = 1.8 },
 			ChickenBlaster = { x = 0.74, y = -0.8, z = -1.6, up = 1.22, out = 2.16 },
-			NoodleSniper = { x = 0.72, y = -0.76, z = -1.6, up = 0.65, out = 4.15 },
+			NoodleSniper = { x = 0.72, y = -0.76, z = -1.6, up = 0.77, out = 3.7 },
 		}
 		local gunStud = 0.34 -- next to the rest poses
 		local yaw, pitch = math.rad(13), math.rad(7) -- of the resting gun
