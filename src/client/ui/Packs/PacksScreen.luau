@@ -318,6 +318,7 @@ local function emblem(name: string, parent: Instance, k: number, z: number): Ima
 	return image
 end
 
+-- Public for the spec: a script can't set GuiState.
 function PacksScreen.sink(made: Plate, down: boolean)
 	setCell(made.button, PacksArt.PlateCell, 2, made.cell + (if down then 1 else 0))
 	made.word.Position = UDim2.fromScale(0.5, made.wordY or (if down then 0.5 else 0.42))
@@ -347,7 +348,9 @@ local function plate(
 	local made: Plate = { button = button, word = word, cell = cell }
 	button.Activated:Connect(onPress)
 	button:GetPropertyChangedSignal("GuiState"):Connect(function()
-		PacksScreen.sink(made, button.GuiState == Enum.GuiState.Press)
+		if button.Interactable then -- else `draw` holds it: VEND while a pack opens
+			PacksScreen.sink(made, button.GuiState == Enum.GuiState.Press)
+		end
 	end)
 	PacksScreen.sink(made, false)
 	button.Parent = parent

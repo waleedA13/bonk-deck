@@ -787,6 +787,8 @@ describe("PacksScreen in a match", function()
 	it("keeps the vote's seconds off the word VOTE, also once a mouse or a finger was on them", function()
 		local vote = build().vote
 		local rest = vote.word.Position
+		local under = vote.button:FindFirstChild("Under") :: TextLabel
+		expect(under.Position.Y.Scale - rest.Y.Scale > 0.3).toBe(true) -- each line is about that high
 		for _, down in { false, true, false } do -- the mouse comes, presses, lets go
 			PacksScreen.sink(vote, down)
 			expect(`{down}: {vote.word.Position}`).toBe(`{down}: {rest}`)
