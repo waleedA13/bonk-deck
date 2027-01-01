@@ -23,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Knockouts = require(script.Parent.Parent.ui.Knockouts.Knockouts)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
@@ -452,13 +453,18 @@ local function build()
 	cardScale.Parent = cards
 
 	-- Short phone screens have no room to spare between the round timer and the HUD vitals (SpectateRules.layout).
+	local bonkedBy = false
 	local function fit()
-		local layout = SpectateRules.layout(g.AbsoluteSize)
+		local layout = SpectateRules.layout(g.AbsoluteSize, bonkedBy)
 		bar.Position = UDim2.new(0.5, layout.barShift, 1, -layout.barOffset)
 		cardScale.Scale = math.max(layout.cardScale, 0.01)
 		cards.Visible = layout.cardScale > 0
 	end
 	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
+	Knockouts.onCover.Spectate = function(_, card)
+		bonkedBy = card == true
+		fit()
+	end
 	g.Parent = localPlayer:WaitForChild("PlayerGui")
 	fit()
 	gui = g

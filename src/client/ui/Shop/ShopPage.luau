@@ -107,11 +107,12 @@ local function newLocker(
 	view.BackgroundTransparency = 1
 	view.Selectable = false -- a gamepad picks an item by coming to its button
 	view.Parent = body
-	parts.bind(view, view)
 	view.Activated:Connect(onPick)
 	view.MouseEnter:Connect(onPick)
 
 	local face, tag = UiKit.sticker(`{item.id}Kind`, room, Colors.Text)
+	tag.AnchorPoint = Vector2.new(0.5, 0.5)
+	parts.bind(view, tag) -- never the view: it shrank away from under a press near its foot
 	local kind = UiKit.number("Kind", face, UiStyle.MinText) -- a fixed size, so the three are alike
 	kind.Size = UDim2.fromScale(1, 1)
 	inkWord(kind)

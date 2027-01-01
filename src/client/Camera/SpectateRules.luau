@@ -23,9 +23,10 @@ export type Layout = { barOffset: number, barHeight: number, barShift: number, c
 -- Where the bar goes for a safe area this size: just above the HUD's HP and ammo (which shrink by HudModel.scale),
 -- with the watched player's card row at the HUD's scale, or smaller when needed so it never reaches the round
 -- timer's faces row. Short phones in landscape are about 240 to 270 px tall; on the shortest the row hides (0).
+-- `bonkedBy`: the card that says who knocked you out is up. On a phone its strip lies where the row goes: the row waits.
 -- `barShift`: px from the middle. A phone's bar would cover the watched one's hands and gun (#265): it ends left of them,
 -- or at the screen's left edge.
-function SpectateRules.layout(safe: Vector2): Layout
+function SpectateRules.layout(safe: Vector2, bonkedBy: boolean?): Layout
 	local scale = HudModel.scale(safe)
 	local sizes = HudModel.Sizes
 	local barOffset = math.ceil((sizes.Margin + sizes.Vitals.Y) * scale) + 6
@@ -33,12 +34,13 @@ function SpectateRules.layout(safe: Vector2): Layout
 	local pillBottom = (sizes.Margin + sizes.Pill.Y) * scale
 	local room = safe.Y - barOffset - barHeight - SpectateRules.CARD_GAP - pillBottom
 	local cardScale = math.min(scale, room / CardIconsModel.ICON.Y)
-	if cardScale < SpectateRules.MIN_CARD_SCALE then
+	local phone = safe.Y < HudModel.PHONE_HEIGHT
+	if cardScale < SpectateRules.MIN_CARD_SCALE or (phone and bonkedBy) then
 		cardScale = 0
 	end
 	local width = SpectateRules.BAR_WIDTH
 	local barWidth = math.clamp(safe.X * width.share, width.min, width.max)
-	local barShift = if safe.Y < HudModel.PHONE_HEIGHT
+	local barShift = if phone
 		then math.clamp(safe.Y * SpectateRules.HANDS_LEFT - barWidth / 2, math.min((barWidth - safe.X) / 2, 0), 0)
 		else 0
 	return { barOffset = barOffset, barHeight = barHeight, barShift = barShift, cardScale = cardScale }

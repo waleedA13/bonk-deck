@@ -112,12 +112,11 @@ describe("KnockoutLayout.card", function()
 	end)
 
 	it("has its place to itself on a phone: the watched player's cards wait until it is gone (#28)", function()
-		local layout = (SpectateRules :: any).layout
 		for _, safe in PHONES do
-			expect(layout(safe, true).cardScale).toBe(0)
+			expect(SpectateRules.layout(safe, true).cardScale).toBe(0)
 		end
 		for _, safe in BIG do
-			expect(layout(safe, true).cardScale).toBe(SpectateRules.layout(safe).cardScale) -- there the card leans clear of them
+			expect(SpectateRules.layout(safe, true).cardScale).toBe(SpectateRules.layout(safe).cardScale) -- there the card leans clear of them
 		end
 	end)
 

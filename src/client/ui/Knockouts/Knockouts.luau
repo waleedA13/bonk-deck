@@ -116,12 +116,12 @@ type Showing = {
 }
 
 -- Who shares a phone's top right corner with the pop-up (the kill feed, the pop-up words): told true while it is up,
--- under the feed's newest line and over the older ones.
-Knockouts.onCover = {} :: { [string]: (covered: boolean) -> () }
+-- under the feed's newest line and over the older ones. `card`: the "bonked by" card is up, on the left (Spectate).
+Knockouts.onCover = {} :: { [string]: (covered: boolean, card: boolean?) -> () }
 
-local function cover(covered: boolean)
+local function cover(covered: boolean, card: boolean?)
 	for _, tell in Knockouts.onCover do
-		tell(covered)
+		tell(covered, card)
 	end
 end
 
@@ -618,7 +618,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
-	cover(right ~= nil) -- told once: a "free" between two pop-ups would start the waiting words behind the second
+	cover(right ~= nil, show.kind == "Card") -- told once: a "free" between two pop-ups would start the waiting words behind the second
 	local most = KnockoutLayout.most(show.kind, box.size, show.streak)
 	local move = if GuiService.ReducedMotionEnabled
 		then nil
