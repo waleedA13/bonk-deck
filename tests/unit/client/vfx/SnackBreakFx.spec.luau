@@ -357,10 +357,10 @@ describe("SnackBreakFx, your own", function()
 			expect(screen:FindFirstChild("BonkHealEdge")).never.toBeNil()
 			frame(1.5, A)
 			expect(screen:FindFirstChild("BonkHealEdge")).toBeNil()
-			frame(1.52, B)
-			frame(1.56, B)
+			frame(1.52, B, false, nil, true)
+			frame(1.56, B, false, nil, true)
 			expect(screen:FindFirstChild("BonkHealEdge")).toBeNil()
-			expect(names(shown(screen))).toBe("Biscuit")
+			expect(names(shown(screen))).toBe("")
 		end
 	)
 
