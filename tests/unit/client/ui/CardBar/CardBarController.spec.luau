@@ -176,4 +176,17 @@ describe("CardBarController on a phone", function()
 		CardBarController.giveBack("Zoomies", "AddsNothing")
 		expect(heard()).toEqual({ "Refused" })
 	end)
+
+	it("keeps a late refusal quiet once another screen covers the hand", function()
+		CardBarController.setHand({ "Zoomies" }, nil)
+		use() -- opens
+		use() -- plays
+		heard()
+		local awards = Instance.new("ScreenGui")
+		awards.Name = "Awards"
+		awards.Parent = (player :: any).PlayerGui
+		CardBarController.setHand({ "Zoomies" }, nil)
+		CardBarController.giveBack("Zoomies", "NotInRound")
+		expect(heard()).toEqual({})
+	end)
 end)
