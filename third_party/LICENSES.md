@@ -108,6 +108,7 @@ Drawn (the trophies modelled in Blender) for this game (#25), not from the pack 
 | 100391546171305 | `BonkDeck_Awards_Trophy_SprayAndPray` |
 | 99247570953297 | `BonkDeck_Awards_Trophy_Slippery` |
 | 115159368151136 | `bonk-deck-i25-bar-sheet` (#367, uploaded 2026-12-27, Decal 87166621389213): the bar's pack, grey pack, replay sign and tick |
+| 123191270892640 | `1-big-cheese-crown` (#451, uploaded 2026-12-31, Decal 131645554480451): the shop's cheese crown, sixteen moving pictures, used by `WinCrown.luau` |
 
 ## Card backgrounds (#111, original, not from the pack)
 
