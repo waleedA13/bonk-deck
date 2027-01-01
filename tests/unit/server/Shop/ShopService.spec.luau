@@ -203,6 +203,18 @@ describe("ShopService on join", function()
 		expect(s.saves[player]).toEqual({ KnockoutEffect = "PopQuiz", WinCrown = "BigCheese" })
 	end)
 
+	it("shows a saved pick until Roblox says no, when the save loads before the answer", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.slow.on = true
+		s.service:playerAdded(player)
+		s.load(player, { WinCrown = "BigCheese" })
+		expect(seen(player)).toEqual({ WinCrown = "BigCheese" })
+		s.answer()
+		expect(seen(player)).toEqual({})
+		expect(s.saves[player]).toEqual({ WinCrown = "BigCheese" })
+	end)
+
 	it("never asks about an item without a pass id: it is not for sale, so nobody owns it", function()
 		local s = setup({ PopQuiz = 101 })
 		local player = fakePlayer(1)
