@@ -324,6 +324,7 @@ describe("ScopeRing.draw", function()
 		end
 		expect(color("Ring")).never.toEqual(color("Rim"))
 		expect(color("Line")).never.toEqual(color("Track"))
+		expect(color("Line"):ToHex():upper()).toBe("FF7EB6") -- the gun's own pink (hatimthegoat-ui, 2026-12-31)
 	end)
 
 	it("fills the screen's height with a thick tube, and leaves the sides of a phone free", function()
