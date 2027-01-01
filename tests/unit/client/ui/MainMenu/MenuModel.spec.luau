@@ -200,6 +200,39 @@ describe("MenuModel.layout", function()
 		end
 	end)
 
+	it(
+		"gives SHOP a tray of its own: five in the row, on the screen, apart, big enough, PLAY still the biggest",
+		function()
+			for _, size in
+				{
+					Vector2.new(568, 240),
+					Vector2.new(568, 262),
+					Vector2.new(705, 280),
+					Vector2.new(844, 390),
+					Vector2.new(1024, 710),
+					Vector2.new(1257, 741),
+					Vector2.new(1920, 1022),
+					Vector2.new(3440, 1382),
+				}
+			do
+				local unit, centre = MenuModel.stage(size)
+				local trays = MenuModel.trays(size, true)
+				local edge = -centre.X / unit
+				for _, name in { "Deck", "Skins", "Packs", "Shop", "Play" } do
+					local rect = trays[name]
+					local left = rect.x - rect.hitW / 2
+					expect((left - edge) * unit).toBeGreaterThanOrEqual(7.9)
+					expect(rect.hitW * unit).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+					expect(rect.hitH * unit).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+					expect(rect.hitW * rect.hitH).toBeLessThanOrEqual(trays.Play.hitW * trays.Play.hitH)
+					edge = rect.x + rect.hitW / 2
+				end
+				expect(centre.X - edge * unit).toBeGreaterThanOrEqual(7.9)
+			end
+			expect(MenuModel.trays(Vector2.new(1920, 1022)).Shop).toBeNil() -- while the shop is off
+		end
+	)
+
 	it("has a board for every mode", function()
 		for _, mode in MenuModel.MODES do
 			expect(MenuModel.BOARDS[mode.id]).never.toBeNil()

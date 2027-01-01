@@ -51,7 +51,7 @@ export type Entry = {
 	name: TextLabel?,
 	marks: number?,
 	shows: boolean?, -- there is something in it
-	hidden: boolean?, -- a wall is in front of their head
+	hidden: boolean?, -- their head is, or a wall is in front of it
 }
 export type Resolver = (userId: number) -> Model?
 
@@ -357,13 +357,15 @@ end
 -- Each frame, seen from `from`: a wall in front of a fighter's head hides everything over it. Roblox does that for its
 -- own tag, but not behind an unseen part (Transparency over 0.99), and most of the Backyard's cover is such a box under
 -- its art. The billboards are so many px high at any distance, so from far away they stood out over the wall.
+-- So does a head that is hidden itself: a body that turned into popcorn (#451), or whoever you look out of.
 function CardIcons.hideBehindWalls(entries: { [number]: Entry }, from: Vector3)
 	local sight = Fighters.sight()
 	for _, entry in entries do
 		local head = entry.gui.Adornee
 		local body = head and head.Parent
 		if head and head:IsA("BasePart") and body then
-			local hidden = Workspace:Raycast(from, head.Position - from, sight) ~= nil
+			local hidden = head.LocalTransparencyModifier >= 1
+				or Workspace:Raycast(from, head.Position - from, sight) ~= nil
 			if hidden ~= entry.hidden then
 				entry.hidden = hidden
 				showOver(entry, body:FindFirstChildOfClass("Humanoid"))

@@ -74,6 +74,17 @@ Rendered in Blender for this game from our own scene (#52), not from the pack or
 | 115995966141110 | `BonkDeck_Lunch_Capy1` |
 | 122734833509806 | `BonkDeck_Lunch_Capy2` |
 
+## Shop page images (not from the pack)
+
+Rendered in Blender for this game from our own scene (#451), not from the pack or any other source. Uploaded 2026-12-31 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Shop/ShopArt.luau` (`SHEETS`).
+
+| Image id | Name |
+| --- | --- |
+| 107903115245576 | `ShopRoomBack1` |
+| 90266596499765 | `ShopRoomBack2` |
+| 108152065221619 | `ShopRoomPieces1` |
+| 129552807768894 | `ShopRoomPieces2` |
+
 ## Original meshes (not from the pack)
 
 Modelled in Blender for this game from our own drawings, not from the pack or any other source (the picture references used while drawing were study only, HANDOFF rule 8). Uploaded as private Model assets, owned by the group 237084865. Flat vertex colours stored as sRGB, no textures.
@@ -108,6 +119,7 @@ Drawn (the trophies modelled in Blender) for this game (#25), not from the pack 
 | 118230790757295 | `4-spray-and-pray` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
 | 100322297543657 | `8-slippery` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
 | 115159368151136 | `bonk-deck-i25-bar-sheet` (#367, uploaded 2026-12-27, Decal 87166621389213): the bar's pack, grey pack, replay sign and tick |
+| 123191270892640 | `1-big-cheese-crown` (#451, uploaded 2026-12-31, Decal 131645554480451): the shop's cheese crown, sixteen moving pictures, used by `WinCrown.luau` |
 
 ## Card backgrounds (#111, original, not from the pack)
 

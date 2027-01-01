@@ -371,6 +371,22 @@ describe("CardIcons.hideBehindWalls", function()
 		expect(bot.look()).toEqual({ tag = Kinds.Viewer, marks = false })
 	end)
 
+	it(
+		"leaves nothing over a head that is hidden itself: a body that turned into popcorn, or whoever you look out of",
+		function()
+			for _, leads in { true, false } do
+				local bot = stand(leads, not leads)
+				local seen = { tag = if leads then Kinds.Subject else Kinds.Viewer, marks = true }
+				expect(bot.look()).toEqual(seen)
+				local head = bot.entry.gui.Adornee :: BasePart
+				head.LocalTransparencyModifier = 1
+				expect(bot.look()).toEqual({ tag = Kinds.None, marks = false })
+				head.LocalTransparencyModifier = 0 -- you watch somebody else now
+				expect(bot.look()).toEqual(seen)
+			end
+		end
+	)
+
 	it("hides the Leader's crown and gold name, and a watched fighter's cards, the same way", function()
 		local leader, other = stand(true), stand(false, true)
 		expect(leader.look()).toEqual({ tag = Kinds.Subject, marks = true })

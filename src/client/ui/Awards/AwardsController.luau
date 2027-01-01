@@ -19,6 +19,7 @@ local AwardsSounds = require(script.Parent.AwardsSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local Types = require(ReplicatedStorage.Shared.Types)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
+local WinCrown = require(script.Parent.WinCrown)
 
 local FREE_MOUSE = "AwardsFreeMouse"
 
@@ -43,6 +44,9 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	local s = AwardsScreen.new(playerGui, false)
 	s.openPack = PacksController.openInMatch
 	s.covered = PacksController.coversMatch
+	s.crownOf = function(id)
+		return WinCrown.of(Players:GetPlayerByUserId(id))
+	end
 	s.play = function(name)
 		Sfx.play(name)
 	end

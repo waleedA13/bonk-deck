@@ -7,7 +7,7 @@ local PacksArt = require(script.Parent.Parent.Packs.PacksArt)
 local SHEET = "rbxassetid://93281243363479"
 local CELL, PAD, SIZE = 341, 2, 336 -- a 1024 sheet, three icons a side
 
--- In sheet order, left to right, top to bottom. No button shows the Store's bag now.
+-- In sheet order, left to right, top to bottom. The Store's bag shows only while the shop is on (ShopModel.ON_HOME).
 local ORDER = { "Play", "Characters", "Cards", "Store", "Settings", "Home", "Back", "Locked", "Picked" }
 
 -- The mode cards' pictures: a second sheet, three square cells in a row, in MenuModel.MODES order. It was
@@ -18,7 +18,17 @@ local MODE_ORDER = { "CafeteriaClash", "WarmUp", "PracticeRange" }
 
 local MenuIcons = {}
 
-export type Name = "Play" | "Characters" | "Cards" | "Settings" | "Home" | "Back" | "Locked" | "Picked" | "Packs"
+export type Name =
+	"Play"
+	| "Characters"
+	| "Cards"
+	| "Store"
+	| "Settings"
+	| "Home"
+	| "Back"
+	| "Locked"
+	| "Picked"
+	| "Packs"
 
 -- A square, decorative icon in `parent`; the caller places and sizes it.
 function MenuIcons.add(parent: Instance, name: Name): ImageLabel
