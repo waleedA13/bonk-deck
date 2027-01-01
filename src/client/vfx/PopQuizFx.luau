@@ -33,7 +33,7 @@ PopQuizFx.Art = {
 	PopStar = { mesh = "", picture = PICTURE },
 } :: { [string]: MeshArt.Art }
 
-local BURSTS = 3 -- at once; the oldest makes room
+local BURSTS = 3 -- at once; a fourth is a normal knockout
 local HIPS = 3 -- studs from a body's root to the floor
 local BEHIND = 1.2 -- studs the star is behind the body's middle
 local CHEST = 3.95 -- studs
