@@ -1,10 +1,10 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
--- the pure modules say: the play moments of six cards (CardMomentLook) and what eight cards leave on a player for the
+-- the pure modules say: the play moments of six cards (CardMomentLook) and what eleven cards leave on a player for the
 -- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
---   * Your own view shows only what sits on your gun and your forearms and at the screen's edges; the big pieces are for
---     everyone else.
+--   * Your own view shows only what sits on your gun, your arms and the floor and at the screen's edges; the big pieces
+--     are for everyone else.
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
 -- Spec: tests/unit/client/vfx/CardPieceFx.spec.luau
 local GuiService = game:GetService("GuiService")
@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
@@ -184,6 +185,7 @@ end
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
 -- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
 local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local SQUARE_TOP = 0.25 -- studs: that much higher is its shoulder's flat top, for what lies on it
 local CAPE = 0.72 -- of the way out to a cape's hem: where it hangs behind the middle of the back
 local HAND = 0.5 -- half a skin's hand from corner to corner: what holds it is sized from there, on your own small arms too
 local function square(arm: BasePart, side: string): boolean
@@ -293,7 +295,8 @@ local function drawWorn(
 	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
 		size = Vector3.new(size.Z, size.Y, size.X)
 	end
-	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
+	local up = if piece.level and found.wide == SQUARE_SHOULDER then SQUARE_TOP else 0
+	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y + up, piece.z) * scale) + at, size, fade)
 end
 
 -- `faded`: how far the player's own body is hidden; a spectator's camera sits inside the one it watches.
@@ -346,7 +349,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	local armsFade = if armsPart then armsPart.LocalTransparencyModifier else 0
 	lastStep = now
 	local bots = Fighters.bots() -- once a frame, not once a wearer
-	local eye = camera.CFrame
+	local eye, small = camera.CFrame, camera.ViewportSize.Y < HudModel.PHONE_HEIGHT
 	for id, held in worn do
 		local player = Players:GetPlayerByUserId(id)
 		local character = if player then player.Character else bots[id]
@@ -372,6 +375,11 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
 				Sfx.play("BubblePop")
 			end
+			if cardId == "PaperPlateArmor" and humanoid then
+				CardWearLook.plates(look, humanoid.Health, now)
+			elseif cardId == "HotSpring" then
+				CardWearLook.soak(look, root.Position, if humanoid then humanoid.Health else 0, now, dt)
+			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
 			if not plays or (behind and not look.own) or cardId ~= newest then
@@ -380,18 +388,23 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			local pieces = CardWearLook.pieces(cardId, {
 				t = now - look.from,
 				did = now - look.did,
+				beat = look.beat,
 				run = look.run,
 				clock = now,
 				own = look.own,
 				calm = calm,
 				phone = phone or detail < 1,
+				small = small,
 				gun = weapon,
 				left = look.left,
 				by = look.by,
+				bath = look.bath,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
-				if look.own and piece.at ~= "gun" then
+				if piece.at == "body" or piece.at == "screen" then
+					draw(key, piece :: any, feet, scale, camera, if look.own then 0 else root.LocalTransparencyModifier)
+				elseif look.own and piece.at ~= "gun" then
 					if arms then
 						drawWorn(key, piece, arms, feet, scale, armsFade, places, eye.Position)
 					end
@@ -649,7 +662,8 @@ end
 function CardPieceFx.worked(id: number, cardId: string, now: number?)
 	local look = worn[id] and worn[id][cardId]
 	if look then
-		look.did = now or os.clock()
+		local at = now or os.clock()
+		look.beat, look.did = at - look.did, at
 	end
 end
 

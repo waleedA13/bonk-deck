@@ -39,6 +39,9 @@ PALETTE = {
     "teal_dark": "#1E8C82",   # darker underside of the teal
     "sniper_blue": "#3A9BE2",  # Noodle Sniper receiver and upper stock bar (#184): lifted off sky_dark so it
                                # reads on navy, still clearly darker than the table Sky
+    "mint": "#39EF91",        # Noodle Sniper mint skin (#270): foam and butt pad, well away from Curse green
+    "mint_dark": "#22C878",   # its grooves
+    "mint_rim": "#8DF5BC",    # its pale open end
 }
 
 
