@@ -74,6 +74,17 @@ Rendered in Blender for this game from our own scene (#52), not from the pack or
 | 115995966141110 | `BonkDeck_Lunch_Capy1` |
 | 122734833509806 | `BonkDeck_Lunch_Capy2` |
 
+## Shop page images (not from the pack)
+
+Rendered in Blender for this game from our own scene (#451), not from the pack or any other source. Uploaded 2026-12-31 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Shop/ShopArt.luau` (`SHEETS`).
+
+| Image id | Name |
+| --- | --- |
+| 107903115245576 | `ShopRoomBack1` |
+| 90266596499765 | `ShopRoomBack2` |
+| 108152065221619 | `ShopRoomPieces1` |
+| 129552807768894 | `ShopRoomPieces2` |
+
 ## Original meshes (not from the pack)
 
 Modelled in Blender for this game from our own drawings, not from the pack or any other source (the picture references used while drawing were study only, HANDOFF rule 8). Uploaded as private Model assets, owned by the group 237084865. Flat vertex colours stored as sRGB, no textures.
