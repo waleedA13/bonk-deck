@@ -45,7 +45,7 @@ ShopArt.TRAY = cell("pieces2", 420, 701, 343, 258, 0, 0, 3.089, 2.319)
 
 -- What flies out of each item in the show after a purchase: its own bits, nothing else, as nothing else was bought.
 ShopArt.BITS = table.freeze({
-	PopQuiz = { "kernel1", "kernel2", "kernel3", "kernel4", "kernel5" },
+	PopQuiz = { "kernel1", "kernel2", "kernel4", "kernel5" }, -- without the big one, which smiles
 	BigCheese = { "bitCheese" },
 	Toasted = { "bitToast" },
 }) :: { [string]: { string } }
