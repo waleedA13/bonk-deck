@@ -24,6 +24,17 @@ describe("ShopScene", function()
 	local parent: Frame
 	local scene: ShopScene.Scene
 
+	-- Which of Capy's pictures a player sees.
+	local function shows(pieces: { [any]: any }): { [any]: boolean }
+		local seen = {}
+		for key, p in pieces do
+			if p.image.Visible and p.image.ImageTransparency < 0.5 then
+				seen[key] = true
+			end
+		end
+		return seen
+	end
+
 	beforeEach(function()
 		parent = Instance.new("Frame")
 		scene = ShopScene.new(parent)
@@ -52,10 +63,10 @@ describe("ShopScene", function()
 
 	it("rings the counter bell first, and has every locker open and every item landed within a second", function()
 		ShopScene.step(scene, 0, true)
-		expect(scene.poses[1].image.Visible).toBe(true) -- his hand comes down
+		expect(shows(scene.poses)).toEqual({ [1] = true }) -- his hand comes down
 		expect(scene.ding.image.Visible).toBe(false)
 		ShopScene.step(scene, 0.1, true)
-		expect(scene.poses[2].image.Visible).toBe(true) -- and rests on the bell from here on
+		expect(shows(scene.poses)).toEqual({ [2] = true }) -- and rests on the bell from here on
 		expect(scene.ding.image.Visible).toBe(true)
 		ShopScene.step(scene, 1, true)
 		local early = {}
@@ -65,7 +76,7 @@ describe("ShopScene", function()
 			end
 		end
 		ShopScene.step(scene, 5, true)
-		expect(scene.poses[2].image.Visible).toBe(true)
+		expect(shows(scene.poses)).toEqual({ [2] = true })
 		expect(scene.ding.image.Visible).toBe(false)
 		for image, size in early do
 			expect(image.Size.X.Scale).toBeCloseTo(size.X.Scale, 2)
@@ -182,14 +193,36 @@ describe("ShopScene", function()
 			end
 		end)
 
+		it("never lets Capy blink: each of his pictures is drawn, all but see-through, before its turn", function()
+			ShopScene.step(scene, 0, true)
+			expect(scene.poses[2].image.Visible).toBe(true)
+			ShopScene.cheer(scene, "PopQuiz")
+			ShopScene.step(scene, 60, true, 0)
+			for _, fist in (scene.show :: ShopScene.Show).fists do
+				expect(fist.image.Visible).toBe(true)
+			end
+			for s = 0, ShopScene.DONE - 0.01, 0.02 do
+				ShopScene.step(scene, 60, true, s)
+				local capys = 0
+				for _, pieces: any in { scene.poses, (scene.show :: ShopScene.Show).fists } :: { any } do
+					for _ in pairs(shows(pieces)) do
+						capys += 1
+					end
+				end
+				expect(capys).toBe(1)
+			end
+		end)
+
 		it("has Capy punch the stamp in: it comes from his fist, and never ends as a speck", function()
 			ShopScene.cheer(scene, "PopQuiz")
 			local show = scene.show :: ShopScene.Show
 			ShopScene.step(scene, 60, true, 0.41)
 			local from = show.stamp.Position
-			expect(show.fists.fistLow.image.Visible or show.fists.fistMid.image.Visible).toBe(true)
+			local up = shows(show.fists)
+			expect(up.fistLow or up.fistMid).toBe(true)
+			expect(shows(scene.poses)).toEqual({})
 			ShopScene.step(scene, 60, true, 0.48)
-			expect(show.fists.fistHigh.image.Visible).toBe(true)
+			expect(shows(show.fists)).toEqual({ fistHigh = true })
 			expect(from.X.Scale).toBeGreaterThan(show.stamp.Position.X.Scale)
 			expect(from.Y.Scale).toBeLessThan(show.stamp.Position.Y.Scale)
 			for s = 0.4, 1.4, 0.02 do

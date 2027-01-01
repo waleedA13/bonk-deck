@@ -96,6 +96,9 @@ local STARS = { -- the orange one behind, then the yellow one
 }
 local ASIDE: Keys = { { 0.18, 0 }, { 0.3, 1 }, { 0.86, 1 }, { 0.97, 0 } } -- the stars make room for the stamp
 local STAMP: Keys = { { 0.4, 1.3 }, { 0.47, 0.93, 1 }, { 0.53, 1 }, { 0.9, 1 }, { 1, 0.85, 1 } } -- Capy punches it in
+-- A picture is missing for a frame or two the first time it is drawn: Capy's next ones are drawn like this before their
+-- turn, or he blinks.
+local WAITING = 0.99
 local FISTS: { { at: number, name: string, tall: number } } = {
 	{ at = 0.34, name = "fistLow", tall = 0.95 },
 	{ at = 0.38, name = "fistLow", tall = 1 },
@@ -444,11 +447,13 @@ function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 	local breath = 1 + 0.006 * sway(2.6, 0)
 	for i, p in scene.poses do
 		draw(p, 0, 0, 1, breath)
-		p.image.Visible = i == pose and fist == ""
+		p.image.Visible = i >= pose and fist == ""
+		p.image.ImageTransparency = if i == pose then 0 else WAITING
 	end
 	if show then
 		for name, p in show.fists do
-			draw(p, 0, 0, if name == fist then 1 + (1 - tall) * 0.6 else 0, tall * breath)
+			draw(p, 0, 0, 1 + (1 - tall) * 0.6, tall * breath)
+			p.image.ImageTransparency = if name == fist then 0 else WAITING
 		end
 	end
 	local rung = math.max(if show then now - LAND else t - HIT, 0)
