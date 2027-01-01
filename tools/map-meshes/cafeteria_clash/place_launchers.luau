@@ -9,6 +9,8 @@
 --   the launcher part stays the solid 2 x 3 x 2 box people bump into, now invisible: the jelly rests on its top;
 --   `Plate` rises 0.3 when it is ready, so it is a thick disc sunk into the floor and no gap shows under it;
 --   `Arm` turns round the x axis of its pivot, top backwards;
+--   the client looks for both once, the moment the launcher part arrives. With streaming on, loose children arrive a
+--   moment later, so each launcher sits in a Model of its own name that streams as one piece (Atomic);
 --   there is no `Jelly` child on purpose: without one the client puts the game's own jelly on top of the box.
 
 local ASSET_ID = 84319131959703 -- the uploaded cafeteria_map_launcher.glb
@@ -52,6 +54,7 @@ local function dress(part: BasePart, name: string)
 	part.Name = name
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+	part.CastShadow = false -- like the map's other dressing: a shadow draws every triangle once more
 	part.Material = Enum.Material.SmoothPlastic
 end
 
@@ -74,7 +77,8 @@ end
 type Built = { launcher: BasePart, at: CFrame, pieces: { BasePart } }
 local built: { Built } = {}
 for name, landing in LANDINGS do
-	local launcher = folder:FindFirstChild(name)
+	local found = folder:FindFirstChild(name)
+	local launcher = if found and found:IsA("Model") then found:FindFirstChild(name) else found
 	assert(launcher and launcher:IsA("BasePart"), `{name} is not a part in {folder:GetFullName()}`)
 	assert(launcher:HasTag("Interactive") and launcher:GetAttribute("Kind") == "FoodLauncher", `{name} is no launcher`)
 	-- On the floor under the launcher, facing (-Z) its landing spot.
@@ -104,33 +108,52 @@ for name, landing in LANDINGS do
 end
 
 -- Every piece is built: only now the old ones go, so an error above leaves the map as it was.
-for _, b in built do
-	b.launcher:ClearAllChildren()
-	b.launcher.Size = Vector3.new(2, 3, 2)
-	b.launcher.CFrame = b.at * CFrame.new(0, 1.5, 0)
-	b.launcher.Transparency = 1
-	for _, piece in b.pieces do
-		piece.Parent = b.launcher
-	end
-end
-source:Destroy()
-
--- Any other fidelity builds a collision shape that every client downloads. It only sticks on a part that has a parent:
--- set before that, it goes back to Default. The check afterwards makes sure it held.
-local function eachMesh(visit: (MeshPart) -> ())
+local function swap()
 	for _, b in built do
+		if b.launcher.Parent == folder then
+			local group = Instance.new("Model")
+			group.Name = b.launcher.Name
+			group.Parent = folder
+			b.launcher.Parent = group
+		end
+		local group = b.launcher.Parent :: Model
+		group.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		group.PrimaryPart = b.launcher
+		b.launcher:ClearAllChildren()
+		b.launcher.Size = Vector3.new(2, 3, 2)
+		b.launcher.CFrame = b.at * CFrame.new(0, 1.5, 0)
+		b.launcher.Transparency = 1
 		for _, piece in b.pieces do
+			piece.Parent = b.launcher
+			-- Any other fidelity builds a collision shape that every client downloads. It only sticks on a part that has
+			-- a parent: set before that, it goes back to Default.
 			if piece:IsA("MeshPart") then
-				visit(piece)
+				piece.CollisionFidelity = Enum.CollisionFidelity.Box
 			end
 		end
 	end
+	task.wait(0.5)
+	for _, b in built do
+		for _, piece in b.pieces do
+			assert(
+				not piece:IsA("MeshPart") or piece.CollisionFidelity == Enum.CollisionFidelity.Box,
+				`{piece:GetFullName()} did not keep Box collision`
+			)
+		end
+	end
 end
-eachMesh(function(part)
-	part.CollisionFidelity = Enum.CollisionFidelity.Box
-end)
-task.wait(0.5)
-eachMesh(function(part)
-	assert(part.CollisionFidelity == Enum.CollisionFidelity.Box, `{part:GetFullName()} did not keep Box collision`)
-end)
+
+-- One undo step in Studio, and an error puts everything back. Run through Studio's MCP server there is no recording to
+-- get: that has its own open, which makes the one undo step, but it keeps a half-done change after an error.
+local history = game:GetService("ChangeHistoryService")
+local recording = history:TryBeginRecording("Place the food launchers")
+local ok, err = pcall(swap)
+if recording then
+	history:FinishRecording(
+		recording,
+		if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel
+	)
+end
+source:Destroy()
+assert(ok, if recording then err else `{err}. The map is half changed: undo once in Studio`)
 return `placed {#built} launchers in {folder:GetFullName()}`

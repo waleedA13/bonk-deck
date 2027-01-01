@@ -97,7 +97,7 @@ def arm():
 def plate():
     """What you step on. White with a black rim: the part's pink shines through the white, and the game darkens it while
     the launcher reloads; black stays black.
-    When it is down its edge is still above the lamps' light pools, which lie 0.06 over the floor."""
+    When it is down its edge is still above the lamps' light pools, whose top lies 0.036 over the floor."""
     b = Build('CafeLauncherPlate')
     lathe2(b.piece('Plate'), 0, 0, [(PLATE_R, 0.0), (PLATE_R, PLATE_H - 0.06), (PLATE_R - 0.01, PLATE_H), (PLATE_R - 0.07, PLATE_H)], 32, ['White', 'Ink', 'Ink'],
            caps=(None, 'White'))
