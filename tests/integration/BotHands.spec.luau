@@ -21,7 +21,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 local afterAll = JestGlobals.afterAll
 
-local ME, PAL = -9301, -9302
+local ME, PAL, NEW = -9301, -9302, -9303
 local FIRST, LATER = Config.Hands.FirstDeal, Config.Hands.LaterDeal
 local FULL = Config.Match.MaxPlayers
 
@@ -38,6 +38,9 @@ local function fakePlayer(id: number, skin: string?): any
 	end
 	function fake.GetAttribute(_self: any, key: string): any
 		return attributes[key]
+	end
+	function fake.GetAttributes(_self: any): { [string]: any }
+		return attributes
 	end
 	function fake.GetNetworkPing(_self: any): number
 		return 0
@@ -121,8 +124,32 @@ local quiet: any = {
 	FireClient = function() end,
 	FireAllClients = function() end,
 }
-local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet, AimedCurse = quiet }, playerOf)
+-- Every HandState of the match with a card in it that its receiver doesn't hold: somebody else's hand.
+local leaks: { string } = {}
+local lastSent: { [number]: any } = {} -- the last HandState each player got
+local hands: any = {
+	FireClient = function(_self, to: any, payload: any)
+		lastSent[to.UserId] = payload
+		local own = HandService.handOf(to.UserId)
+		for _, cardId in payload.cards do
+			if own == nil or table.find(own.cards, cardId) == nil then
+				table.insert(leaks, `{cardId} to {to.UserId}`)
+			end
+		end
+		if payload.character and (own == nil or own.character ~= payload.character) then
+			table.insert(leaks, `{payload.character} to {to.UserId}`)
+		end
+	end,
+	FireAllClients = function()
+		table.insert(leaks, "a hand to everyone")
+	end,
+}
+local serviceDeps: any = HandService.defaults({ HandState = hands, CardPlayed = quiet, AimedCurse = quiet }, playerOf)
 local roundDeps: any = HandRounds.defaults(playerOf)
+local deckOf = roundDeps.deckOf
+roundDeps.deckOf = function(id: number): { string }
+	return if id == NEW then table.create(25, "Zoomies") else deckOf(id) -- a deck no bot can have
+end
 local draftDeps: any = table.clone(DraftService.Defaults)
 for _, deps in { serviceDeps, roundDeps } do
 	deps.enabled = function()
@@ -277,6 +304,66 @@ describe("BotService with hands on", function()
 		expect(#cardsOf(ME)).toBe(LATER)
 		expect(cardsOf(PAL)).toEqual(table.move(held, kept + 1, kept + LATER, 1, {}))
 		expect(characterOf(PAL)).toBe("PaperPlateArmor")
+	end)
+end)
+
+-- waleedA13, 2026-12-31: you never see another player's unused cards, only the ones they have played this round.
+describe("BotService with hands on keeps every hand private", function()
+	-- Every attribute that names a card in somebody's hand now. Every client can read attributes.
+	local function shown(): { string }
+		local list: { string } = {}
+		local held: { [string]: boolean } = {}
+		for id in inMatch() do
+			for _, cardId in cardsOf(id) do
+				held[cardId] = true
+			end
+			local character = characterOf(id)
+			if character then
+				held[character] = true
+			end
+		end
+		assert(next(held), "nobody holds a card")
+		local function read(from: any)
+			for name, value in from:GetAttributes() do
+				for cardId in held do
+					-- these two name the gun someone has out, which may be a copy of a weapon card still in a hand
+					local isGun = name == "Weapon" or name == "CardWeapon"
+					if not isGun and string.find(tostring(value), cardId, 1, true) then
+						table.insert(list, `{name} = {value}`)
+					end
+				end
+			end
+		end
+		read(workspace)
+		for _, player in players do
+			read(player)
+			read(player.Character or workspace)
+		end
+		for _, bot in BotService.list() do
+			read(bot.model or workspace)
+		end
+		return list
+	end
+
+	it("deals a new player in a bot's seat from their own deck, never that bot's hand", function()
+		local before = inMatch()
+		expect(press(fakePlayer(NEW), true)).toBe("Join")
+		nextPhase()
+		expect(HandService.handOf(NEW)).toBeNil()
+		expect(lastSent[NEW]).toBeNil()
+		expect(shown()).toEqual({}) -- the 3 new cards are out
+		nextPhase()
+		expect(RoundService.phase()).toBe("Round")
+		expect(#added(inMatch(), before)).toBe(1) -- the bot that made room
+		expect(lastSent[NEW].cards).toEqual(table.create(FIRST, "Zoomies"))
+	end)
+
+	it("puts no card of a hand in an attribute", function()
+		expect(shown()).toEqual({})
+	end)
+
+	it("sent nobody a card of somebody else's hand in all of this match", function()
+		expect(leaks).toEqual({})
 	end)
 end)
 

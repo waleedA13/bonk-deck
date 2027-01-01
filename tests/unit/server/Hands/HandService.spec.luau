@@ -66,6 +66,27 @@ local function lastState(): Types.HandStatePayload
 	return states[#states].payload
 end
 
+-- Every card `id` was sent as part of a hand so far, each once, sorted.
+local function seenBy(id: number): { string }
+	local seen: { [string]: boolean } = {}
+	for _, state in states do
+		if state.id == id then
+			for _, cardId in state.payload.cards do
+				seen[cardId] = true
+			end
+			if state.payload.character then
+				seen[state.payload.character] = true
+			end
+		end
+	end
+	local list = {}
+	for cardId in seen do
+		table.insert(list, cardId)
+	end
+	table.sort(list)
+	return list
+end
+
 -- What the client's request does, one second after the last one unless `same` (the same frame).
 local function ask(id: number, payload: any, same: boolean?): (boolean, string?)
 	if not same then
@@ -197,6 +218,20 @@ describe("HandService hands", function()
 			id = ME,
 			payload = { cards = { "BiggerMag", "Zoomies", "Zoomies" }, character = "HotSpring" },
 		})
+	end)
+
+	it("never sends anyone another player's hand, whatever happens in the round (waleedA13, 2026-12-31)", function()
+		HandService.give(ME, hand({ "Zoomies", "ButterFingers", "SauceTrail" }, "HotSpring"))
+		HandService.give(OTHER, hand({ "BiggerMag", "ThiccSkin" }, "PaperPlateArmor"))
+		expect((play(ME, "Zoomies"))).toBe(true)
+		expect((throw(ME, "ButterFingers", OTHER))).toBe(true)
+		expect((play(ME, "BiggerMag"))).toBe(false)
+		expect((play(OTHER, "ThiccSkin"))).toBe(true)
+		HandService.endRound()
+		HandService.clear()
+		expect(seenBy(ME)).toEqual({ "ButterFingers", "HotSpring", "SauceTrail", "Zoomies" })
+		expect(seenBy(OTHER)).toEqual({ "BiggerMag", "PaperPlateArmor", "ThiccSkin" })
+		expect(seenBy(THIRD)).toEqual({})
 	end)
 end)
 
@@ -741,6 +776,18 @@ describe("HandService.adopt (#22)", function()
 		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
 	end)
 
+	it("sends the leaver nothing of the bot's hand, in the menu or back in the match with their own", function()
+		HandService.give(ME, hand({ "ThiccSkin", "Zoomies", "BiggerMag" }, "HotSpring"))
+		HandService.adopt(ME, BOT)
+		HandService.forget(ME)
+		table.clear(states)
+		expect((play(BOT, "ThiccSkin"))).toBe(true)
+		expect(seenBy(ME)).toEqual({})
+		HandService.give(ME, hand({ "FastHands" }))
+		expect((play(BOT, "Zoomies"))).toBe(true)
+		expect(seenBy(ME)).toEqual({ "FastHands" })
+	end)
+
 	it("does nothing for someone with no hand", function()
 		HandService.adopt(ME, OTHER)
 		expect(#builds).toBe(0)
@@ -778,10 +825,12 @@ describe("HandService clearing up", function()
 end)
 
 describe("HandService.join", function()
-	it("tells a joining player, and only them, the cards already played this round", function()
+	it("tells a joining player, and only them, the cards already played this round, and no hand", function()
 		HandService.give(OTHER, hand({ "Zoomies", "BiggerMag" }))
 		play(OTHER, "Zoomies")
+		table.clear(states)
 		HandService.join(ME)
+		expect(states).toEqual({})
 		expect(toOne).toEqual({ { to = ME, payload = { playerId = OTHER, cardId = "Zoomies" } } })
 		HandService.endRound()
 		HandService.join(ME)
