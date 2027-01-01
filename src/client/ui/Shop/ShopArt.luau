@@ -4,12 +4,12 @@
 
 local ShopArt = {}
 
--- Not uploaded yet: until then the page shows only its wall, counter, names and buttons.
+-- Uploaded privately for the group (2026-12-31), 1024 x 1024 each.
 ShopArt.SHEETS = {
-	back1 = "",
-	back2 = "",
-	pieces1 = "",
-	pieces2 = "",
+	back1 = "rbxassetid://107903115245576",
+	back2 = "rbxassetid://90266596499765",
+	pieces1 = "rbxassetid://108152065221619",
+	pieces2 = "rbxassetid://129552807768894",
 } :: { [string]: string }
 
 export type Cell = { sheet: string, px: Vector2, size: Vector2, x: number, z: number, w: number, h: number }

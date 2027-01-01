@@ -31,7 +31,7 @@ local DING_TIME = 0.32
 local DOOR_AT = { 0.08, 0.08, 0.14, 0.2 } -- s each of ShopArt.DOORS starts to open
 local DOOR_TIME = 0.36
 local ITEM_AT: { [string]: number } = { PopQuiz = 0.15, BigCheese = 0.21, Toasted = 0.27 }
-local CALM: { [string]: number } = { PopQuiz = 4.5, BigCheese = 1.9, Toasted = 4.5 } -- how fast a jump dies down
+local CALM: { [string]: number } = { PopQuiz = 5.2, BigCheese = 1.9, Toasted = 6.5 } -- how fast a jump dies down
 local KERNEL_AT = 0.18
 local KERNELS = 5
 
