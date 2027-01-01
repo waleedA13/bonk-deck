@@ -111,6 +111,15 @@ describe("KnockoutLayout.card", function()
 		end
 	end)
 
+	it("has its place to itself on a phone: the watched player's cards wait until it is gone (#28)", function()
+		for _, safe in PHONES do
+			expect(SpectateRules.layout(safe, true).cardScale).toBe(0)
+		end
+		for _, safe in BIG do
+			expect(SpectateRules.layout(safe, true).cardScale).toBe(SpectateRules.layout(safe).cardScale) -- there the card leans clear of them
+		end
+	end)
+
 	it("ends where the timer does, so the kill feed beside it stays readable", function()
 		for _, safe in ALL do
 			local box = KnockoutLayout.card(safe)
