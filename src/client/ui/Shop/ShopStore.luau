@@ -38,17 +38,22 @@ function ShopStore.read(info: unknown): ShopModel.Product?
 	return { name = name, price = if sold and type(price) == "number" then price else nil }
 end
 
-function ShopStore.live(): Store
-	local player = Players.LocalPlayer
-	local passes: { [string]: number } = {}
+-- The passes an experience sells, by item id.
+function ShopStore.passes(universeId: number): { [string]: number }
+	local passes = {}
 	for _, item in ShopItems.List do
-		local passId = ShopItems.passId(item, game.GameId)
-		if passId then
+		local passId = ShopItems.passId(item, universeId)
+		if passId and not ShopModel.WAITS[item.id] then
 			passes[item.id] = passId
 		end
 	end
+	return passes
+end
+
+function ShopStore.live(): Store
+	local player = Players.LocalPlayer
 	return {
-		passes = passes,
+		passes = ShopStore.passes(game.GameId),
 		product = function(passId)
 			local ok, info = pcall(function()
 				return MarketplaceService:GetProductInfoAsync(passId, Enum.InfoType.GamePass)

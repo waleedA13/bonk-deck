@@ -4,21 +4,33 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
-local ShopStore = require(StarterPlayer.StarterPlayerScripts.Client.ui.Shop.ShopStore)
+local Shop = StarterPlayer.StarterPlayerScripts.Client.ui.Shop
+local ShopModel = require(Shop.ShopModel)
+local ShopStore = require(Shop.ShopStore)
+
+local TEST = Config.Experiences.TestUniverseId
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
-describe("ShopStore", function()
-	it("sells exactly the passes the shared list has for this experience", function()
-		local passes = ShopStore.live().passes
+describe("ShopStore.passes", function()
+	it("sells nothing that does nothing yet: an item waits until its effect is in the game", function()
 		for _, item in ShopItems.List do
-			expect(passes[item.id]).toBe(ShopItems.passId(item, game.GameId))
+			local pass = if ShopModel.WAITS[item.id] then nil else ShopItems.passId(item, TEST)
+			expect(ShopStore.passes(TEST)[item.id]).toBe(pass)
 		end
+		expect(ShopStore.live().passes).toEqual(ShopStore.passes(game.GameId))
 	end)
 
+	it("knows no pass in an experience that has none", function()
+		expect(ShopStore.passes(1)).toEqual({})
+	end)
+end)
+
+describe("ShopStore", function()
 	it("takes a price only from a pass that is for sale", function()
 		expect(ShopStore.read({ Name = "Pop Quiz", PriceInRobux = 49, IsForSale = true })).toEqual({
 			name = "Pop Quiz",

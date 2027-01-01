@@ -81,10 +81,9 @@ local function inkWord(label: TextLabel)
 	end
 end
 
-local function dress(button: TextButton, paint: UiStyle.Paint?, pressable: boolean)
+local function dress(button: TextButton, paint: UiStyle.Paint?)
 	UiKit.paint(button, paint or GREY);
 	(button:FindFirstChild("Slab") :: UIGradient).Enabled = paint ~= nil
-	button.Interactable = pressable
 end
 
 local function newLocker(
@@ -252,8 +251,8 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 	local left = if state == "Equipped" then 0.25 else 0.04
 	locker.word.Position = UDim2.fromScale(left, 0)
 	locker.word.Size = UDim2.fromScale(if priced then 0.4 else 0.96 - left, 1)
-	-- A button that waits stays one a gamepad can rest on; its press does nothing (ShopController).
-	dress(locker.buy.button, look.paint, state ~= "Soon")
+	-- A grey one stays a button: a gamepad rests on it to read the board, and its press asks for nothing (ShopController).
+	dress(locker.buy.button, look.paint)
 	local at = page.at
 	if at then
 		for i, item in ShopModel.ITEMS do

@@ -92,12 +92,13 @@ describe("ShopController", function()
 		MenuMotion.reduced = false
 	end)
 
-	it("shows SOON on every item while there are no passes, and no such button can be pressed", function()
+	it("shows SOON on every item while there are no passes; pressing one only puts it on the board", function()
 		start({})
 		for _, item in ShopModel.ITEMS do
 			expect(says(item.id)).toBe("SOON")
-			expect(shop.page.lockers[item.id].buy.button.Interactable).toBe(false)
+			expect(shop.page.lockers[item.id].buy.button.Interactable).toBe(true) -- a gamepad rests on it to read about it
 			ShopController.press(shop, item.id)
+			expect(shop.page.picked).toBe(item.id)
 		end
 		expect(prompted).toEqual({})
 	end)

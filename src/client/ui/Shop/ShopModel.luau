@@ -11,9 +11,16 @@ local MenuModel = require(script.Parent.Parent.MainMenu.MenuModel)
 
 local ShopModel = {}
 
--- The one switch. On, SHOP has a tray on the home screen and a page icon, beside PACKS. Off, the menu is what it was and
--- shows no shop.
-ShopModel.ON_HOME = false
+-- The one switch. On, SHOP has a tray on the home screen and a page icon, beside PACKS. Off, the menu shows no shop.
+ShopModel.ON_HOME = true
+
+-- SOON, whatever Roblox says: what these do isn't in the game yet, and nobody pays for nothing. The change that brings
+-- an item's effect takes its line out.
+ShopModel.WAITS = table.freeze({
+	PopQuiz = true,
+	BigCheese = true,
+	Toasted = true,
+}) :: { [string]: boolean }
 
 export type Item = {
 	id: Types.ShopItemId, -- as in the shared list (Shop.ShopItems); also its picture's name (ShopArt)
@@ -35,7 +42,7 @@ ShopModel.ITEMS = table.freeze({
 	table.freeze({
 		id = "Toasted",
 		name = "TOASTED",
-		line = "Your lobby face\nturns to toast",
+		line = "Toast on their\nBONKED BY card",
 	}),
 }) :: { Item }
 

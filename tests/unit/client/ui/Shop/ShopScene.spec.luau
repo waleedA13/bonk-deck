@@ -11,6 +11,8 @@ local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
 local ShopArt = require(Client.ui.Shop.ShopArt)
 local ShopModel = require(Client.ui.Shop.ShopModel)
 local ShopScene = require(Client.ui.Shop.ShopScene)
+local Sfx = require(Client.sfx.Sfx)
+local SoundManifest = require(Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -267,6 +269,30 @@ describe("ShopScene", function()
 				ShopScene.step(scene, 60, true, s)
 				expect(show.stamp.Visible).toBe(true)
 				expect(face.BackgroundTransparency).toBe(0)
+			end
+		end)
+
+		it("plays the purchase sound once, as the item jumps, with and without Reduced Motion", function()
+			local play = Sfx.play
+			local played: { string } = {}
+			(Sfx :: any).play = function(name: string)
+				table.insert(played, name)
+				return true
+			end
+			for i, reduced in { false, true } do
+				MenuMotion.reduced = reduced
+				ShopScene.cheer(scene, "PopQuiz")
+				ShopScene.step(scene, 60, true, 0.05)
+				expect(#played).toBe(i - 1)
+				for s = 0.07, 1.4, 0.1 do
+					ShopScene.step(scene, 60, true, s)
+				end
+				ShopScene.hush(scene)
+			end
+			(Sfx :: any).play = play
+			expect(played).toEqual({ "ShopBought", "ShopBought" })
+			for _, name in { "ShopBell", "ShopBought" } do -- a misspelled one is silent without an error
+				expect(SoundManifest.Sounds[name]).toBeDefined()
 			end
 		end)
 

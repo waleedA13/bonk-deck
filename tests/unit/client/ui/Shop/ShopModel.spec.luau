@@ -84,8 +84,8 @@ describe("ShopModel.ITEMS", function()
 		end
 	end)
 
-	it("keeps the shop off the home screen until the switch is turned", function()
-		expect(ShopModel.ON_HOME).toBe(false)
+	it("shows the shop on the home screen", function()
+		expect(ShopModel.ON_HOME).toBe(true)
 	end)
 end)
 

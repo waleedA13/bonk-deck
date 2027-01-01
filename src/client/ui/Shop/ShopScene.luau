@@ -144,6 +144,7 @@ export type Show = {
 	stamp: Frame,
 	grow: UIScale,
 	skip: RBXScriptConnection,
+	heard: boolean, -- its sound has started
 }
 
 export type Scene = {
@@ -419,6 +420,10 @@ end
 -- sways or jumps at a pick.
 function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 	local show = if s then scene.show else nil
+	if show and s and not show.heard and s >= LIFT[1][1] then
+		show.heard = true
+		Sfx.play("ShopBought") -- timed from the jump; a skip doesn't cut it
+	end
 	if show and s and MenuMotion.reduced then
 		show.stamp.Visible = true
 		fade(show.stamp, 1 - math.clamp(math.min((s - 0.32) / 0.15, (ShopScene.DONE - s) / 0.25), 0, 1))
@@ -567,6 +572,7 @@ function ShopScene.cheer(scene: Scene, id: string)
 				ShopScene.hush(scene)
 			end
 		end),
+		heard = false,
 	}
 	if MenuMotion.reduced then
 		for i, item in ShopModel.ITEMS do
