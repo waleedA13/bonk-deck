@@ -9,6 +9,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local Config = require(ReplicatedStorage.Shared.Config)
 local KnockoutRules = require(Client.ui.Knockouts.KnockoutRules)
+local KnockoutToast = require(Client.ui.Knockouts.KnockoutToast)
 local MomentSounds = require(Client.sfx.MomentSounds)
 local SoundManifest = require(Client.sfx.SoundManifest)
 
@@ -114,6 +115,7 @@ describe("MomentSounds", function()
 		expect(parts[2].delay).toBeCloseTo(0.01)
 		expect(parts[3].delay).toBeCloseTo(0.04)
 		expect(parts[4].delay).toBeCloseTo(0.22)
+		expect(KnockoutToast.POP + seconds("Toasted")).toBeLessThanOrEqual(KnockoutRules.TOAST_SOUND_SECONDS)
 	end)
 
 	it("pops the bought item up, hits as YOURS! lands, and the counter bell climbs after it (#451)", function()

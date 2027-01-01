@@ -237,12 +237,53 @@ describe("Knockouts.draw", function()
 	end)
 
 	it("never takes a tap away from the thumbstick or a button", function()
-		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
-		for _, item in frame:GetDescendants() do
-			if item:IsA("GuiObject") then
-				expect(`{item.Name} {item.Active}`).toBe(`{item.Name} false`)
+		for _, toast in { 0, -3 } do
+			local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol", toast = toast }
+			if toast == 0 then
+				show.toast = nil :: any
+			end
+			for _, item in Knockouts.draw(holder, show, PC):GetDescendants() do
+				if item:IsA("GuiObject") then
+					expect(`{item.Name} {item.Active}`).toBe(`{item.Name} false`)
+				end
 			end
 		end
+	end)
+
+	it("puts the one knocked out in the toast, and keeps the killer's name and gun where they were (#451)", function()
+		local you = (bots:FindFirstChildOfClass("Model") :: Model):Clone()
+		you:SetAttribute("BotId", -4);
+		(you:FindFirstChild("Head") :: BasePart).Color = Color3.new(1, 0, 0)
+		you.Parent = bots
+		for _, size in { PC, Vector2.new(419, 96), PHONE } do
+			local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol" }
+			local plain = Knockouts.draw(holder, show, size)
+			local toasted =
+				Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol", toast = -4 }, size)
+			for _, name in { "Name", "Words", "Tag", "Plate", "Gun", "Slab" } do
+				local was, now = plain:FindFirstChild(name) :: GuiObject, toasted:FindFirstChild(name) :: GuiObject
+				expect(now.Position).toEqual(was.Position)
+				expect(now.Size).toEqual(was.Size)
+			end
+			expect(text(toasted, "Name")).toBe("GravyGoblin")
+			local body = (toasted:FindFirstChild("Face1", true) :: Instance):FindFirstChild("Body") :: Instance
+			expect((body:FindFirstChild("Head", true) :: BasePart).Color).toEqual(Color3.new(1, 0, 0))
+			expect(toasted:FindFirstChild("You") ~= nil).toBe(size == PC)
+		end
+	end)
+
+	it("shows your own head in the toast although first person hides it (#451)", function()
+		local head = bots:FindFirstChild("Head", true) :: BasePart
+		head.LocalTransparencyModifier = 1
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -9 }, toast = -3 }, PC)
+		expect((frame:FindFirstChild("Head", true) :: BasePart).LocalTransparencyModifier).toBe(0)
+	end)
+
+	it("moves the toaster with the card (#451)", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, toast = -3 }, PC)
+		local slice = frame:FindFirstChild("Slice", true) :: GuiObject
+		Knockouts.animate(frame, PC, Vector2.new(400, 300))(0.05, 1)
+		expect(slice.Visible).toBe(false)
 	end)
 end)
 
@@ -364,6 +405,28 @@ describe("Knockouts.animate", function()
 	end)
 end)
 
+describe("Knockouts.dress (#451)", function()
+	local function toastOf(equipped: string?, kind: string, who: { number }): number?
+		local killer = Instance.new("Folder")
+		killer:SetAttribute("ShopKnockoutCard", equipped)
+		local show = { kind = kind :: any, who = who }
+		Knockouts.dress(show, 7, function(id)
+			return if id == 2 then killer else nil
+		end)
+		killer:Destroy()
+		return (show :: any).toast
+	end
+
+	it("toasts you only when the one who did it wears Toasted", function()
+		expect(toastOf("Toasted", "Card", { 2 })).toBe(7)
+		expect(toastOf(nil, "Card", { 2 })).toBeNil()
+		expect(toastOf("PopQuiz", "Card", { 2 })).toBeNil()
+		expect(toastOf("Toasted", "Card", { -3 })).toBeNil() -- a bot, or somebody who left
+		expect(toastOf("Toasted", "Card", {})).toBeNil() -- the storm
+		expect(toastOf("Toasted", "Bonk", { 2 })).toBeNil() -- your own pop-up
+	end)
+end)
+
 describe("Knockouts.ring (#28)", function()
 	local realPlay = Sfx.play
 	local heard: { string }
@@ -385,6 +448,12 @@ describe("Knockouts.ring (#28)", function()
 		expect(heard).toEqual({ "KnockedOut" })
 		expect(Knockouts.quietIn()).toBeGreaterThan(0)
 		expect(Knockouts.quietIn()).toBeLessThanOrEqual(KnockoutRules.CARD_SOUND_SECONDS)
+	end)
+
+	it("holds it back until the toaster's ding is over too (#451)", function()
+		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = { 2 }, toast = 7 })
+		expect(heard).toEqual({ "KnockedOut" }) -- the toaster's comes with the slice
+		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
 	end)
 
 	it("holds it back for the whole bell of a knockout you made", function()
