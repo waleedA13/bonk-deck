@@ -650,6 +650,8 @@ describe("PacksScreen.step", function()
 			screen.phase = "Waiting"
 			local down = plate(0)
 			expect(down == up).toBe(false)
+			PacksScreen.setPacks(screen, screen.packs) -- the answer brings the new count
+			expect(screen.vend.button.ImageRectOffset == down).toBe(true)
 			screen.phase = "Open"
 			for _, t in { 0, 0.03, 0.05, 0.1, 0.2 } do
 				expect(`{best}, {t} s: {plate(t) == down}`).toBe(`{best}, {t} s: true`)

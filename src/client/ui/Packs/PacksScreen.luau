@@ -1412,7 +1412,9 @@ function PacksScreen.setPacks(screen: Screen, packs: number?)
 	screen.packs = packs
 	screen.count.Text = if packs then `x{math.min(packs, 99)}` else ""
 	screen.vend.cell = if packs and packs > 0 then GOLD else NAVY -- gold only when there is something to open
-	PacksScreen.sink(screen.vend, false)
+	if screen.phase == "Idle" then -- else `draw` holds it
+		PacksScreen.sink(screen.vend, false)
+	end
 end
 
 function PacksScreen.setReducedMotion(screen: Screen, reduced: boolean)
