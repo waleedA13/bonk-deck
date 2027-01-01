@@ -103,6 +103,16 @@ describe("ShopController", function()
 		expect(prompted).toEqual({})
 	end)
 
+	it("moves a locker's tag on a press, never the unseen button under the pointer (#28)", function()
+		start({})
+		for _, item in ShopModel.ITEMS do
+			local locker = shop.page.lockers[item.id]
+			expect(locker.view:FindFirstChildOfClass("UIScale")).toBeNil()
+			expect(locker.tag:FindFirstChildOfClass("UIScale")).never.toBeNil()
+			expect(locker.tag.AnchorPoint).toEqual(Vector2.new(0.5, 0.5)) -- it pops from its middle
+		end
+	end)
+
 	it("shows SOON on every item whose pass isn't for sale: no price, and a press opens no window", function()
 		local passes: { [string]: number } = {}
 		for i, item in ShopModel.ITEMS do
