@@ -18,6 +18,7 @@ KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its seco
 -- s until your last knockout's own sounds are over (#28): the round nearly always ends on one, and its end waits.
 KnockoutRules.BELL_SOUND_SECONDS = 1.35 -- the bell (1.2) and the longest sting (0.95, after its delay)
 KnockoutRules.CARD_SOUND_SECONDS = 0.85 -- when you are the one who is out: the tray's last bounce (0.65 s), and a breath
+KnockoutRules.TOAST_SOUND_SECONDS = 1.15 -- the card's with Toasted (#451): the toaster's ding ends last
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
@@ -32,6 +33,7 @@ export type Show = {
 	who: { number }, -- pop-up: who you knocked out, newest first; card: who did it, empty when nobody did
 	weaponId: string?,
 	streak: number?, -- how many in a row, from 2; a double can have it too
+	toast: number?, -- card: who looks out of the toast, when the one who did it wears Toasted (#451)
 }
 export type State = {
 	heads: { [number]: boolean }, -- victim -> whether your last hit on them was a headshot
