@@ -94,7 +94,7 @@ describe("MomentSounds", function()
 		expect(seconds("KnockedOut")).toBeLessThanOrEqual(KnockoutRules.CARD_SOUND_SECONDS)
 	end)
 
-	it("rings the shop's bell twice, the second ding higher, unlike the knockout bell (#451)", function()
+	it("rings the shop's bell twice, the second ding higher (#451)", function()
 		local parts = SoundManifest.parts(MomentSounds.ShopBell)
 		expect(parts[2].delay).toBeCloseTo(0.15)
 		expect(parts[1].maxLength or math.huge).toBeLessThan(0.15) -- stopped before the second one, not under it
