@@ -215,11 +215,11 @@ local function portrait(
 			item:IsA("LuaSourceContainer")
 			or item:IsA("ForceField")
 			or item:IsA("Sound")
-			or (heads == FACE_VIEW and BODY[item.Name])
+			or (heads <= FACE_VIEW and BODY[item.Name])
 		then
 			item:Destroy()
 		elseif item:IsA("BasePart") or item:IsA("Decal") then
-			(item :: any).LocalTransparencyModifier = 0 -- popcorn (#451) or a camera may hide the body itself
+			(item :: any).LocalTransparencyModifier = 0 -- first person hides your own head, and you can be in the toast
 		end
 	end
 	local head = copy:FindFirstChild("Head") :: BasePart
