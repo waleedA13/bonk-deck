@@ -6,7 +6,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
-local Shop = StarterPlayer.StarterPlayerScripts.Client.ui.Shop
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local PopQuizFx = require(Client.vfx.PopQuizFx)
+local Shop = Client.ui.Shop
 local ShopModel = require(Shop.ShopModel)
 local ShopStore = require(Shop.ShopStore)
 
@@ -23,6 +25,22 @@ describe("ShopStore.passes", function()
 			expect(ShopStore.passes(TEST)[item.id]).toBe(pass)
 		end
 		expect(ShopStore.live().passes).toEqual(ShopStore.passes(game.GameId))
+	end)
+
+	it("keeps Pop Quiz at SOON until its models are uploaded, and Toasted until its card is in the game", function()
+		local popcorn = true
+		for _, art in PopQuizFx.Art do
+			popcorn = popcorn and art.mesh ~= "" and art.picture ~= ""
+		end
+		local passes = ShopStore.passes(TEST)
+		if not popcorn then
+			expect(passes.PopQuiz).toBeNil()
+			expect(ShopModel.state({ passId = passes.PopQuiz } :: any)).toBe("Soon")
+		end
+		if not Client.ui.Knockouts:FindFirstChild("KnockoutToast") then
+			expect(passes.Toasted).toBeNil()
+			expect(ShopModel.state({ passId = passes.Toasted } :: any)).toBe("Soon")
+		end
 	end)
 
 	it("knows no pass in an experience that has none", function()
