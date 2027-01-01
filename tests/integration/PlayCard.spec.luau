@@ -375,6 +375,9 @@ describe("HandService.defaults", function()
 			expect(`{s.name} to {if s.to == owner then "owner" else s.to}`).toBe(
 				if s.name == "HandState" then "HandState to owner" else "CardPlayed to everyone"
 			)
+			if s.name == "CardPlayed" then
+				expect(s.payload).toEqual({ playerId = ID, cardId = "Zoomies" })
+			end
 		end
 		-- nobody has won a round yet, so nobody is behind: the real loop's answer (#205)
 		HandService.give(ID, { deck = {}, pile = {}, cards = { "UnderdogArc", "BiggerMag" }, character = nil })
