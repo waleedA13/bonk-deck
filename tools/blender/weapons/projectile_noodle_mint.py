@@ -20,4 +20,5 @@ def build():
     finally:
         wl.Builder = plain
     ob.name = ob.data.name = NAME
+    ob.data.materials[0].name = NAME + "_VertexColour"
     return ob, meta

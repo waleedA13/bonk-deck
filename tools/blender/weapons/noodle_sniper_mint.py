@@ -73,7 +73,6 @@ def cap(b, axis, half_angle, grow, n, rings, colour):
          @ turn)
     edge = math.radians(half_angle)
     stations = [(math.cos(edge * i / rings), math.sin(edge * i / rings)) for i in range(rings + 1)]
-    stations[0] = (1.0, 0.0)
     b.lathe(stations + [(math.cos(edge), 0.0)], n, colour, mat=m)
 
 
@@ -121,7 +120,7 @@ def build():
     b.prism([(0.96, BZ - 0.84), (1.10, BZ - 0.80), (1.18, BZ - 0.68), (1.18, BZ + 0.30), (1.10, BZ + 0.40),
              (0.96, BZ + 0.42)], 0.34, 0.08, "mint")
     # collar where the tube goes into the receiver
-    b.lathe([(-1.16, 0.0), (-1.16, 0.40), (-1.12, 0.45), (-0.88, 0.45), (-0.86, 0.0)], 10, "sky_deep",
+    b.lathe([(-1.16, 0.0), (-1.16, 0.39), (-1.12, 0.43), (-0.88, 0.43), (-0.86, 0.0)], 10, "sky_deep",
             mat=Matrix.Translation((0, 0, BZ)))
     # scope on tall mounts: a white tube that widens into the ring round the eye
     axis = Matrix.Translation((0, 0, SZ))
@@ -133,7 +132,7 @@ def build():
         b.prism([(y - 0.14, BZ + 0.30), (y + 0.14, BZ + 0.30), (y + 0.08, SZ - 0.10), (y - 0.08, SZ - 0.10)],
                 0.11, 0.035, "sky_deep")
     # the eye: a white bulge, a big pupil with a glint, and a slanted lid
-    cap(b, (0, -1, 0), 88, 1.0, SIDES, 3, "white")
+    cap(b, (0, -1, 0), 95, 1.0, SIDES, 3, "white")    # past 90, so its edge sits inside the scope
     cap(b, (0.10, -1, -0.16), 28, 1.015, 12, 2, "ink")
     cap(b, (0.26, -1, 0.06), 8.5, 1.035, 6, 1, "white")
     lid(b, 360 / SIDES, 62, 1.235, SIDES // 2, 3, BODY)
