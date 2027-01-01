@@ -96,16 +96,16 @@ local WORDS = table.freeze({
 local AwardsScreen = {}
 AwardsScreen.__index = AwardsScreen
 
--- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL). All sixteen are the calm pose for now, so nothing moves
--- until a moving sheet takes its place. One left empty shows an emoji. The winner wears Mvp, so that crown has no foot.
+-- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL): one loop, the first is its calm pose. One left empty
+-- shows an emoji. The winner wears Mvp, so that crown has no foot.
 AwardsScreen.Images = {
-	Mvp = "rbxassetid://79059991071986",
-	MostBonked = "rbxassetid://131958084404305",
-	CardGoblin = "rbxassetid://70842551451743",
-	BonkMachine = "rbxassetid://106833935556746",
-	StormSnack = "rbxassetid://134711025473130",
-	SprayAndPray = "rbxassetid://100391546171305",
-	Slippery = "rbxassetid://99247570953297",
+	Mvp = "rbxassetid://76433618165451",
+	MostBonked = "rbxassetid://87142780390542",
+	CardGoblin = "rbxassetid://112110712950982",
+	BonkMachine = "rbxassetid://140668012998090",
+	StormSnack = "rbxassetid://92019222645053",
+	SprayAndPray = "rbxassetid://118230790757295",
+	Slippery = "rbxassetid://100322297543657",
 } :: { [string]: string }
 
 -- The screen's own pictures (rbxassetid). The white and grey ones take their colour from the code.
