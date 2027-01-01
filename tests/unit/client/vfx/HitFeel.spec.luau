@@ -191,6 +191,15 @@ describe("HitFeel.plan", function()
 		local taken = HitFeel.plan(hit(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
 		expect(taken.volume).toBe(HitFeel.OTHER_VOLUME)
 	end)
+
+	it("is heard when it shows or is about you, and never behind the menu (#28)", function()
+		local mine = HitFeel.plan(hit(ME, 2, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local others = HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		expect(HitFeel.heard(others, true, true)).toBe(true)
+		expect(HitFeel.heard(others, false, true)).toBe(false)
+		expect(HitFeel.heard(mine, false, true)).toBe(true)
+		expect(HitFeel.heard(others, true, false)).toBe(false)
+	end)
 end)
 
 -- #115: a headshot (`headshot = true` from the server, #114) gets its own X colour, sparks, number and sound.
