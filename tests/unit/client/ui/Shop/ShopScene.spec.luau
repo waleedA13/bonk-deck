@@ -33,6 +33,7 @@ describe("ShopScene", function()
 		ShopScene.run(scene, false)
 		parent:Destroy()
 		MenuMotion.reduced = false
+		Sfx.stop() -- a show that played left its sound folder where the next spec file looks for its own
 	end)
 
 	it("starts with every locker shut and ends with every locker open", function()
@@ -239,6 +240,16 @@ describe("ShopScene", function()
 			end
 		end)
 
+		it("leaves the big smiling kernel in its locker while the loose ones fly", function()
+			ShopScene.cheer(scene, "PopQuiz")
+			for s = 0.1, 0.9, 0.1 do
+				ShopScene.step(scene, 60, true, s)
+				for _, p in scene.kernels do
+					expect(p.image.Visible).toBe(p.image.Name == "kernel3")
+				end
+			end
+		end)
+
 		it("lands without a jump: its last frame is the resting picture", function()
 			ShopScene.cheer(scene, "PopQuiz")
 			ShopScene.step(scene, 60, true, ShopScene.DONE)
@@ -328,8 +339,8 @@ describe("ShopScene", function()
 		-- The room itself stays where the layout wants it.
 		local left = scene.window.Position.X.Offset + scene.stage.Position.X.Offset
 		local top = scene.window.Position.Y.Offset + scene.stage.Position.Y.Offset
-		expect(left).toBeCloseTo(at.origin.X - 15 * at.unit, 0)
-		expect(top).toBeCloseTo(at.origin.Y - 13 * at.unit, 0)
+		expect(math.abs(left - (at.origin.X - 15 * at.unit))).toBeLessThan(1) -- an offset holds whole pixels only
+		expect(math.abs(top - (at.origin.Y - 13 * at.unit))).toBeLessThan(1)
 	end)
 
 	it("has a picture for each item, and every picture lies on its sheet", function()

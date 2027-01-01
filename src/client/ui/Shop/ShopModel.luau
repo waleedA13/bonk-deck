@@ -58,7 +58,7 @@ export type Facts = {
 	owned: Types.ShopOwnership?,
 	worn: boolean?,
 	failed: boolean?, -- Roblox couldn't say the price, or open its window
-	asking: boolean?, -- Roblox's own purchase window is up
+	asking: number?, -- when Roblox's own purchase window was asked for (os.clock), until it closes
 	cancelled: boolean?, -- it closed without a purchase, a moment ago
 	bought: boolean?, -- it closed with one; the server hasn't said so yet
 	checked: boolean?, -- and it is asking Roblox, or has asked

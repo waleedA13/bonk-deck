@@ -61,9 +61,11 @@ local function setCombat(on: boolean)
 	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
 end
 
--- Settings, the pack screen (#111) or Roblox's purchase window is open over the menu.
+-- Settings, the pack screen (#111) or, on the shop page, Roblox's purchase window is open over the menu.
 local function covered(): boolean
-	return SettingsController.isOpen() or PacksController.isOpen() or (shop ~= nil and ShopController.asking(shop))
+	return SettingsController.isOpen()
+		or PacksController.isOpen()
+		or (shop ~= nil and shop.page.shown and ShopController.asking(shop))
 end
 
 local function selectForGamepad(m: MainMenu.Menu)

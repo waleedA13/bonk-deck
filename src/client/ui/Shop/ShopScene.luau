@@ -481,7 +481,8 @@ function ShopScene.step(scene: Scene, t: number, still: boolean, s: number?)
 		local left = (1 - u) ^ 3
 		local dx, dz = (bucket.x - p.cell.x) * left, (bucket.z - p.cell.z) * left
 		local size = math.min(1, u * 2)
-		if show and scene.bought == "PopQuiz" then -- gone as the bucket jumps, back once it has landed
+		if show and scene.bought == "PopQuiz" and table.find(ShopArt.BITS.PopQuiz, p.image.Name) then
+			-- The ones that fly are gone as the bucket jumps, and back once it has landed.
 			size = if now < 1 then math.max(0, 1 - now / 0.05) else along(REGROW, now - 0.02 * i)
 		end
 		draw(

@@ -36,7 +36,7 @@ describe("ShopModel.state", function()
 
 	it("shows what is owned whatever Roblox says about the price", function()
 		expect(state({ passId = 1, owned = "Owned", failed = true })).toBe("Equip")
-		expect(state({ passId = 1, owned = "Owned", worn = true, asking = true })).toBe("Equipped")
+		expect(state({ passId = 1, owned = "Owned", worn = true, asking = 0 })).toBe("Equipped")
 		expect(state({ owned = "Owned" })).toBe("Equip") -- a pass taken off the list later stays usable
 	end)
 
@@ -49,7 +49,7 @@ describe("ShopModel.state", function()
 			end
 			return state(all)
 		end
-		expect(with({ asking = true })).toBe("Loading")
+		expect(with({ asking = 0 })).toBe("Loading")
 		expect(with({ cancelled = true })).toBe("Cancelled")
 		expect(with({ bought = true })).toBe("Bought") -- paid: never BUY again, even before the server knows
 		expect(with({ bought = true, failed = true })).toBe("Bought")

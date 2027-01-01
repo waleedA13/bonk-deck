@@ -118,6 +118,20 @@ describe("ShopController", function()
 		expect(worn).toEqual({})
 	end)
 
+	it("asks for one window at a time, and gets over one that Roblox never said was closed", function()
+		products[12] = { name = "Big Cheese", price = 39 }
+		start({ PopQuiz = 11, BigCheese = 12 })
+		ShopController.press(shop, "PopQuiz")
+		ShopController.press(shop, "BigCheese") -- before the first window is up
+		expect(prompted).toEqual({ 11 })
+		expect(says("BigCheese")).toBe("BUY")
+		shop.facts.PopQuiz.asking = os.clock() - 60
+		ShopController.press(shop, "BigCheese") -- a press only gets here when no window is up
+		expect(prompted).toEqual({ 11, 12 })
+		expect(says("PopQuiz")).toBe("BUY")
+		expect(says("BigCheese")).toBe("LOADING")
+	end)
+
 	it("gives nothing by itself: a bought item waits for the server's word", function()
 		start({ PopQuiz = 11 })
 		ShopController.press(shop, "PopQuiz")

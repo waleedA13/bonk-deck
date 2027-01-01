@@ -3,7 +3,9 @@
 -- It only ever asks. Roblox sells, the server decides who owns and wears what, and every button waits for their word.
 -- Spec: tests/unit/client/ui/Shop/ShopController.spec.luau
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -16,6 +18,8 @@ local ShopStore = require(script.Parent.ShopStore)
 local ShopController = {}
 
 local CANCELLED_SECONDS = 1.6 -- how long a button says CANCELLED before it is BUY again
+local WINDOW_SECONDS = 3 -- Roblox's window is up by then, and no press gets past it
+local FOCUS_SECONDS = 0.5 -- Roblox's window has gone by then
 
 export type Shop = {
 	page: ShopPage.Page,
@@ -66,6 +70,17 @@ local function load(shop: Shop, facts: ShopModel.Facts)
 	end)
 end
 
+-- Roblox's window can take a gamepad's selection with it: back to the item it was about.
+local function refocus(shop: Shop, id: string)
+	if
+		shop.page.shown
+		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		and not GuiService.SelectedObject
+	then
+		GuiService.SelectedObject = shop.page.lockers[id].buy.button
+	end
+end
+
 function ShopController.start(body: Frame, parts: MenuPages.Parts, store: ShopStore.Store): Shop
 	local shop: Shop
 	local page = ShopPage.new(body, parts, function(id)
@@ -79,8 +94,9 @@ function ShopController.start(body: Frame, parts: MenuPages.Parts, store: ShopSt
 	shop.stop = store.follow(function(state)
 		hear(shop, state)
 	end, function(passId, bought)
-		for _, entry in facts do
+		for id, entry in facts do
 			if entry.passId == passId then
+				task.delay(FOCUS_SECONDS, refocus, shop, id)
 				if bought and (entry.asking or entry.owned ~= "Owned") then -- not a second word about the same purchase
 					entry.bought, entry.checked = true, entry.owned == "Unknown"
 				end
@@ -120,14 +136,19 @@ function ShopController.asking(shop: Shop): boolean
 end
 
 function ShopController.press(shop: Shop, id: string)
+	for _, entry in shop.facts do
+		if entry.asking and os.clock() - entry.asking > WINDOW_SECONDS then
+			entry.asking = nil -- Roblox never told us that it closed
+		end
+	end
 	local facts = shop.facts[id]
 	local state = ShopModel.state(facts)
 	ShopScene.hush(shop.page.scene)
 	ShopPage.pick(shop.page, id) -- nobody pays while the board speaks of another item
-	if (state == "Buy" or state == "Cancelled") and facts.passId then
+	if (state == "Buy" or state == "Cancelled") and facts.passId and not ShopController.asking(shop) then
 		facts.cancelled = nil
-		facts.asking = shop.store.prompt(facts.passId)
-		facts.failed = not facts.asking
+		facts.asking = if shop.store.prompt(facts.passId) then os.clock() else nil
+		facts.failed = facts.asking == nil
 	elseif state == "Failed" then
 		facts.failed = nil
 		load(shop, facts)
