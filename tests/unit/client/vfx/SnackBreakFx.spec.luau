@@ -118,6 +118,23 @@ afterEach(function()
 	table.clear(made)
 end)
 
+-- An uploaded model's face looks along -Z: the upload turns the file half round.
+it("shows its face, not its plain back, beside somebody and on your own screen", function()
+	for _, mine in { false, true } do
+		local who = body(A, SPOT, 40)
+		local id = if mine then A else nil
+		frame(0, id)
+		heal(who, 1.5)
+		frame(1, id)
+		frame(1.45, id)
+		local biscuit = (if mine then shown(screen) else world()).Biscuit
+		local toYou = if mine then Vector3.zAxis else (EYE - biscuit.Position).Unit -- your own one's camera looks along -Z
+		expect(biscuit.CFrame.LookVector:Dot(toYou)).toBeGreaterThan(0.9)
+		who:Destroy()
+		frame(1.6)
+	end
+end)
+
 describe("SnackBreakFx, somebody else", function()
 	it("shows a biscuit beside their free arm, then a bitten one with a heart, in time with their health", function()
 		local other = body(A, SPOT, 40)

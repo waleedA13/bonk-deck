@@ -127,6 +127,7 @@ local function draw(
 			* tilt
 			* CFrame.Angles(0, 0, math.rad(turn))
 			* CFrame.new((MIDDLE[name] or Vector3.zero) * size)
+			* MeshArt.TURN
 		part.Transparency = piece.fade
 	end
 	for name, part in parts do
