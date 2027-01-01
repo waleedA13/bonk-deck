@@ -126,8 +126,10 @@ local quiet: any = {
 }
 -- Every HandState of the match with a card in it that its receiver doesn't hold: somebody else's hand.
 local leaks: { string } = {}
+local lastSent: { [number]: any } = {} -- the last HandState each player got
 local hands: any = {
 	FireClient = function(_self, to: any, payload: any)
+		lastSent[to.UserId] = payload
 		local own = HandService.handOf(to.UserId)
 		for _, cardId in payload.cards do
 			if own == nil or table.find(own.cards, cardId) == nil then
@@ -307,19 +309,9 @@ end)
 
 -- waleedA13, 2026-12-31: you never see another player's unused cards, only the ones they have played this round.
 describe("BotService with hands on keeps every hand private", function()
-	it("deals a new player in a bot's seat from their own deck, never that bot's hand", function()
-		local before = inMatch()
-		expect(press(fakePlayer(NEW), true)).toBe("Join")
-		nextPhase()
-		expect(HandService.handOf(NEW)).toBeNil()
-		nextPhase()
-		expect(RoundService.phase()).toBe("Round")
-		expect(#added(inMatch(), before)).toBe(1) -- the bot that made room
-		expect(cardsOf(NEW)).toEqual(table.create(FIRST, "Zoomies"))
-	end)
-
-	it("puts no card of a hand in an attribute, which every client can read", function()
-		local shown: { string } = {}
+	-- Every attribute that names a card in somebody's hand now. Every client can read attributes.
+	local function shown(): { string }
+		local list: { string } = {}
 		local held: { [string]: boolean } = {}
 		for id in inMatch() do
 			for _, cardId in cardsOf(id) do
@@ -330,14 +322,14 @@ describe("BotService with hands on keeps every hand private", function()
 				held[character] = true
 			end
 		end
-		expect(held.Zoomies).toBe(true) -- NEW's
+		assert(next(held), "nobody holds a card")
 		local function read(from: any)
 			for name, value in from:GetAttributes() do
 				for cardId in held do
 					-- these two name the gun someone has out, which may be a copy of a weapon card still in a hand
 					local isGun = name == "Weapon" or name == "CardWeapon"
 					if not isGun and string.find(tostring(value), cardId, 1, true) then
-						table.insert(shown, `{name} = {value}`)
+						table.insert(list, `{name} = {value}`)
 					end
 				end
 			end
@@ -345,12 +337,29 @@ describe("BotService with hands on keeps every hand private", function()
 		read(workspace)
 		for _, player in players do
 			read(player)
-			read(player.Character)
+			read(player.Character or workspace)
 		end
 		for _, bot in BotService.list() do
-			read(bot.model)
+			read(bot.model or workspace)
 		end
-		expect(shown).toEqual({})
+		return list
+	end
+
+	it("deals a new player in a bot's seat from their own deck, never that bot's hand", function()
+		local before = inMatch()
+		expect(press(fakePlayer(NEW), true)).toBe("Join")
+		nextPhase()
+		expect(HandService.handOf(NEW)).toBeNil()
+		expect(lastSent[NEW]).toBeNil()
+		expect(shown()).toEqual({}) -- the 3 new cards are out
+		nextPhase()
+		expect(RoundService.phase()).toBe("Round")
+		expect(#added(inMatch(), before)).toBe(1) -- the bot that made room
+		expect(lastSent[NEW].cards).toEqual(table.create(FIRST, "Zoomies"))
+	end)
+
+	it("puts no card of a hand in an attribute", function()
+		expect(shown()).toEqual({})
 	end)
 
 	it("sent nobody a card of somebody else's hand in all of this match", function()
