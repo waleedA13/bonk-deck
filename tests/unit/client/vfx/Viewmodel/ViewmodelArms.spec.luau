@@ -224,9 +224,9 @@ describe("ViewmodelArms.build", function()
 
 	it("keeps the left arm off the Noodle Sniper's bare foam (#199)", function()
 		-- The bare foam in front of the receiver, from the model (tools/blender/weapons/noodle_sniper.py): the tube's
-		-- height over the grip, its radius, and how far ahead it starts and ends (its slight droop is left out).
+		-- height over the grip, its radius, and how far ahead it starts and ends (its mouth flares wider past -3.28).
 		-- This checks touching only; whether the noodle shows in first person is a look, checked in Studio.
-		local HEIGHT, RADIUS, FROM, TO = 0.77, 0.31, -2, -4.15
+		local HEIGHT, RADIUS, FROM, TO = 0.77, 0.31, -2, -3.7
 		-- The stock R15 grip, turned as on a real hand: this file's own grips aren't, so their arm would run up, not back.
 		local rig = character()
 		child(child(rig, "LeftHand"), "LeftGripAttachment"):Destroy()
