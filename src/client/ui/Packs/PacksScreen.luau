@@ -147,7 +147,12 @@ export type Callbacks = {
 	click: (() -> ())?, -- X or DONE took a press
 }
 
-type Plate = { button: ImageButton, word: TextLabel, cell: number }
+type Plate = {
+	button: ImageButton,
+	word: TextLabel,
+	cell: number,
+	wordY: number?, -- a word that stays at this height: the vote's seconds, over VOTE
+}
 
 type Slot = {
 	back: ImageLabel,
@@ -313,9 +318,10 @@ local function emblem(name: string, parent: Instance, k: number, z: number): Ima
 	return image
 end
 
-local function sink(made: Plate, down: boolean)
+-- Public for the spec: a script can't set GuiState.
+function PacksScreen.sink(made: Plate, down: boolean)
 	setCell(made.button, PacksArt.PlateCell, 2, made.cell + (if down then 1 else 0))
-	made.word.Position = UDim2.fromScale(0.5, if down then 0.5 else 0.42)
+	made.word.Position = UDim2.fromScale(0.5, made.wordY or (if down then 0.5 else 0.42))
 end
 
 -- A slanted plate with a word on it: gold for the main press, navy for the rest. It sinks while held.
@@ -342,9 +348,11 @@ local function plate(
 	local made: Plate = { button = button, word = word, cell = cell }
 	button.Activated:Connect(onPress)
 	button:GetPropertyChangedSignal("GuiState"):Connect(function()
-		sink(made, button.GuiState == Enum.GuiState.Press)
+		if button.Interactable then -- else `draw` holds it: VEND while a pack opens
+			PacksScreen.sink(made, button.GuiState == Enum.GuiState.Press)
+		end
 	end)
-	sink(made, false)
+	PacksScreen.sink(made, false)
 	button.Parent = parent
 	return made
 end
@@ -711,7 +719,8 @@ function PacksScreen.new(
 	end)
 	vote.button.AnchorPoint = Vector2.zero
 	vote.button.Visible = false
-	vote.word.Position, vote.word.Size = UDim2.fromScale(0.5, 0.26), UDim2.fromScale(0.86, 0.36)
+	vote.word.Size, vote.wordY = UDim2.fromScale(0.86, 0.36), 0.26
+	PacksScreen.sink(vote, false)
 	local voteWord = words("Under", vote.button, 40, UDim2.fromScale(0.5, 0.6), UDim2.fromScale(0.86, 0.33))
 	voteWord.Text = PacksModel.WORDS.vote
 	voteWord.ZIndex = 2
@@ -1321,7 +1330,7 @@ local function draw(screen: Screen, elapsed: number)
 	screen.vend.button.Interactable = screen.phase == "Idle"
 	screen.stock.Visible = offered and screen.packs ~= nil
 	if screen.phase ~= "Idle" then
-		sink(screen.vend, poses.ButtonDown ~= nil)
+		PacksScreen.sink(screen.vend, poses.ButtonDown ~= nil)
 	end
 	screen.closeButton.Visible = screen.phase == "Idle" or held
 	cue(screen, rows, t, active ~= nil and active.shown ~= nil and active.shown.sticker == "LevelUp")
@@ -1361,7 +1370,7 @@ function PacksScreen.reset(screen: Screen)
 	enter(screen, "Idle")
 	screen.vend.button.Visible = true -- a hidden button can't take focus
 	focus(screen, screen.vend.button)
-	sink(screen.vend, false)
+	PacksScreen.sink(screen.vend, false)
 	screen.callbacks.idle()
 end
 
@@ -1403,7 +1412,9 @@ function PacksScreen.setPacks(screen: Screen, packs: number?)
 	screen.packs = packs
 	screen.count.Text = if packs then `x{math.min(packs, 99)}` else ""
 	screen.vend.cell = if packs and packs > 0 then GOLD else NAVY -- gold only when there is something to open
-	sink(screen.vend, false)
+	if screen.phase == "Idle" then -- else `draw` holds it
+		PacksScreen.sink(screen.vend, false)
+	end
 end
 
 function PacksScreen.setReducedMotion(screen: Screen, reduced: boolean)
