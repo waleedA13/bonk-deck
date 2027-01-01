@@ -237,7 +237,7 @@ function KnockoutToast.animate(frame: Frame): (t: number) -> ()
 		if alone then
 			return
 		end
-		slice.Visible = pose.out > 0.2 -- lower, it would show under the toaster
+		slice.Visible = foot > 0.15 -- lower, it would hang out between the toaster's feet
 		for _, name in { "Back", "Front" } do
 			place(name, CELLS[name].middle * Vector2.new(1, pose.squash), pose.squash)
 		end

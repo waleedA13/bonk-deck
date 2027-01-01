@@ -17,6 +17,7 @@ local afterEach = JestGlobals.afterEach
 
 local BIG = Vector2.new(320, 215) -- a small laptop's card
 local LOW = Vector2.new(34, 34) -- the smallest phone's
+local TRAY_UP = 0.1 -- of the front picture's height: the tray's underside, over the feet
 
 local holder: Folder
 local across: number
@@ -133,6 +134,20 @@ describe("KnockoutToast.animate", function()
 		expect(piece(frame, "Slice").Position).toEqual(rest)
 		for _, name in { "Crumb1", "Crumb2", "Crumb3", "Puff1", "Puff2" } do
 			expect(`{name} {piece(frame, name).Visible}`).toBe(`{name} false`)
+		end
+	end)
+
+	it("never lets the slice hang out between the toaster's feet (seen in Studio, for a frame or two)", function()
+		local frame = draw(BIG, true)
+		local slice, front = piece(frame, "Slice"), piece(frame, "Front")
+		local move = KnockoutToast.animate(frame)
+		for i = 0, 200 do
+			move(i / 200)
+			if slice.Visible then
+				local foot = slice.Position.Y.Scale + slice.Size.Y.Scale / 2
+				local tray = front.Position.Y.Scale + front.Size.Y.Scale / 2 - TRAY_UP * front.Size.Y.Scale
+				expect(foot).toBeLessThan(tray)
+			end
 		end
 	end)
 
