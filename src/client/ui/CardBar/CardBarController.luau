@@ -90,26 +90,37 @@ local function wake(s: State): boolean
 	return CardBarModel.wake(s.hand, s.bar.gui.AbsoluteSize, os.clock())
 end
 
+-- A press that plays no card: the sound for no, and why not.
+local function refuse(s: State, reason: string?, back: boolean?)
+	if s.bar.gui.Enabled then -- the server's no can come after the awards or a menu covered the hand
+		Sfx.play("Refused")
+	end
+	CardBar.say(s.bar, Refusals.text(reason), back)
+end
+
 local function use(s: State)
 	if not s.bar.gui.Enabled then
 		return
 	elseif wake(s) then
+		Sfx.play("MenuPress")
 		redraw(s)
 		return
 	end
 	if s.blocked then
-		CardBar.say(s.bar, Refusals.text(s.blocked))
+		refuse(s, s.blocked)
 		return
 	end
 	local press = CurseAim.press(s.hand, function()
 		return (CurseMark.aimed())
 	end, os.clock())
 	if press.refused then
-		CardBar.say(s.bar, Refusals.text(press.refused))
+		refuse(s, press.refused)
 		return -- nothing changed, and a redraw would end the shake
 	elseif press.id then
 		CardBar.playBurst(s.bar)
-		s.send(press.id, press.target)
+		s.send(press.id, press.target) -- its sound comes with the card (CardFx)
+	elseif s.hand.armed then
+		Sfx.play("MenuPress") -- a Curse is ready to throw
 	end
 	redraw(s)
 end
@@ -174,7 +185,7 @@ function CardBarController.giveBack(id: string, reason: string?)
 			end
 			wake(s)
 			redraw(s)
-			CardBar.say(s.bar, Refusals.text(reason), true)
+			refuse(s, reason, true)
 		end
 	end
 end
@@ -200,6 +211,7 @@ function CardBarController.start(standIn: Instance?)
 	s = {
 		player = player,
 		bar = CardBar.new(playerGui, function(place: number)
+			Sfx.play("MenuPress")
 			if not wake(s) then
 				CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
 			end
