@@ -11,6 +11,7 @@ local Sfx = require(Client.sfx.Sfx) :: any
 local SoundManifest = require(Client.sfx.SoundManifest)
 local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local KnockoutRules = require(Client.ui.Knockouts.KnockoutRules)
+local KnockoutToast = require(Client.ui.Knockouts.KnockoutToast)
 local Knockouts = require(Client.ui.Knockouts.Knockouts)
 
 local describe = JestGlobals.describe
@@ -268,7 +269,7 @@ describe("Knockouts.draw", function()
 			expect(text(toasted, "Name")).toBe("GravyGoblin")
 			local body = (toasted:FindFirstChild("Face1", true) :: Instance):FindFirstChild("Body") :: Instance
 			expect((body:FindFirstChild("Head", true) :: BasePart).Color).toEqual(Color3.new(1, 0, 0))
-			expect(toasted:FindFirstChild("You") ~= nil).toBe(size == PC)
+			expect(toasted:FindFirstChild("You", true) ~= nil).toBe(size == PC)
 		end
 	end)
 
@@ -454,6 +455,9 @@ describe("Knockouts.ring (#28)", function()
 		Knockouts.ring(KnockoutRules.new(), { kind = "Card", who = { 2 }, toast = 7 })
 		expect(heard).toEqual({ "KnockedOut" }) -- the toaster's comes with the slice
 		expect(Knockouts.quietIn()).toBeGreaterThan(KnockoutRules.CARD_SOUND_SECONDS)
+		task.wait(KnockoutToast.POP + 0.1) -- in here: later it would play for real, and another spec would find that mixer
+		expect(heard).toEqual({ "KnockedOut", "Toasted" })
+		expect(SoundManifest.Sounds.Toasted).never.toBeNil() -- Sfx.play only stays silent on a wrong name
 	end)
 
 	it("holds it back for the whole bell of a knockout you made", function()

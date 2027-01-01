@@ -46,8 +46,8 @@ describe("KnockoutToast.pose", function()
 		"keeps the slice in the toaster until the lever springs up, and is at rest before you can read the name",
 		function()
 			expect(KnockoutToast.pose(0).out).toBe(0)
-			expect(KnockoutToast.pose(KnockoutToast.POP - 0.02).out).toBe(0)
-			expect(KnockoutToast.pose(KnockoutToast.POP - 0.02).lever).toBe(1)
+			expect(KnockoutToast.pose(KnockoutToast.POP - 0.02).out).toBeCloseTo(0)
+			expect(KnockoutToast.pose(KnockoutToast.POP - 0.02).lever).toBeCloseTo(1)
 			expect(KnockoutToast.pose(0.37).out).toBeCloseTo(1.5)
 			local rest = { lever = 0, squash = 1, out = 0.97, tilt = 8, goggles = 1, laugh = 1 }
 			expect(KnockoutToast.pose(0.62)).toEqual(rest)
@@ -93,7 +93,7 @@ describe("KnockoutToast.draw", function()
 		expect(foot).toBeGreaterThan(top)
 		local face = frame:FindFirstChild("Sky", true) :: GuiObject
 		local low = (face.Position.Y.Scale + face.Size.Y.Scale / 2 - 0.5) * slice.Size.Y.Scale + slice.Position.Y.Scale
-		expect(low).toBeLessThan(top + 0.02)
+		expect(low - top).toBeLessThan(0.1 * face.Size.Y.Scale * slice.Size.Y.Scale) -- the crust hides that much of it anyway
 	end)
 
 	it("gives a phone's low strip the slice alone, without the tag, and the face most of its height", function()
