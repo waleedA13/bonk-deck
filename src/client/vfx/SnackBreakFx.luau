@@ -23,6 +23,7 @@ local Spectate = require(script.Parent.Parent.Camera.Spectate)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardBarModel = require(script.Parent.Parent.ui.CardBar.CardBarModel)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
+local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 local CardFxModel = require(script.Parent.CardFxModel)
 local MeshArt = require(script.Parent.MeshArt)
 local ScreenEdge = require(script.Parent.ScreenEdge)
@@ -149,15 +150,20 @@ local function takePlate()
 	end
 end
 
--- The middle of your own biscuit, in shares of the screen: right beside a full hand of cards. A phone's cards are up at
--- the side: there it is between the stick and Hot Spring's heart, which can be there at the same time.
+-- The middle of your own biscuit, in shares of the screen: right beside a full hand of cards, on a tablet beside the
+-- weapons, which are right of the cards there. A phone's cards are up at the side: there it is between the stick and Hot
+-- Spring's heart, which can be there at the same time (without touch, in a window that small: right of the middle).
 function SnackBreakFx.place(size: Vector2, touch: boolean): Vector2
 	if CardBarModel.isPhone(size) then
 		return Vector2.new(if touch then 0.28 else 0.535, 0.89)
 	end
 	local _, _, card = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size, touch)
-	local hand = CardBarModel.MARGIN + card.position.X + card.size.X
-	return Vector2.new((hand + 0.55 * SnackBreakFx.OWN * size.Y) / size.X, 0.89)
+	local taken = CardBarModel.MARGIN + card.position.X + card.size.X
+	if touch then -- the reload box ends where the weapons do
+		local scale = HudModel.scale(size)
+		taken = math.max(taken, WeaponBarModel.reloadLeft(size.X, scale) + WeaponBarModel.RELOAD.X * scale)
+	end
+	return Vector2.new((taken + 0.55 * SnackBreakFx.OWN * size.Y) / size.X, 0.89)
 end
 
 -- One picture at the bottom edge.

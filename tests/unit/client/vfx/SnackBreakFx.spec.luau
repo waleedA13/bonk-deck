@@ -16,6 +16,7 @@ end)
 local play = (require(Client.sfx.Sfx) :: any).play
 local CardBarModel = require(Client.ui.CardBar.CardBarModel)
 local HudModel = require(Client.ui.HudModel)
+local WeaponBarModel = require(Client.ui.WeaponBarModel)
 local CardFxModel = require(Client.vfx.CardFxModel)
 local SnackBreakFx = require(Client.vfx.SnackBreakFx)
 
@@ -230,6 +231,17 @@ describe("SnackBreakFx, somebody else", function()
 		expect((world().Bitten.Position - before).Magnitude).toBeLessThan(0.05)
 	end)
 
+	it("has its side from the first frame on: seen from behind it does not jump over after the wait", function()
+		local other = body(A, SPOT, 40)
+		local behind = SPOT + Vector3.new(0, 0, 12)
+		frame(0, nil, true, behind)
+		heal(other, 1.5)
+		frame(1, nil, true, behind)
+		local first = world().Bitten.CFrame
+		frame(1.45, nil, true, behind)
+		expect(world().Bitten.CFrame).toBe(first)
+	end)
+
 	it("is one still biscuit with Reduced Motion", function()
 		local other = body(A, SPOT, 40)
 		frame(0, nil, true)
@@ -303,6 +315,10 @@ describe("SnackBreakFx, your own", function()
 				local _, _, card = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size, touch)
 				local left = at.X * size.X - SnackBreakFx.OWN * size.Y / 2
 				expect(left).toBeGreaterThan(CardBarModel.MARGIN + card.position.X + card.size.X)
+				if touch then -- a tablet has the two weapon slots and the reload box right of the cards
+					local slots = WeaponBarModel.HELD_SLOT.X + WeaponBarModel.TOUCH_GAP + WeaponBarModel.SLOT.X
+					expect(left).toBeGreaterThan(WeaponBarModel.TOUCH_LEFT * size.X + slots * HudModel.scale(size))
+				end
 				expect(at.X).toBeLessThan(0.78)
 				-- under the use key's cap, which hangs out over the raised card's right side (CardBar)
 				local _, _, raised = CardBarModel.layout(HudModel.PLAYED_MAX, 1, size - Vector2.new(0, 58), touch)
@@ -346,6 +362,25 @@ describe("SnackBreakFx, your own", function()
 			expect(names(shown(screen))).toBe("Biscuit")
 		end
 	)
+
+	it("does not flash while its models still load: there is no biscuit to go with it", function()
+		local fresh: any = nil
+		jest.isolateModules(function()
+			fresh = require(Client.vfx.SnackBreakFx)
+		end)
+		fresh.load(function()
+			return coroutine.yield()
+		end, function() end)
+		fresh.refresh(cards)
+		local me = body(A, SPOT, 40)
+		local view = { eye = EYE, mine = A, screen = screen, calm = false, few = false }
+		fresh.step(0, view)
+		heal(me, 1.5)
+		fresh.step(1, view)
+		fresh.step(1.06, view)
+		expect(screen:FindFirstChild("BonkHealEdge")).toBeNil()
+		fresh.stop()
+	end)
 
 	it("keeps the edge calm with Reduced Motion and leaves nothing behind when it stops", function()
 		local me = body(A, SPOT, 40)
