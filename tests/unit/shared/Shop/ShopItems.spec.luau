@@ -23,7 +23,7 @@ describe("ShopItems.List", function()
 		for _, entry in ShopItems.List do
 			table.insert(slots, `{entry.id}={entry.slot}`)
 		end
-		expect(slots).toEqual({ "PopQuiz=KnockoutEffect", "BigCheese=WinCrown", "Toasted=LobbyPortrait" })
+		expect(slots).toEqual({ "PopQuiz=KnockoutEffect", "BigCheese=WinCrown", "Toasted=KnockoutCard" })
 	end)
 
 	it("has a pass id for Test and for Live on every item (0: not made yet)", function()
@@ -32,6 +32,15 @@ describe("ShopItems.List", function()
 				local id = entry.passIds[universeId]
 				expect(`{entry.id}: {type(id)}`).toBe(`{entry.id}: number`)
 				expect(id >= 0 and id == math.floor(id)).toBe(true)
+			end
+		end
+	end)
+
+	it("has Test's passes for the three first items (#452), so the shop can be tried there and in Studio", function()
+		for _, id in { "PopQuiz", "BigCheese", "Toasted" } do
+			local entry = ShopItems.get(id) :: ShopItems.Item
+			for _, universeId in { TEST, 0 } do
+				expect(`{id}: {type(ShopItems.passId(entry, universeId))}`).toBe(`{id}: number`)
 			end
 		end
 	end)
@@ -102,7 +111,7 @@ describe("ShopItems.equippedBy", function()
 	it("keeps the slots apart: one item in each, all at the same time", function()
 		expect(ShopItems.attribute("KnockoutEffect")).toBe("ShopKnockoutEffect")
 		expect(ShopItems.attribute("WinCrown")).toBe("ShopWinCrown")
-		expect(ShopItems.attribute("LobbyPortrait")).toBe("ShopLobbyPortrait")
+		expect(ShopItems.attribute("KnockoutCard")).toBe("ShopKnockoutCard")
 		local player = Instance.new("Folder")
 		for _, entry in ShopItems.List do
 			player:SetAttribute(ShopItems.attribute(entry.slot), entry.id)
@@ -116,9 +125,9 @@ describe("ShopItems.equippedBy", function()
 	it("answers nil for an item this version doesn't know or that belongs in another slot", function()
 		local player = Instance.new("Folder")
 		player:SetAttribute(ShopItems.attribute("WinCrown"), "PopQuiz")
-		player:SetAttribute(ShopItems.attribute("LobbyPortrait"), "FromTheFuture")
+		player:SetAttribute(ShopItems.attribute("KnockoutCard"), "FromTheFuture")
 		expect(ShopItems.equippedBy(player, "WinCrown")).toBe(nil)
-		expect(ShopItems.equippedBy(player, "LobbyPortrait")).toBe(nil)
+		expect(ShopItems.equippedBy(player, "KnockoutCard")).toBe(nil)
 		player:Destroy()
 	end)
 
