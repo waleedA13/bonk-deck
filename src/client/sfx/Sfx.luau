@@ -4,10 +4,14 @@
 -- slider at 0 mutes it at once. Music.luau plays into the Music one. Hit sounds are 2D: your own hits at full volume, other
 -- players' quieter (HitFeel). One AudioPlayer per take, made by Sfx.preload at start, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
+-- Roblox makes everybody's steps, jumps and landings itself, as classic Sounds in their bodies: a SoundGroup puts those
+-- under the effects' slider too.
+-- shortcut: only while SoundService.CharacterSoundsUseNewApi is off; on, they are AudioPlayers and need a fader.
 -- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
 
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
 
 local SettingsModel = require(script.Parent.Parent.ui.Settings.SettingsModel)
 local SoundManifest = require(script.Parent.SoundManifest)
@@ -15,10 +19,12 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
+local BODY_SOUNDS = "BonkBodySounds"
 local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Music = "Music" })
 Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
+local bodySounds: SoundGroup? = nil
 local faders: { [string]: AudioFader } = {}
 local players: { [string]: { AudioPlayer } } = {}
 local bags: { [string]: SoundManifest.Bag } = {}
@@ -39,12 +45,36 @@ local function setting(id: string): number
 	return SettingsModel.read(id, if player then player:GetAttribute(SettingsModel.attribute(id)) else nil)
 end
 
+-- A fader's volume from its slider and Master, both 0 to 100. The music's own slider is squared, so it feels even.
+function Sfx.level(bus: string, slider: number, master: number): number
+	local volume = SettingsModel.volume(slider, master)
+	return if bus == "Music" then volume * SettingsModel.volume(slider, 100) else volume
+end
+
 local function applyVolumes()
 	local master = setting("Master")
 	for bus, fader in faders do
-		local volume = SettingsModel.volume(setting(bus), master)
-		fader.Volume = if bus == "Music" then volume ^ 2 else volume -- squared, so the music's slider feels even
+		fader.Volume = Sfx.level(bus, setting(bus), master)
 	end
+	if bodySounds then
+		bodySounds.Volume = faders.Sfx.Volume
+	end
+end
+
+local function groupBodySounds(): SoundGroup
+	local group = Instance.new("SoundGroup")
+	group.Name = BODY_SOUNDS
+	group.Parent = SoundService
+	local function follow(instance: Instance)
+		if instance:IsA("Sound") then
+			instance.SoundGroup = group
+		end
+	end
+	table.insert(connections, Workspace.DescendantAdded:Connect(follow))
+	for _, instance in Workspace:GetDescendants() do
+		follow(instance)
+	end
+	return group
 end
 
 local function root(): Folder
@@ -65,6 +95,7 @@ local function root(): Folder
 	end
 	created.Parent = SoundService
 	folder = created
+	bodySounds = groupBodySounds()
 	applyVolumes()
 	local localPlayer = Players.LocalPlayer
 	if localPlayer then
@@ -185,6 +216,10 @@ function Sfx.stop()
 	if f then
 		f:Destroy()
 		folder = nil
+	end
+	if bodySounds then
+		bodySounds:Destroy()
+		bodySounds = nil
 	end
 	table.clear(faders)
 	table.clear(players)

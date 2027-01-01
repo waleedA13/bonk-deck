@@ -1427,4 +1427,66 @@ describe("DataService equipped skin (#182)", function()
 	end)
 end)
 
+-- Shop (#450) -----------------------------------------------------------------------------------------------------
+
+describe("DataService equipped shop items (#450)", function()
+	it("reads nothing equipped for a new player and an older save, and the saved picks once there are some", function()
+		local s = setup()
+		local new = fakePlayer(1)
+		s.service:playerAdded(new)
+		expect(s.service:equippedShopItems(new)).toEqual({})
+		local old = fakePlayer(2)
+		s.saved.Player_2 = { schema = 4, level = 2, equippedSkin = "CapyBaraBa" }
+		s.service:playerAdded(old)
+		expect(s.service:equippedShopItems(old)).toEqual({})
+		local picked = fakePlayer(3)
+		s.saved.Player_3 = { schema = 5, equippedShopItems = { WinCrown = "BigCheese" } }
+		s.service:playerAdded(picked)
+		expect(s.service:equippedShopItems(picked)).toEqual({ WinCrown = "BigCheese" })
+	end)
+
+	it("writes one slot at a time into the active session, and the leave save keeps it", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		expect(s.service:setEquippedShopItem(player, "KnockoutEffect", "PopQuiz")).toBe(true)
+		expect(s.service:setEquippedShopItem(player, "WinCrown", "BigCheese")).toBe(true)
+		expect(s.service:setEquippedShopItem(player, "KnockoutEffect", nil)).toBe(true)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.ended).toBe(1)
+		expect(s.profiles.Player_1.Data.equippedShopItems).toEqual({ WinCrown = "BigCheese" })
+	end)
+
+	it("hands out a copy, so nobody changes a save by accident", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		local copy = s.service:equippedShopItems(player) :: { [string]: string }
+		copy.WinCrown = "BigCheese"
+		expect(s.service:equippedShopItems(player)).toEqual({})
+	end)
+
+	it("writes nothing without an active session, and reads nil", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		expect(s.service:setEquippedShopItem(player, "WinCrown", "BigCheese")).toBe(false)
+		expect(s.service:equippedShopItems(player)).toBe(nil)
+		s.service:playerAdded(player)
+		local profile = s.profiles.Player_1
+		profile.active = false -- another server took the session
+		expect(s.service:setEquippedShopItem(player, "WinCrown", "BigCheese")).toBe(false)
+		expect(profile.Data.equippedShopItems).toEqual({})
+	end)
+
+	it("refuses a name the save can't hold, so a bad write never blocks the next load", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		expect(s.service:setEquippedShopItem(player, "WinCrown", string.rep("a", 65))).toBe(false)
+		expect(s.service:setEquippedShopItem(player, "WinCrown", "")).toBe(false)
+		expect(s.service:setEquippedShopItem(player, "", "BigCheese")).toBe(false)
+		expect(s.service:equippedShopItems(player)).toEqual({})
+	end)
+end)
+
 return nil

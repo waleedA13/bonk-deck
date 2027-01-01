@@ -3,9 +3,11 @@
 -- words go, and your knockout's pop-up goes first. How it looks is checked by eye in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx) :: any
 local CalloutRules = require(Ui.Callouts.CalloutRules) :: any
 local Callouts = require(Ui.Callouts.Callouts)
 local KillFeed = require(Ui.KillFeed.KillFeed) :: any
@@ -46,6 +48,7 @@ describe("Callouts on a phone (#347)", function()
 	end)
 	afterEach(function()
 		Callouts.stop()
+		Sfx.stop() -- a round's start is heard for real, and another spec would find this mixer
 		CalloutRules.place, CalloutRules.seconds, CalloutRules.crosshair = real.place, real.seconds, real.crosshair
 		KillFeed.keep = realKeep
 		player:Destroy()
@@ -114,9 +117,162 @@ describe("Callouts on a phone (#347)", function()
 		expect(seen()).toBe(said("MatchWin"))
 	end)
 
+	it("keeps how to win for the first round you see, not one behind the menu (#28)", function()
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		screen.Enabled = false -- the main menu is open while the others play
+		Callouts.onRoundState({ phase = "Draft", round = 1, endsAt = 0 })
+		Callouts.onRoundState({ phase = "Round", round = 2, endsAt = 0 })
+		Callouts.onRoundState({ phase = "Draft", round = 2, endsAt = 0 })
+		task.wait(1.5 * UP)
+		screen.Enabled = true
+		Callouts.onRoundState({ phase = "Round", round = 3, endsAt = 0 })
+		expect(seen()).toBe(said("RoundStart"))
+	end)
+
+	it("says what to do in the storm at once, and stops when you are back inside (#28)", function()
+		Callouts.call("LeaderDown")
+		Callouts.storm(true, true)
+		expect(seen()).toBe(said("Storm"))
+		Callouts.storm(false, true)
+		expect(seen()).toBeNil()
+		expect(kept).toBeNil()
+	end)
+
+	it("says it once while you stay out there (#28)", function()
+		Callouts.storm(true, true)
+		task.wait(1.5 * UP)
+		Callouts.storm(true, true) -- the HUD asks every frame
+		expect(seen()).toBeNil()
+	end)
+
+	it("doesn't say it after a knockout's pop-up when you are back inside by then (#28)", function()
+		cover(true)
+		Callouts.storm(true, true)
+		Callouts.storm(false, true)
+		cover(false)
+		expect(seen()).toBeNil()
+	end)
+
+	it("hasn't taught you anything while a knockout's pop-up hid it (#28)", function()
+		local read = CalloutRules.STORM_READ
+		CalloutRules.STORM_READ = 0
+		cover(true)
+		Callouts.storm(true, true)
+		Callouts.storm(false, true)
+		cover(false)
+		Callouts.storm(true, true)
+		CalloutRules.STORM_READ = read
+		expect(seen()).toBe(said("Storm"))
+	end)
+
+	it("doesn't take the place of how the round ended behind a knockout's pop-up (#28)", function()
+		cover(true)
+		Callouts.storm(true, true)
+		Callouts.call("RoundNoWinner")
+		Callouts.storm(false, false)
+		cover(false)
+		expect(seen()).toBe(said("RoundNoWinner"))
+	end)
+
+	it("makes room for how the round ended when it ends with you in the storm (#28)", function()
+		Callouts.storm(true, true)
+		Callouts.call("RoundNoWinner")
+		expect(seen()).toBe(said("Storm"))
+		Callouts.storm(false, false)
+		expect(seen()).toBe(said("RoundNoWinner"))
+	end)
+
 	it("gives it back when the words are cut short", function()
 		Callouts.call("LeaderDown")
 		Callouts.stop()
 		expect(kept).toBeNil()
+	end)
+end)
+
+describe("Callouts, how a round starts and ends (#28)", function()
+	local realPlay, realQuiet = Sfx.play, Knockouts.quietIn
+	local realPhase = Workspace:GetAttribute("RoundPhase")
+	local player: Folder
+	local heard: { string }
+	local QUIET = 0.2
+
+	local function phase(name: string, winner: number?)
+		Callouts.onRoundState({ phase = name, round = 1, endsAt = 0, winner = winner })
+	end
+
+	beforeEach(function()
+		player = Instance.new("Folder")
+		local playerGui = Instance.new("Folder")
+		playerGui.Name = "PlayerGui"
+		playerGui.Parent = player
+		heard = {}
+		Sfx.play = function(name: string): boolean
+			table.insert(heard, name)
+			return true
+		end
+		Knockouts.quietIn = function()
+			return 0
+		end
+		Callouts.start(player)
+		phase("Intermission")
+	end)
+	afterEach(function()
+		Callouts.stop()
+		Sfx.play, Knockouts.quietIn = realPlay, realQuiet
+		Workspace:SetAttribute("RoundPhase", realPhase)
+		player:Destroy()
+	end)
+
+	it("sounds the start and the end, with a winner or without", function()
+		phase("Round")
+		expect(heard).toEqual({ "RoundStart" })
+		phase("Draft", 5)
+		task.wait(0.05)
+		phase("Round")
+		phase("Draft")
+		task.wait(0.05)
+		expect(heard).toEqual({ "RoundStart", "RoundEnd", "RoundStart", "RoundEnd" })
+	end)
+
+	-- The HUD gets the RoundState that was sent to a joiner, so the first one here is already a change.
+	it("sounds the first start you play through when you joined a running match", function()
+		Callouts.stop()
+		Workspace:SetAttribute("RoundPhase", "Draft")
+		Callouts.start(player)
+		phase("Round")
+		expect(heard).toEqual({ "RoundStart" })
+	end)
+
+	it("ends the round after your own knockout's sounds, never over them", function()
+		Knockouts.quietIn = function()
+			return QUIET
+		end
+		phase("Round")
+		phase("Draft", 5)
+		task.wait(QUIET / 4)
+		expect(heard).toEqual({ "RoundStart" })
+		task.wait(QUIET * 1.5)
+		expect(heard).toEqual({ "RoundStart", "RoundEnd" })
+	end)
+
+	it("leaves the match's end to the awards' fanfare", function()
+		phase("Round")
+		phase("MatchEnd", 5)
+		task.wait(0.05)
+		expect(heard).toEqual({ "RoundStart" })
+	end)
+
+	it("is silent behind the menu, also when it opens while the end waits", function()
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		screen.Enabled = false
+		phase("Round")
+		screen.Enabled = true
+		Knockouts.quietIn = function()
+			return QUIET
+		end
+		phase("Draft", 5)
+		screen.Enabled = false
+		task.wait(QUIET * 1.5)
+		expect(heard).toEqual({})
 	end)
 end)
