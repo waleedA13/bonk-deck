@@ -212,6 +212,14 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	end)
 end
 
+-- Off at once: something else marks this hit.
+function HitFeedback.hideMarker()
+	markerToken += 1
+	if marker then
+		marker.Visible = false
+	end
+end
+
 local function flashCharacter(character: Model)
 	local h = flash
 	if h == nil or h.Parent == nil then

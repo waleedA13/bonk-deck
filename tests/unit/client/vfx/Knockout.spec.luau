@@ -7,7 +7,10 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Knockout = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Knockout)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
+local HitFeedback = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeedback)
+local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 local PopQuizFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.PopQuizFx)
+local PopQuizLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.PopQuizLook)
 local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
 
 local describe = JestGlobals.describe
@@ -88,6 +91,28 @@ describe("Knockout.play with a bought effect", function()
 		expect(Knockout.lastRig()).toBeNil()
 		expect(Knockout.lastStars()).toBeNil()
 		loser:Destroy()
+	end)
+
+	it("takes your hit marker off the giant kernel's face; somebody else's knockout leaves it alone", function()
+		local folder = Instance.new("Folder")
+		folder.Parent = workspace
+		HitFeedback.guiParent = folder
+		local function bought()
+			return true
+		end
+		for attacker, left in { [ME] = false, [OTHER + 1] = true } do
+			local loser = body(Vector3.zero)
+			HitFeedback.showMarker(HitFeel.tier("Finisher"))
+			Knockout.play({ victim = OTHER, attacker = attacker }, loser, ME, Vector3.new(0, 5, 20), nil, false, bought)
+			local marker = folder:FindFirstChild("Marker", true) :: Frame
+			expect(marker.Visible).toBe(true) -- the hit itself is still marked
+			task.wait(PopQuizLook.BODY + 0.04)
+			expect(marker.Visible).toBe(left)
+			loser:Destroy()
+		end
+		HitFeedback.stop()
+		HitFeedback.guiParent = nil
+		folder:Destroy()
 	end)
 
 	it("shows its calm version under Reduced Motion", function()

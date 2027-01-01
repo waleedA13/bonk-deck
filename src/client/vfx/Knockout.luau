@@ -23,7 +23,9 @@ local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HitFeedback = require(script.Parent.HitFeedback)
 local PopQuizFx = require(script.Parent.PopQuizFx)
+local PopQuizLook = require(script.Parent.PopQuizLook)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = require(script.Parent.CombatFx)
@@ -324,6 +326,9 @@ function Knockout.play(
 	local inside = yours and (hidden or (distance ~= nil and distance < CombatFx.MIN_CAMERA_DISTANCE))
 	if bought and not inside and bought(model, cameraPosition, detail, still) then
 		model:SetAttribute(PLAYED, true)
+		if payload.attacker == localUserId and not still then
+			task.delay(PopQuizLook.BODY, HitFeedback.hideMarker) -- it would sit on the giant kernel's eye
+		end
 		if important then
 			Sfx.play("PopQuiz")
 		else

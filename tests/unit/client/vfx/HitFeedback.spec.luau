@@ -46,6 +46,22 @@ describe("HitFeedback.showBadge", function()
 	end)
 end)
 
+describe("HitFeedback.hideMarker", function()
+	it("takes the X off at once, and the next hit shows it again", function()
+		local folder = Instance.new("Folder")
+		folder.Parent = workspace
+		parent = folder
+		HitFeedback.guiParent = folder
+		HitFeedback.hideMarker() -- before the first hit there is nothing to hide
+		HitFeedback.showMarker(HitFeel.tier("Finisher"))
+		local marker = folder:FindFirstChild("Marker", true) :: Frame
+		HitFeedback.hideMarker()
+		expect(marker.Visible).toBe(false)
+		HitFeedback.showMarker(HitFeel.tier("ChickenBlaster"))
+		expect(marker.Visible).toBe(true)
+	end)
+end)
+
 describe("HitFeedback.showMarker", function()
 	it("stays solid for a hit that lands while the last X fades (the Chicken Blaster: every 0.25 s)", function()
 		local folder = Instance.new("Folder")
