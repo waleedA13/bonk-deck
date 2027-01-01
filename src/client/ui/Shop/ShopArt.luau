@@ -49,12 +49,13 @@ ShopArt.BITS = table.freeze({
 	Toasted = { "bitToast" },
 }) :: { [string]: { string } }
 
--- The show's other pictures are the home screen's (LunchScene.SHEETS): its star, and Capy raising his fist.
+-- The show's other pictures are the home screen's (LunchScene.SHEETS): its star, and Capy raising his fist. His five
+-- pictures, pose1 and pose2 too, are cut off where the counter's far edge hides him.
 ShopArt.SHOW = table.freeze({
 	star = cell("Glow", 2, 2, 593, 377, 0, 0, 6.271, 3.986),
-	fistLow = cell("Capy1", 683, 342, 339, 339, 8.077, 5.905, 5.5, 5.5),
-	fistMid = cell("Capy1", 342, 342, 339, 339, 8.077, 5.905, 5.5, 5.5),
-	fistHigh = cell("Capy1", 683, 1, 339, 339, 8.077, 5.905, 5.5, 5.5),
+	fistLow = cell("Capy1", 683, 342, 339, 322, 8.077, 6.043, 5.5, 5.224),
+	fistMid = cell("Capy1", 342, 342, 339, 322, 8.077, 6.043, 5.5, 5.224),
+	fistHigh = cell("Capy1", 683, 1, 339, 322, 8.077, 6.043, 5.5, 5.224),
 }) :: { [string]: Cell }
 
 ShopArt.CELLS = table.freeze({
@@ -77,8 +78,8 @@ ShopArt.CELLS = table.freeze({
 	leafPopL = cell("pieces2", 0, 0, 71, 382, -5.250, 5.526, 0.910, 4.897),
 	leafPopR = cell("pieces2", 73, 0, 70, 381, 0.128, 5.532, 0.897, 4.885),
 	leafToast = cell("pieces1", 849, 345, 91, 343, 4.429, 5.327, 1.167, 4.397),
-	pose1 = cell("pieces1", 431, 0, 416, 374, 8.115, 5.551, 5.333, 4.795),
-	pose2 = cell("pieces2", 145, 0, 418, 375, 8.128, 5.558, 5.359, 4.808),
+	pose1 = cell("pieces1", 431, 0, 416, 352, 8.115, 5.692, 5.333, 4.513),
+	pose2 = cell("pieces2", 145, 0, 418, 353, 8.128, 5.699, 5.359, 4.526),
 	shutCheese = cell("pieces2", 565, 370, 347, 329, -7.237, 5.340, 4.449, 4.218),
 	shutPopL = cell("pieces2", 565, 0, 221, 368, -3.904, 5.538, 2.833, 4.718),
 	shutPopR = cell("pieces2", 788, 0, 222, 368, -1.205, 5.538, 2.846, 4.718),

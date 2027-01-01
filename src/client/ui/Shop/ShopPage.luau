@@ -118,7 +118,7 @@ local function newLocker(
 	local price = UiKit.label("Price", buy.button, 100)
 	inkWord(word)
 	inkWord(price)
-	price.Position, price.Size = UDim2.fromScale(0.52, 0), UDim2.fromScale(0.45, 1)
+	price.Position, price.Size = UDim2.fromScale(0.505, 0), UDim2.fromScale(0.435, 1)
 	price.Text = ""
 	local divider = box("Divider", buy.button, Colors.Ink)
 	divider.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -248,7 +248,7 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 	fitWord(page, page.title, at.title.size.X);
 	-- Two rows, each no longer than its box is wide (ShopModel's spec): only their height limits them.
 	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize =
-		math.max(UiStyle.MinText, math.min(line.size.Y / 2, line.size.X / 7.8) * scale)
+		math.max(UiStyle.MinText, math.min(line.size.Y / 2.15, line.size.X / 7.8) * scale)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)
@@ -288,20 +288,22 @@ function ShopPage.idle(page: Page, on: boolean)
 	ShopScene.run(page.scene, on)
 end
 
--- The show for a purchase, if they are here to see it. Its button works from the start and only nods as the item lands.
+-- The show for a purchase, if they are here to see it. Its button works from the start and nods twice as the item lands.
 function ShopPage.cheer(page: Page, id: string)
 	if not page.shown then
 		return
 	end
 	ShopPage.pick(page, id)
 	ShopScene.cheer(page.scene, id)
-	task.delay(ShopScene.LAND, function()
-		local pop = page.lockers[id].buy.holder:FindFirstChildOfClass("UIScale")
-		if page.scene.bought == id and pop and not MenuMotion.reduced then
-			pop.Scale = 1.1
-			MenuMotion.to(pop, "Release", { Scale = 1 })
-		end
-	end)
+	for nod = 0, 1 do
+		task.delay(ShopScene.LAND + 0.25 * nod, function()
+			local pop = page.lockers[id].buy.holder:FindFirstChildOfClass("UIScale")
+			if page.scene.bought == id and pop and not MenuMotion.reduced then
+				pop.Scale = 1.1
+				MenuMotion.to(pop, "Release", { Scale = 1 })
+			end
+		end)
+	end
 end
 
 -- Where a gamepad starts: the first button that does something; nil leaves it on BACK.

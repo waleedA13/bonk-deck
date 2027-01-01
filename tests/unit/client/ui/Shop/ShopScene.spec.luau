@@ -193,6 +193,21 @@ describe("ShopScene", function()
 			end
 		end)
 
+		it("has Capy stand behind the counter in every picture, and never hop from one to the next", function()
+			ShopScene.cheer(scene, "PopQuiz")
+			local feet = {}
+			for _, pieces: any in { scene.poses, (scene.show :: ShopScene.Show).fists } :: { any } do
+				for _, p in pieces do
+					table.insert(feet, p.cell.z - p.cell.h / 2)
+				end
+			end
+			expect(#feet).toBe(5)
+			for _, foot in feet do
+				expect(foot).toBeCloseTo(feet[1], 1)
+				expect(foot).toBeGreaterThan(3.4)
+			end
+		end)
+
 		it("never lets Capy blink: each of his pictures is drawn, all but see-through, before its turn", function()
 			ShopScene.step(scene, 0, true)
 			expect(scene.poses[2].image.Visible).toBe(true)
