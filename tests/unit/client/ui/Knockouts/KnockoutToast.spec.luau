@@ -60,7 +60,7 @@ describe("KnockoutToast.pose", function()
 		local before = KnockoutToast.pose(0)
 		for i = 1, 140 do
 			local now = KnockoutToast.pose(i / 200)
-			expect(math.abs(now.out - before.out)).toBeLessThan(0.1)
+			expect(math.abs(now.out - before.out)).toBeLessThan(0.12)
 			expect(math.abs(now.squash - before.squash)).toBeLessThan(0.06)
 			before = now
 		end

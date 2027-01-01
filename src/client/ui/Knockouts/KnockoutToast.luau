@@ -80,6 +80,7 @@ local CRUMB_SECONDS = 0.52
 -- Smoke from the slice, one after the other: x, and when.
 local PUFFS = table.freeze({ { -0.45, 0.37 }, { 0.35, 0.53 } })
 local PUFF_SECONDS = 0.75
+local STILL_AT = 1.3 -- the last smoke is gone: from here on nothing moves
 
 function KnockoutToast.pose(t: number): Pose
 	local key = KEYS[#KEYS]
@@ -188,22 +189,38 @@ function KnockoutToast.animate(frame: Frame): (t: number) -> ()
 	local alone = frame.Name == "Toast"
 	local look = VIEWS[frame.Name]
 	local view = Vector2.new(look.tall * frame.Size.X.Offset / frame.Size.Y.Offset, look.tall)
+	-- Found once: the card moves these every frame.
+	local pieces: { [string]: GuiObject } = {}
+	local sizes: { [string]: Vector2 } = {}
+	for _, piece in frame:GetChildren() do
+		local source = CELLS[string.match(piece.Name, "%a+") :: string] -- Crumb2 is cut from Crumb
+		if source then
+			pieces[piece.Name] = piece :: GuiObject
+			sizes[piece.Name] = source.size / PX
+		end
+	end
 	local function place(name: string, at: Vector2, tall: number?, scale: number?, turn: number?)
-		local object = frame:FindFirstChild(name) :: GuiObject
-		local size = CELLS[string.match(name, "%a+") :: string].size / PX * (scale or 1)
+		local object = pieces[name]
+		local size = sizes[name] * (scale or 1)
 		object.Position = UDim2.fromScale(0.5 + (at.X - look.middle.X) / view.X, 0.5 - (at.Y - look.middle.Y) / view.Y)
 		object.Size = UDim2.fromScale(size.X / view.X, size.Y * (tall or 1) / view.Y)
 		object.Rotation = turn or 0
 	end
-	local slice = frame:FindFirstChild("Slice") :: Frame
+	local slice = pieces.Slice
 	local person = (slice:FindFirstChild("Sky") :: Instance):FindFirstChildWhichIsA("GuiObject")
 	local tag = frame:FindFirstChild("You") :: Frame?
+	local tagScale = if tag then tag:FindFirstChildOfClass("UIScale") else nil
 	if tag then
 		local at = (YOU - look.middle) / view
 		tag.Position = UDim2.fromScale(0.5 + at.X, 0.5 - at.Y)
 	end
 
+	local still = false
 	return function(t: number)
+		if still and t >= STILL_AT then
+			return
+		end
+		still = t >= STILL_AT
 		local pose = KnockoutToast.pose(t)
 		local since = t - KnockoutToast.POP
 		local lean = math.rad(pose.tilt)
@@ -230,29 +247,24 @@ function KnockoutToast.animate(frame: Frame): (t: number) -> ()
 		for name, tall in heights do
 			place(name, CELLS[name].middle * Vector2.new(1, pose.squash), tall * pose.squash)
 		end
-		(frame:FindFirstChild("Bite") :: GuiObject).Visible = since > 0
+		pieces.Bite.Visible = since > 0
 		for i, crumb in CRUMBS do
 			local q = math.clamp(since, 0, CRUMB_SECONDS)
 			local scale = 1.25 * (1 - (q / CRUMB_SECONDS) ^ 4)
-			place(
-				`Crumb{i}`,
-				Vector2.new(crumb[1] + crumb[2] * q, 2 + crumb[3] * q - 11 * q * q),
-				nil,
-				scale,
-				crumb[4] + 500 * q
-			);
-			(frame:FindFirstChild(`Crumb{i}`) :: GuiObject).Visible = q > 0 and q < CRUMB_SECONDS
+			local at = Vector2.new(crumb[1] + crumb[2] * q, 2 + crumb[3] * q - 11 * q * q)
+			place(`Crumb{i}`, at, nil, scale, crumb[4] + 500 * q)
+			pieces[`Crumb{i}`].Visible = q > 0 and q < CRUMB_SECONDS
 		end
 		for i, puff in PUFFS do
 			local p = math.clamp((t - puff[2]) / PUFF_SECONDS, 0, 1)
 			local scale = 1.5 * math.sin(math.pi * p) ^ 0.6
-			place(`Puff{i}`, Vector2.new(puff[1], 4 + p), nil, scale, 20 * p);
-			(frame:FindFirstChild(`Puff{i}`) :: GuiObject).Visible = p > 0 and p < 1
+			place(`Puff{i}`, Vector2.new(puff[1], 4 + p), nil, scale, 20 * p)
+			pieces[`Puff{i}`].Visible = p > 0 and p < 1
 		end
-		if tag then
+		if tag and tagScale then
 			local p = math.clamp((t - TAG_AT) / 0.15, 0, 1)
 			tag.Visible = p > 0
-			(tag:FindFirstChildOfClass("UIScale") :: UIScale).Scale = 1 + 0.35 * (1 - p) ^ 2
+			tagScale.Scale = 1 + 0.35 * (1 - p) ^ 2
 		end
 	end
 end

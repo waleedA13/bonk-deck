@@ -2,7 +2,7 @@
 
 python tools/art/shop/toasted_card.py  ->  export/toasted/ToastedCard.png (1024 x 512, see-through) and, printed, the
 cells for src/client/ui/Knockouts/KnockoutToast.luau: px on the sheet, then the middle and the size in studs, x to the
-right and y up from the floor under the toaster's middle. Toast: from the middle of its own lower edge.
+right and y up from the floor under the toaster's middle. Slice: from the middle of its own lower edge.
 
 Every part is seen by the same camera, a little from the right and above. The toaster is cut in two along the slice:
 Back goes behind it, Front before it. The window of the slice is open, the player's face is behind it in the game.
@@ -79,7 +79,7 @@ def main():
         "Goggles": alone("Goggles", model.GOGGLES_AT),
         "Laugh": alone("Laugh", model.LAUGH_AT),
         "Bite": alone("Bite", model.BITE_AT),
-        "Toast": ([("Toast", floor, plain)], np.array((0, model.S / 2, 0)), None),
+        "Slice": ([("Toast", floor, plain)], np.array((0, model.S / 2, 0)), None),
         "Crumb": alone("Crumb", (0, 0, 0)),
         "Puff": alone("Puff", (0, 0, 0)),
     }
@@ -96,7 +96,7 @@ def main():
         seen = look @ (at - middle)  # where its camera looks, as the toaster's camera sees it
         k = AWAY / (AWAY - seen[2])
         mid = ((box[0] + box[2]) / 2 - im.width / 2) / PX, (im.height / 2 - (box[1] + box[3]) / 2) / PX
-        if name == "Toast":
+        if name == "Slice":
             at_x, at_y = mid[0], mid[1] + model.S / 2
         elif name in ("Crumb", "Puff"):
             at_x, at_y = 0, 0

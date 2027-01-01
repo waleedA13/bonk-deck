@@ -2,7 +2,8 @@
 -- The knockout pop-up and the "bonked by" card (#278, look "Comic Slam", picked by shakoifish-dotcom 2026-12-23):
 -- your own knockout slams in with their face and name, and when you are out a card shows who did it and their gun.
 -- Knockouts and headshots in a row have their number on the burst (#315). KnockoutRules says what shows,
--- KnockoutLayout where and KnockoutMotion how it moves. KnockoutToast is the shop's Toasted (#451). Rebuilt for each one, nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
+-- KnockoutLayout where and KnockoutMotion how it moves. KnockoutToast is the shop's Toasted (#451). Rebuilt for each
+-- one, nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -195,7 +196,8 @@ local function thicken(body: Model, line: number)
 end
 
 -- A still copy of their body from their front right, so they look at the words, with a thick ink outline, `heads` heads
--- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body that is already falling over still shows its face.
+-- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body
+-- that is already falling over still shows its face.
 local function portrait(
 	name: string,
 	parent: Instance,
@@ -546,8 +548,8 @@ function Knockouts.quietIn(): number
 	return math.max(quietAt - os.clock(), 0)
 end
 
--- The card's sound, and the toaster's as it throws the slice out; or the bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the
--- card or the menu took its place in between.
+-- The card's sound, and the toaster's as it throws the slice out; or the bell of your own knockout's pop-up, then its
+-- streak's sting. The second sound stays away when another pop-up, the card or the menu took its place in between.
 function Knockouts.ring(state: KnockoutRules.State, show: KnockoutRules.Show)
 	if show.kind == "Card" then
 		local seconds = if show.toast then KnockoutRules.TOAST_SOUND_SECONDS else KnockoutRules.CARD_SOUND_SECONDS

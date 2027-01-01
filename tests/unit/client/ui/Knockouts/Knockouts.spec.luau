@@ -269,6 +269,7 @@ describe("Knockouts.draw", function()
 			expect(text(toasted, "Name")).toBe("GravyGoblin")
 			local body = (toasted:FindFirstChild("Face1", true) :: Instance):FindFirstChild("Body") :: Instance
 			expect((body:FindFirstChild("Head", true) :: BasePart).Color).toEqual(Color3.new(1, 0, 0))
+			expect(body:FindFirstChild("LeftHand", true)).toBeNil() -- only the head, or it is a speck in the window
 			expect(toasted:FindFirstChild("You", true) ~= nil).toBe(size == PC)
 		end
 	end)
