@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local Knockout = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Knockout)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
 local HitFeedback = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeedback)
@@ -40,6 +41,7 @@ end
 
 afterAll(function()
 	Knockout.reset()
+	Sfx.stop() -- a bought effect is heard for real, and another spec would find this mixer
 end)
 
 describe("Knockout payload", function()
