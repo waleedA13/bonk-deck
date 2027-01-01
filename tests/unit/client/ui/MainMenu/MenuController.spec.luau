@@ -56,6 +56,21 @@ describe("MenuController.cue", function()
 			expect(SoundManifest.Sounds[name]).toBeDefined()
 		end
 	end)
+
+	it("leaves out the hover sound on touch, where a tap enters the button and presses it at once (#28)", function()
+		local played: { string } = {}
+		local play = Sfx.play;
+		(Sfx :: any).play = function(name: string)
+			table.insert(played, name)
+			return true
+		end
+		MenuController.cue("Hover", Enum.UserInputType.Touch)
+		MenuController.cue("Press", Enum.UserInputType.Touch)
+		MenuController.cue("Hover", Enum.UserInputType.MouseMovement)
+		MenuController.cue("Hover", Enum.UserInputType.Gamepad1);
+		(Sfx :: any).play = play
+		expect(played).toEqual({ "MenuPress", "MenuHover", "MenuHover" })
+	end)
 end)
 
 describe("MenuController.rangeEntry", function()
