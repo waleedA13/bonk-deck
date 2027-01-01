@@ -4,7 +4,8 @@
 -- Fixed rules (owner, HANDOFF §7): looks only, fixed prices, nothing random. Cards, packs, card levels and XP are
 -- never sold for Robux. The price is never written here: the page reads it from Roblox.
 -- Pass ids come from the owner (#452). Test and Live each have their own, because Roblox sells a pass only in its own
--- experience. 0 means "not made yet": the item is listed but not for sale.
+-- experience. 0 means "not made yet": the item is listed but not for sale. A pass that is made can be without a price:
+-- then it isn't for sale either, and only Roblox says so (GetProductInfoAsync: IsForSale).
 -- What a player has equipped is on their Player as one attribute per slot, set by the server for every client, also
 -- for players who join later. Read it with `equippedBy`.
 -- Spec: tests/unit/shared/Shop/ShopItems.spec.luau
@@ -31,9 +32,9 @@ local ShopItems = {}
 
 -- In the order the page shows them.
 ShopItems.List = table.freeze({
-	item("PopQuiz", "KnockoutEffect", 0, 0), -- whoever you knock out bursts into popcorn
-	item("BigCheese", "WinCrown", 0, 0), -- a cheese crown lands on your head when you win the match
-	item("Toasted", "LobbyPortrait", 0, 0), -- your lobby portrait sits in a slice of toast
+	item("PopQuiz", "KnockoutEffect", 2136348614, 0), -- whoever you knock out bursts into popcorn
+	item("BigCheese", "WinCrown", 2135879884, 0), -- a cheese crown lands on your head when you win the match
+	item("Toasted", "KnockoutCard", 2136181198, 0), -- toast on the "bonked by" card of whoever you knock out
 }) :: { Item }
 
 local byId: { [string]: Item } = {}
@@ -46,7 +47,8 @@ function ShopItems.get(id: unknown): Item?
 	return if type(id) == "string" then byId[id] else nil
 end
 
--- The item's pass in an experience (game.GameId): what the page asks the price of and prompts. nil: not for sale here.
+-- The item's pass in an experience (game.GameId): what the page asks the price of and prompts. nil: not made here, so
+-- not for sale. With an id, the page still offers BUY only when Roblox says IsForSale.
 -- Universe 0 is a place file that was never published, which only Studio opens: it gets Test's ids. Studio's free test
 -- purchase works there too.
 function ShopItems.passId(entry: Item, universeId: number): number?
