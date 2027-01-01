@@ -1,7 +1,8 @@
 --!strict
 -- The pack opening's timeline (#111), one row per layer tween, from the round 2 motion spec (Timing.csv, made for
 -- this game on 2026-12-16). Times are seconds from the start of the phase. Read by PacksTimeline.sample; the
--- layers are drawn by PacksScreen. Row: layer, start, end, scale x0, y0, x1, y1, rotation 0, 1 (degrees, clockwise),
+-- layers are drawn by PacksScreen. A Vend phase starts with the button down: VEND was pressed before the server
+-- answered. Row: layer, start, end, scale x0, y0, x1, y1, rotation 0, 1 (degrees, clockwise),
 -- transparency 0, 1, EasingStyle, EasingDirection, x0, y0, x1, y1 (design px on a 1920 x 1080 stage; "slot" is the
 -- active card's slot offset; in a Vend phase the best card's, the last), tint (nil = the PNG's own colours, "rarity" = the card's tier colour, "palette" = the
 -- confetti palette, or a hex colour), count (copies drawn in parallel).
@@ -88,7 +89,7 @@ Timing.Idle = table.freeze({
 })
 Timing.VendMid = table.freeze({
 	row("Bulbs", 0, 0.78, 1, 1, 1, 1, 0, 0, 0.18, 0.18, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonUp", 0, 0.055, 1, 1, 0.96, 0.96, 0, 0, 0, 0, "Quad", "In", 0, 0, 0, 0, nil, 1),
+	row("ButtonDown", 0, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Cabinet", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("DisplayGlow", 0, 0.96, 1, 1, 1, 1, 0, 0, 0.68, 0.68, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Glass", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
@@ -97,7 +98,6 @@ Timing.VendMid = table.freeze({
 	row("PackC", 0, 0.44, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackL", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackR", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonDown", 0.055, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("MachineRoot", 0.14, 0.216, 1.025, 0.97, 0.98, 1.02, 0, -2.6, 0, 0, "Sine", "InOut", 0, 0, -8, 0, nil, 1),
 	row("MachineRoot", 0.216, 0.292, 0.98, 1.02, 1.02, 0.98, -2.6, 2, 0, 0, "Sine", "InOut", -8, 0, 7, 0, nil, 1),
 	row("ButtonUp", 0.22, 0.34, 0.96, 0.96, 1, 1, 0, 0, 0, 0, "Back", "Out", 0, 0, 0, 0, nil, 1),
@@ -180,7 +180,7 @@ Timing.VendMid = table.freeze({
 })
 Timing.VendBased = table.freeze({
 	row("Bulbs", 0, 0.78, 1, 1, 1, 1, 0, 0, 0.18, 0.18, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonUp", 0, 0.055, 1, 1, 0.96, 0.96, 0, 0, 0, 0, "Quad", "In", 0, 0, 0, 0, nil, 1),
+	row("ButtonDown", 0, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Cabinet", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("DisplayGlow", 0, 0.96, 1, 1, 1, 1, 0, 0, 0.68, 0.68, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Glass", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
@@ -189,7 +189,6 @@ Timing.VendBased = table.freeze({
 	row("PackC", 0, 0.44, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackL", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackR", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonDown", 0.055, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("MachineRoot", 0.14, 0.216, 1.025, 0.97, 0.98, 1.02, 0, -2.6, 0, 0, "Sine", "InOut", 0, 0, -8, 0, nil, 1),
 	row("MachineRoot", 0.216, 0.292, 0.98, 1.02, 1.02, 0.98, -2.6, 2, 0, 0, "Sine", "InOut", -8, 0, 7, 0, nil, 1),
 	row("ButtonUp", 0.22, 0.34, 0.96, 0.96, 1, 1, 0, 0, 0, 0, "Back", "Out", 0, 0, 0, 0, nil, 1),
@@ -306,7 +305,7 @@ Timing.VendBased = table.freeze({
 })
 Timing.VendGoated = table.freeze({
 	row("Bulbs", 0, 0.78, 1, 1, 1, 1, 0, 0, 0.18, 0.18, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonUp", 0, 0.055, 1, 1, 0.96, 0.96, 0, 0, 0, 0, "Quad", "In", 0, 0, 0, 0, nil, 1),
+	row("ButtonDown", 0, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Cabinet", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("DisplayGlow", 0, 0.96, 1, 1, 1, 1, 0, 0, 0.68, 0.68, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("Glass", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
@@ -315,7 +314,6 @@ Timing.VendGoated = table.freeze({
 	row("PackC", 0, 0.44, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackL", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("PackR", 0, 1.26, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
-	row("ButtonDown", 0.055, 0.22, 1, 1, 1, 1, 0, 0, 0, 0, "Linear", "Out", 0, 0, 0, 0, nil, 1),
 	row("MachineRoot", 0.14, 0.216, 1.025, 0.97, 0.98, 1.02, 0, -2.6, 0, 0, "Sine", "InOut", 0, 0, -8, 0, nil, 1),
 	row("MachineRoot", 0.216, 0.292, 0.98, 1.02, 1.02, 0.98, -2.6, 2, 0, 0, "Sine", "InOut", -8, 0, 7, 0, nil, 1),
 	row("ButtonUp", 0.22, 0.34, 0.96, 0.96, 1, 1, 0, 0, 0, 0, "Back", "Out", 0, 0, 0, 0, nil, 1),

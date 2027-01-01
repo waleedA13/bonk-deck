@@ -26,7 +26,7 @@ local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 export type Deps = {
-	passId: (item: ShopItems.Item) -> number?, -- the item's pass here; nil: not for sale
+	passId: (item: ShopItems.Item) -> number?, -- the item's pass here; nil: not made
 	ask: (player: Player, passId: number) -> any, -- GetPassOwnershipAsync; yields, and throws when it fails
 	wait: (seconds: number) -> (), -- task.wait
 	saved: (player: Player) -> { [string]: string }?, -- DataRuntime.equippedShopItems: a copy, nil: not loaded
