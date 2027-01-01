@@ -1,16 +1,21 @@
 --!strict
 -- BotBody (#158): the pure part of a bot's locomotion playback. The server sets a walk or run track's speed only
 -- when it changes by a whole step, so a running bot doesn't replicate a new speed on every Humanoid.Running event
--- (which also cut a client's hit-stop freeze short).
+-- (which also cut a client's hit-stop freeze short). And a bot's body: in a skin or plain (#430), with what clients
+-- read off it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AnimationRules = require(ReplicatedStorage.Shared.Animation.AnimationRules)
 local BotBody = require(ServerScriptService.Server.Bots.BotBody)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+afterAll(BotBody.reset)
 
 local function near(actual: number?, expected: number)
 	assert(actual, "expected a speed")
@@ -50,7 +55,94 @@ describe("BotBody.locomotionSpeed", function()
 	end)
 end)
 
+describe("BotBody.new", function()
+	local OWN = Color3.fromRGB(12, 34, 56)
+
+	-- A skin as the place keeps them: an R15 Humanoid, a root and a head, no Animator and no scripts.
+	local function skin(): Model
+		local model = Instance.new("Model")
+		model.Name = "CapyBaraBa"
+		local humanoid = Instance.new("Humanoid")
+		humanoid.RigType = Enum.HumanoidRigType.R15
+		humanoid.Parent = model
+		for _, name in { "HumanoidRootPart", "Head" } do
+			local part = Instance.new("Part")
+			part.Name = name
+			part.Color = OWN
+			part.Parent = model
+		end
+		model.PrimaryPart = model:FindFirstChild("HumanoidRootPart") :: BasePart
+		return model
+	end
+
+	it(
+		"dresses a bot in the skin it is given: the skin's own colours, our clips, the bot's name and id (#430)",
+		function()
+			local wanted = skin()
+			local model = BotBody.new(-12347, "Skin Bot", 1, CFrame.new(0, 500, 0), wanted)
+			expect(model == wanted).toBe(true)
+			expect(wanted.Parent).toBe(workspace:FindFirstChild("Bots"))
+			expect(wanted.Name).toBe("Skin Bot")
+			expect(wanted:GetAttribute("BotId")).toBe(-12347)
+			expect((wanted:FindFirstChild("Head") :: BasePart).Color).toEqual(OWN)
+			expect(#(wanted:FindFirstChild("BotAnimations") :: Instance):GetChildren() > 0).toBe(true)
+			expect(wanted:FindFirstChildWhichIsA("Animator", true)).never.toBeNil()
+			expect((wanted.PrimaryPart :: BasePart):FindFirstChild("BotFacing")).never.toBeNil()
+			wanted:Destroy()
+		end
+	)
+
+	it("gives a bot without a skin the plain body in its slot's colour", function()
+		local one = BotBody.new(-12348, "Plain Bot", 1, CFrame.new(0, 500, 0)) :: Model
+		local two = BotBody.new(-12349, "Other Bot", 2, CFrame.new(20, 500, 0)) :: Model
+		local function colour(model: Model): Color3
+			return (model:FindFirstChild("Head") :: BasePart).Color
+		end
+		expect(colour(one) == colour(two)).toBe(false)
+		one:Destroy()
+		two:Destroy()
+	end)
+end)
+
 describe("BotBody.attributeChanged", function()
+	-- Whether the body plays the clip of an animation slot right now.
+	local function plays(model: Model, slot: string?): boolean
+		local animator = model:FindFirstChildWhichIsA("Animator", true) :: Animator
+		for _, track in animator:GetPlayingAnimationTracks() do
+			if track.Animation and track.Animation.Name == slot then
+				return true
+			end
+		end
+		return false
+	end
+
+	it("puts the gun and its reload on the body, for the hands of a bot you watch (#430)", function()
+		local model = BotBody.new(-12350, "Watched Bot", 1, CFrame.new(0, 500, 0)) :: Model
+		local endsAt = workspace:GetServerTimeNow() + 1.4
+		BotBody.attributeChanged(-12350, "Weapon", "NoodleSniper")
+		BotBody.attributeChanged(-12350, "ReloadTime", 1.4)
+		BotBody.attributeChanged(-12350, "ReloadEndsAt", endsAt)
+		expect({
+			model:GetAttribute("Weapon"),
+			model:GetAttribute("ReloadTime"),
+			model:GetAttribute("ReloadEndsAt"),
+		} :: { any }).toEqual({ "NoodleSniper", 1.4, endsAt } :: { any })
+		model:Destroy()
+	end)
+
+	it("plays the gun's fire clip on a shot, then its reload clip", function()
+		local model = BotBody.new(-12351, "Shooting Bot", 1, CFrame.new(0, 500, 0)) :: Model
+		BotBody.attributeChanged(-12351, "Weapon", "ChickenBlaster")
+		BotBody.attributeChanged(-12351, "Ammo", 5)
+		expect(plays(model, AnimationRules.fireSlot("ChickenBlaster"))).toBe(false)
+		BotBody.attributeChanged(-12351, "Ammo", 4)
+		expect(plays(model, AnimationRules.fireSlot("ChickenBlaster"))).toBe(true)
+		BotBody.attributeChanged(-12351, "ReloadEndsAt", workspace:GetServerTimeNow() + 5)
+		task.wait(0.6) -- the reload clip waits for the fire clip
+		expect(plays(model, AnimationRules.reloadSlot("ChickenBlaster"))).toBe(true)
+		model:Destroy()
+	end)
+
 	it("puts the card signals for effects on the bot's model (#138, #205), and nothing else it is passed", function()
 		local model = BotBody.new(-12346, "Signal Bot", 1, CFrame.new(0, 500, 0))
 		assert(model, "expected a bot body")
@@ -66,7 +158,6 @@ describe("BotBody.attributeChanged", function()
 		BotBody.attributeChanged(-12346, "FallSpeedCut", 0.75)
 		expect(model:GetAttribute("FallSpeedCut")).toBeNil()
 		model:Destroy()
-		BotBody.reset()
 	end)
 end)
 

@@ -93,6 +93,11 @@ describe("BotDraft.choose", function()
 		expect(BotDraft.choose({ card("Zoomies") }, 2, { theme = "Mover", leaderGap = 0 })).toEqual({ "Zoomies" })
 		expect(BotDraft.choose({}, 1, { theme = "Mover", leaderGap = 0 })).toEqual({})
 	end)
+
+	it("never takes Bubble Wrap Armor, a Tank bot neither (waleedA13, #430)", function()
+		local offers = { card("BubbleWrapArmor"), card("ThiccSkin") } -- both Tank, the first one rarer
+		expect(BotDraft.choose(offers, 2, { theme = "Tank", leaderGap = 0 })).toEqual({ "ThiccSkin" })
+	end)
 end)
 
 describe("BotDraft.pickTheme", function()

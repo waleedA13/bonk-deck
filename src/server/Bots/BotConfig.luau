@@ -44,9 +44,20 @@ return table.freeze({
 		FloorErrorDeg = 8, -- a steady aim here is about as wide as a bot's first shot at anyone else
 		HitErrorDeg = 13,
 	}),
+	-- Hands only (#430): whether bots play the character card they hold, also the one of a leaver's hand they took over.
+	-- Off (waleedA13): on most of our skins it is +40 health, and then the starter pistol takes 4 s for one bot.
+	CharacterCards = false,
+	-- Cards bots leave alone (#430): not in the deck a bot starts with, never picked, never played from a leaver's
+	-- cards. Players keep them. Bubble Wrap Armor (waleedA13): its 30 shield costs the starter pistol a reload, as the
+	-- +40 health did.
+	SkipCards = table.freeze({ BubbleWrapArmor = true }) :: { [string]: boolean },
 	Curse = table.freeze({ -- hands only (#106)
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
 		DelayMax = 5,
+	}),
+	Jump = table.freeze({ -- in a fight (#430); not while a player in their first match still stands
+		EveryMin = 2, -- seconds from one jump to the next
+		EveryMax = 6,
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close

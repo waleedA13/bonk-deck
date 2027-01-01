@@ -1,17 +1,17 @@
 --!strict
--- A bot's body (#22): a default R15 rig in its own colours, in `workspace.Bots`, with the attributes clients read
--- (#19): `BotId` (its combatant id, the `victim` / `attacker` in Remotes.Knockout), `DisplayName` and `InRound`.
+-- A bot's body (#22): one of our skins (#430, BotSkins picks it), or a default R15 rig in its own colours where the
+-- place has none, in `workspace.Bots`, with the attributes clients read (#19): `BotId` (its combatant id, the
+-- `victim` / `attacker` in Remotes.Knockout), `DisplayName` and `InRound`.
 -- The server owns its physics, and plays the player animation set itself (#158; a LocalScript Animate never runs
 -- in a model no player owns): idle, walk or run by speed, jump, fall and land from the Humanoid's states, fire and
 -- reload from the combat attributes BotService passes on (`BotBody.attributeChanged`; a reload that starts with the
 -- last round's shot waits for its fire clip), and a flinch toward the side a weapon hit came from (`BotBody.hit`,
 -- from CombatService.onHit; storm damage doesn't flinch). Rules, priorities and fades are AnimationRules';
--- ids are AnimationIds'. A slot whose id is still the placeholder plays the default Animate clip of the same kind
--- (idle, walk, run, jump, fall) or nothing, so bots keep animating before the upload. No card play pose and no
--- dodge: bots never dodge, and their picks are only revealed to clients. When `Ragdolled` turns true every track
--- stops at once so nothing fights the ragdoll. An AlignOrientation named `BotFacing` on the root turns it toward a
--- target while it walks (setting the root's CFrame every frame would stop the walk); its attachment is
--- `BotFacingAttachment`.
+-- ids are AnimationIds'. A slot whose id is still the placeholder plays nothing, or on the plain body the default
+-- Animate clip of the same kind (idle, walk, run, jump, fall). No card play pose and no dodge: bots never dodge, and
+-- their picks are only revealed to clients. When `Ragdolled` turns true every track stops at once so nothing fights
+-- the ragdoll. An AlignOrientation named `BotFacing` on the root turns it toward a target while it walks (setting the
+-- root's CFrame every frame would stop the walk); its attachment is `BotFacingAttachment`.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -83,6 +83,9 @@ local bodies: { [number]: Body } = {}
 -- Combat attributes that clients draw on other people's characters (#138, #205, #207). On a player they are on the
 -- Player; a bot has none, so they go on its model.
 local MODEL_SIGNALS: { [string]: boolean } = { Healing = true, Shield = true, UnderdogBonus = true }
+-- The gun in its hands and the reload, on the model too for whoever watches the bot (#265). Not among the signals
+-- above: the bot's own fire and reload clips follow them as well.
+local WATCHED: { [string]: boolean } = { Weapon = true, ReloadEndsAt = true, ReloadTime = true }
 
 local template: Model? = nil
 local building = false
@@ -101,10 +104,34 @@ local function botsFolder(): Folder
 	return made
 end
 
--- The rig every bot is cloned from, built once (it yields to load the default avatar); spawns that ask while it
--- builds wait for it. A `BotAnimations` folder holds one Animation per slot, named by slot: the uploaded id, or
--- while that is a placeholder the default clip moved out of the Animate LocalScript (which never runs in a model
--- no player owns). The script goes.
+-- A `BotAnimations` folder with one Animation per slot, named by slot: the uploaded id, or while that is a placeholder
+-- the default clip out of `animateScript`, if there is one.
+local function newClips(animateScript: Instance?): Folder
+	local animations = Instance.new("Folder")
+	animations.Name = "BotAnimations"
+	for _, slot: Slot in AnimationIds.Order do
+		local id = AnimationIds.Slots[slot].id
+		local animation: Animation? = nil
+		if id ~= PLACEHOLDER then
+			local uploaded = Instance.new("Animation")
+			uploaded.AnimationId = id
+			animation = uploaded
+		else
+			local default = DEFAULT_CLIPS[slot]
+			local holder = if default and animateScript then animateScript:FindFirstChild(default) else nil
+			local found = holder and holder:FindFirstChildOfClass("Animation")
+			animation = if found then found:Clone() else nil
+		end
+		if animation then
+			animation.Name = slot
+			animation.Parent = animations
+		end
+	end
+	return animations
+end
+
+-- The rig every plain body is cloned from, built once (it yields to load the default avatar); spawns that ask while it
+-- builds wait for it. Its Animate LocalScript, which never runs in a model no player owns, goes for our clips.
 local function getTemplate(): Model?
 	while building do
 		task.wait()
@@ -126,31 +153,11 @@ local function getTemplate(): Model?
 	if regen then
 		regen:Destroy()
 	end
-	local animations = Instance.new("Folder")
-	animations.Name = "BotAnimations"
 	local animateScript = model:FindFirstChild("Animate")
-	for _, slot: Slot in AnimationIds.Order do
-		local id = AnimationIds.Slots[slot].id
-		local animation: Animation? = nil
-		if id ~= PLACEHOLDER then
-			local uploaded = Instance.new("Animation")
-			uploaded.AnimationId = id
-			animation = uploaded
-		else
-			local default = DEFAULT_CLIPS[slot]
-			local holder = if default and animateScript then animateScript:FindFirstChild(default) else nil
-			local found = holder and holder:FindFirstChildOfClass("Animation")
-			animation = if found then found:Clone() else nil
-		end
-		if animation then
-			animation.Name = slot
-			animation.Parent = animations
-		end
-	end
+	newClips(animateScript).Parent = model
 	if animateScript then
 		animateScript:Destroy()
 	end
-	animations.Parent = model
 	template = model
 	return model
 end
@@ -337,6 +344,9 @@ local function syncReload(body: Body, afterFire: boolean?)
 end
 
 local function onAttribute(body: Body, name: string, value: any)
+	if WATCHED[name] then
+		body.model:SetAttribute(name, value)
+	end
 	if MODEL_SIGNALS[name] then
 		body.model:SetAttribute(name, value)
 	elseif name == "Weapon" then
@@ -452,24 +462,30 @@ local function animate(id: number, model: Model, humanoid: Humanoid, root: BaseP
 	play(body, "Idle")
 end
 
--- A new body for bot `id` standing at `at`, parented to workspace.Bots. nil if the rig couldn't be built. Yields
--- the first time.
-function BotBody.new(id: number, name: string, slot: number, at: CFrame): Model?
-	local base = getTemplate()
-	if not base then
-		return nil
+-- A new body for bot `id` standing at `at`, parented to workspace.Bots. `skin`: a copy of one of our skins, to be the
+-- body; without it, the plain rig in the slot's colour, which yields the first time. nil if that couldn't be built.
+function BotBody.new(id: number, name: string, slot: number, at: CFrame, skin: Model?): Model?
+	local model: Model
+	if skin then
+		model = skin
+		newClips(nil).Parent = model
+	else
+		local base = getTemplate()
+		if not base then
+			return nil
+		end
+		model = base:Clone()
+		local colour = COLOURS[(slot - 1) % #COLOURS + 1]
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+				part.Color = colour
+			end
+		end
 	end
-	local model = base:Clone()
 	model.Name = name
 	model:SetAttribute("BotId", id)
 	model:SetAttribute("DisplayName", name)
 	model:SetAttribute("InRound", false)
-	local colour = COLOURS[(slot - 1) % #COLOURS + 1]
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-			part.Color = colour
-		end
-	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
 		model:Destroy()
