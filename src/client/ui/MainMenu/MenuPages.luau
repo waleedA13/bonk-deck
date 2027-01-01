@@ -32,7 +32,7 @@ export type Parts = {
 	corner: (object: GuiObject, radius: UDim) -> (),
 	inkStroke: (object: GuiObject, thickness: number) -> (),
 	soonTag: (parent: Instance) -> Frame,
-	bind: (button: GuiButton, holder: Instance, quiet: boolean?) -> (), -- hover, press and pop feel for a plain button; `holder` is anchored in its middle, or it shrinks from under a press
+	bind: (button: GuiButton, holder: Instance, quiet: boolean?) -> (), -- hover, press and pop feel; anchor `holder` in its middle
 }
 
 local function tile(parts: Parts, name: string, parent: Instance, x: number, width: number, color: Color3): Frame
