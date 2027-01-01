@@ -49,11 +49,13 @@ describe("WinCrown.of", function()
 		player:SetAttribute(ShopItems.attribute("WinCrown"), "BigCheese")
 		expect(WinCrown.of(player)).toBeNil()
 	end)
+end)
 
-	it("knows every crown the shop sells", function()
+describe("WinCrown.Images", function()
+	it("has an uploaded sheet for every crown the shop sells", function()
 		for _, item in ShopItems.List do
 			if item.slot == "WinCrown" then
-				expect(WinCrown.Images[item.id]).never.toBeNil()
+				expect(WinCrown.Images[item.id]).toMatch("^rbxassetid://%d+$")
 			end
 		end
 	end)
