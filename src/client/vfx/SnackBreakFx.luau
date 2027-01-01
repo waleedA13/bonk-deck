@@ -32,13 +32,13 @@ local SnackBreakLook = require(script.Parent.SnackBreakLook)
 local SnackBreakFx = {}
 
 SnackBreakFx.FOLDER = "SnackBreakFx"
--- Our own models, one wide each. "" until they are uploaded.
+-- Our own models, one wide each, owned by the group (third_party/LICENSES.md).
 SnackBreakFx.Art = {
-	Biscuit = { mesh = "", picture = "" },
-	Bitten = { mesh = "", picture = "" },
-	Heart = { mesh = "", picture = "" },
-	Glint = { mesh = "", picture = "" },
-	Crumb = { mesh = "", picture = "" },
+	Biscuit = { mesh = "rbxassetid://81580481896115", picture = "" },
+	Bitten = { mesh = "rbxassetid://103419955444499", picture = "" },
+	Heart = { mesh = "rbxassetid://115473779096664", picture = "" },
+	Glint = { mesh = "rbxassetid://113254291516952", picture = "" },
+	Crumb = { mesh = "rbxassetid://101221292282447", picture = "" },
 } :: { [string]: MeshArt.Art }
 
 local CARD = "SnackBreak"
