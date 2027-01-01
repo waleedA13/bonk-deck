@@ -574,8 +574,8 @@ describe("DraftService while hands are on (#105)", function()
 		expect(newMatches).toBe(before + 1)
 	end)
 
-	it("is off in a real match", function()
-		expect((DraftService.Defaults.handsOn :: () -> boolean)()).toBe(false)
+	it("gives a real match to hands (#108)", function()
+		expect((DraftService.Defaults.handsOn :: () -> boolean)()).toBe(true)
 	end)
 end)
 

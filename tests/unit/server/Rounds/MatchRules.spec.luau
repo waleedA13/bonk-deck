@@ -69,27 +69,27 @@ describe("MatchRules match winner", function()
 	end)
 
 	it("goes to most round wins after MaxRounds", function()
-		expect(Config.Match.MaxRounds).toBe(7)
-		local over, winner = MatchRules.matchOver(played({ A, B, C, A, B, false, A }))
+		expect(Config.Match.MaxRounds).toBe(5) -- hands (#105)
+		local over, winner = MatchRules.matchOver(played({ A, B, C, A, false }))
 		expect(over).toBe(true)
 		expect(winner).toBe(A)
 	end)
 
 	it("breaks a tie after MaxRounds for the most recent round winner among the tied", function()
-		-- A 2, B 2, C 2, D 1: of A, B and C, B won most recently
-		local over, winner = MatchRules.matchOver(played({ A, C, D, A, C, B, B }))
+		-- B 2, C 2, D 1: of B and C, B won most recently
+		local over, winner = MatchRules.matchOver(played({ B, C, D, C, B }))
 		expect(over).toBe(true)
 		expect(winner).toBe(B)
 	end)
 
 	it("skips a later winner who is not in the tie", function()
 		-- A 2, B 2, D 1 won last: the tie is A and B, and A won more recently than B
-		local _, winner = MatchRules.matchOver(played({ B, B, false, A, false, A, D }))
+		local _, winner = MatchRules.matchOver(played({ B, A, B, A, D }))
 		expect(winner).toBe(A)
 	end)
 
 	it("has no winner when nobody won a round in MaxRounds", function()
-		local over, winner = MatchRules.matchOver(played({ false, false, false, false, false, false, false }))
+		local over, winner = MatchRules.matchOver(played({ false, false, false, false, false }))
 		expect(over).toBe(true)
 		expect(winner).toBeNil()
 	end)

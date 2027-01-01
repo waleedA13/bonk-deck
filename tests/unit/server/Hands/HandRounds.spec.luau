@@ -724,8 +724,8 @@ describe("HandRounds.defaults", function()
 		}
 	end
 
-	it("is off with the config's switch", function()
-		expect(defaults(nil).enabled()).toBe(false)
+	it("is on with the config's switch", function()
+		expect(defaults(nil).enabled()).toBe(true)
 	end)
 
 	it("reads the character card from the skin the server says the player wears", function()

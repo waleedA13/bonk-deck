@@ -5,8 +5,8 @@
 -- they wait for the first playtest and the balance pass (#26).
 -- Spec: tests/unit/shared/Config.spec.luau
 
--- #105: matches play from hands instead of the draft. Stays false until the hands playtest (#108).
-local HANDS_ON = false
+-- #105: matches play from hands instead of the draft. On for the hands playtest (#108); false brings the draft back.
+local HANDS_ON = true
 local HANDS_MAX_ROUNDS = 5
 
 local Config = table.freeze({
@@ -108,7 +108,7 @@ local Config = table.freeze({
 	}),
 
 	-- Hands (#105; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md, owner approved 2026-12-16).
-	-- Off: matches run today's draft. Dealt by server/Hands/HandRounds.
+	-- Off: matches run the old draft. Dealt by server/Hands/HandRounds.
 	Hands = table.freeze({
 		Enabled = HANDS_ON,
 		FirstDeal = 6, -- cards dealt from the deck in round 1
