@@ -6,7 +6,7 @@ The barrel IS a pool noodle and the gun reads as a sniper.
 - secondary: a bipod on a clamp round the noodle, a bolt with a yellow knob, a pink butt pad;
 - tertiary: the lens, the scope bells and mounts, the collar where the noodle enters the receiver.
 Version 8 (#462): version 7's noodle drooped at the tip, which invited a rude joke, so it is straight now, shorter, and
-open at the end. The knob and the bipod's feet went from orange to yellow: orange on blue looked like a toy brand.
+ends in a wide mouth. The knob and the bipod's feet went from orange to yellow: orange on blue looked like a toy brand.
 The spec is in the vault note Design/Bonk Deck Weapon Models.md.
 """
 import math
@@ -21,7 +21,7 @@ R = 0.31                            # noodle ridge radius
 RV = 0.275                         # noodle groove radius: shallow, so it reads as one foam tube
 FLUTES = 8
 TIP = -3.70                         # open end of the noodle
-FLARE = 0.42                        # the mouth opens over this length
+FLARE = 0.42                        # the mouth opens over this length (its middle rings in noodle() are drawn for it)
 MOUTH_R, MOUTH_RV = 0.43, 0.365     # ridge and groove radius at the open end: a wavy edge
 BORE = 0.27
 CLAMP_Y = -2.30                     # bipod clamp round the noodle
