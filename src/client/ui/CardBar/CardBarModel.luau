@@ -49,8 +49,10 @@ CardBarModel.PC_RIGHT = 0.54
 -- always sits first, so it is found without looking.
 -- switches: how often you moved to another card. used: that count when you used each card (giveBack).
 -- armed: the selected card is a Curse you readied, and the next use throws it (CurseAim).
--- usedAt: when you last used a card, s, or nil once you switched or it came back (CurseAim.press).
+-- usedAt: when you last used a card, or the round opened the deck, s; nil once you switched or it came back
+-- (CurseAim.press).
 -- openUntil: when a phone's hand folds again, s (wake).
+-- played: whether you used a card since you joined (tapHint).
 export type Hand = {
 	ids: { string },
 	selected: number,
@@ -60,6 +62,7 @@ export type Hand = {
 	armed: boolean,
 	usedAt: number?,
 	openUntil: number,
+	played: boolean,
 }
 -- How the hand lies. A computer's is always Open: the selected card stands up in front of the pile. A phone's rests
 -- Folded, a small deck with that card on top; Open raises it and lays the others out to tap; Aim, while a Curse is
@@ -92,6 +95,7 @@ function CardBarModel.new(ids: { string }, character: string?): Hand
 		used = {},
 		armed = false,
 		openUntil = 0,
+		played = false,
 	}
 	clamp(hand)
 	return hand
@@ -204,9 +208,17 @@ function CardBarModel.use(hand: Hand): string?
 	end
 	local id = table.remove(hand.ids, hand.selected) :: string
 	hand.used[id] = hand.switches
+	hand.played = true
 	hand.armed = false
 	clamp(hand)
 	return id
+end
+
+-- Whether the raised card says Tap to play: on touch, while cards can be played, until you played your first one (#28).
+-- Not over a Curse you readied: that one waits for a target.
+-- shortcut: once per visit, upgrade to once per player when the save keeps a flag for it.
+function CardBarModel.tapHint(hand: Hand, touch: boolean, blocked: boolean): boolean
+	return touch and not blocked and not hand.armed and not hand.played
 end
 
 -- Readies the selected card to be thrown.

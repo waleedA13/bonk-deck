@@ -175,4 +175,10 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 	}
 end
 
+-- Whether a hit makes a sound: when its burst is `shown` or it is about you, and only in the match (`inMatch`): the
+-- menu lies over one that goes on.
+function HitFeel.heard(plan: Plan, shown: boolean, inMatch: boolean): boolean
+	return inMatch and (shown or plan.marker or plan.hurt)
+end
+
 return HitFeel

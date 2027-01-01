@@ -388,6 +388,22 @@ describe("CardBarModel.giveBack", function()
 	end)
 end)
 
+describe("CardBarModel.tapHint (#28)", function()
+	it("shows on touch while a card can be played, until you played your first one", function()
+		local hand = CardBarModel.new({ "A", "B" })
+		expect(CardBarModel.tapHint(hand, true, false)).toBe(true)
+		expect(CardBarModel.tapHint(hand, true, true)).toBe(false) -- the break, or you are out
+		expect(CardBarModel.tapHint(hand, false, false)).toBe(false) -- a computer shows its key there
+		CardBarModel.arm(hand) -- a Curse you readied waits for a target, not for a tap alone
+		expect(CardBarModel.tapHint(hand, true, false)).toBe(false)
+		CardBarModel.select(hand, 2)
+		expect(CardBarModel.tapHint(hand, true, false)).toBe(true)
+		CardBarModel.use(hand)
+		CardBarModel.setHand(hand, { "C", "D" }) -- the next round, or the next match
+		expect(CardBarModel.tapHint(hand, true, false)).toBe(false)
+	end)
+end)
+
 describe("CardBarModel.reasonPlace", function()
 	it("sits above the raised card, on screen, and on a phone left of the round timer", function()
 		local screens = {
