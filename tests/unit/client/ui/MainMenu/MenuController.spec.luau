@@ -64,10 +64,10 @@ describe("MenuController.cue", function()
 			table.insert(played, name)
 			return true
 		end
-		MenuController.cue("Hover", Enum.PreferredInput.Touch)
-		MenuController.cue("Press", Enum.PreferredInput.Touch)
-		MenuController.cue("Hover", Enum.PreferredInput.KeyboardAndMouse)
-		MenuController.cue("Hover", Enum.PreferredInput.Gamepad);
+		MenuController.cue("Hover", Enum.UserInputType.Touch)
+		MenuController.cue("Press", Enum.UserInputType.Touch)
+		MenuController.cue("Hover", Enum.UserInputType.MouseMovement)
+		MenuController.cue("Hover", Enum.UserInputType.Gamepad1);
 		(Sfx :: any).play = play
 		expect(played).toEqual({ "MenuPress", "MenuHover", "MenuHover" })
 	end)

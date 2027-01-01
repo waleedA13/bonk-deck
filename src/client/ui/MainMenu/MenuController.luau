@@ -312,10 +312,10 @@ function MenuController.setHooks(new: Hooks)
 end
 
 -- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
--- doubles what the pop and the ink splat already show, so nothing depends on it. No hover on touch: a tap enters the
--- button (MouseEnter) and presses it at once, so it would play both (#28).
-function MenuController.cue(cue: MainMenu.Cue, input: Enum.PreferredInput?)
-	if cue == "Hover" and input == Enum.PreferredInput.Touch then
+-- doubles what the pop and the ink splat already show, so nothing depends on it. `input` is the last one used:
+-- a finger gets no hover sound, as a tap enters the button (MouseEnter) and presses it at once, so both would play (#28).
+function MenuController.cue(cue: MainMenu.Cue, input: Enum.UserInputType?)
+	if cue == "Hover" and input == Enum.UserInputType.Touch then
 		return
 	end
 	Sfx.play(`Menu{cue}`)
@@ -460,7 +460,7 @@ function MenuController.start()
 			if hooks.sound then
 				hooks.sound(cue)
 			else
-				MenuController.cue(cue, UserInputService.PreferredInput)
+				MenuController.cue(cue, UserInputService:GetLastInputType())
 			end
 		end,
 	}, not Config.Hands.Enabled) -- the draft doesn't use the deck: DECK opens by itself with hands
