@@ -209,8 +209,8 @@ describe("ShopModel.layout", function()
 					end
 				end
 			end)
-			-- Phones have room for the short words only; the big iPhone, tablets and computers for all of them.
-			expect(full).toEqual({ false, false, false, false, true, true, true, true, true })
+			-- Small phones have room for the short words only; bigger phones, tablets and computers for all of them.
+			expect(full).toEqual({ false, false, false, true, true, true, true, true, true })
 		end
 	)
 

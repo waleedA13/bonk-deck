@@ -132,7 +132,7 @@ local SIDE = 8 -- design px kept free left and right
 local TABS_GAP = 8 -- under the page icons, whose picked one is a little bigger
 local TOUCH = UiStyle.MinTouch / 0.75 + 1 -- 0.75: HudModel.scale's least
 local WORD = UiStyle.MinText / 0.75
-local TAG = { letter = 0.66, pad = 0.6, tall = 1.25 } -- shares of its text size: a letter, its sides, its height
+local TAG = { letter = 0.55, pad = 0.6, tall = 1.25 } -- shares of its text size: a letter, its sides, its height
 local TAG_GAP, TAG_LIFT = 10, 4 -- design px to the next tag and to the name, for its outline and shadow
 
 local function rect(x: number, y: number, w: number, h: number): Rect

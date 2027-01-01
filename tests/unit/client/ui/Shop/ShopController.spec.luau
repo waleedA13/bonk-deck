@@ -103,6 +103,23 @@ describe("ShopController", function()
 		expect(prompted).toEqual({})
 	end)
 
+	it("shows SOON on every item whose pass isn't for sale: no price, and a press opens no window", function()
+		local passes: { [string]: number } = {}
+		for i, item in ShopModel.ITEMS do
+			passes[item.id] = 10 + i
+			-- What Roblox answers for a pass with a price that is off sale.
+			products[10 + i] = ShopStore.read({ Name = item.name, PriceInRobux = 39, IsForSale = false }) :: any
+		end
+		start(passes)
+		for _, item in ShopModel.ITEMS do
+			expect(says(item.id)).toBe("SOON")
+			expect(shop.page.lockers[item.id].price.Text).toBe("")
+			ShopController.press(shop, item.id)
+			expect(says(item.id)).toBe("SOON")
+		end
+		expect(prompted).toEqual({})
+	end)
+
 	it("sells at Roblox's own name and price, and asks for nothing but Roblox's window", function()
 		products[11] = { name = "Popcorn Party", price = 75 }
 		start({ PopQuiz = 11 })
