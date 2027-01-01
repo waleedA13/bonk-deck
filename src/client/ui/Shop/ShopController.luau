@@ -76,6 +76,7 @@ local function refocus(shop: Shop, id: string)
 		shop.page.shown
 		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 		and not GuiService.SelectedObject
+		and not ShopController.asking(shop) -- the next window is up already
 	then
 		GuiService.SelectedObject = shop.page.lockers[id].buy.button
 	end
@@ -100,7 +101,9 @@ function ShopController.start(body: Frame, parts: MenuPages.Parts, store: ShopSt
 				if bought and (entry.asking or entry.owned ~= "Owned") then -- not a second word about the same purchase
 					entry.bought, entry.checked = true, entry.owned == "Unknown"
 				end
-				entry.asking = nil
+				for _, other in facts do
+					other.asking = nil -- there is one window: a second request while it was slow to open went nowhere
+				end
 				entry.cancelled = not bought
 				if not bought then
 					task.delay(CANCELLED_SECONDS, function()

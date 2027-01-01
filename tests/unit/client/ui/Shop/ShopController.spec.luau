@@ -130,6 +130,9 @@ describe("ShopController", function()
 		expect(prompted).toEqual({ 11, 12 })
 		expect(says("PopQuiz")).toBe("BUY")
 		expect(says("BigCheese")).toBe("LOADING")
+		closed(11, false) -- it was only slow: Roblox dropped the second request, so nothing is open now
+		expect(ShopController.asking(shop)).toBe(false)
+		expect(says("BigCheese")).toBe("BUY")
 	end)
 
 	it("gives nothing by itself: a bought item waits for the server's word", function()
