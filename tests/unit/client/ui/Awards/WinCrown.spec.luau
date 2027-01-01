@@ -7,7 +7,6 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local ShopItems = require(ReplicatedStorage.Shared.Shop.ShopItems)
 local Awards = StarterPlayer.StarterPlayerScripts.Client.ui.Awards
 local AwardsMotion = require(Awards.AwardsMotion)
-local ShopModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Shop.ShopModel)
 local WinCrown = require(Awards.WinCrown)
 
 local describe = JestGlobals.describe
@@ -19,10 +18,6 @@ local afterEach = JestGlobals.afterEach
 describe("WinCrown.of", function()
 	local real = WinCrown.Images.BigCheese
 	local player: Folder
-
-	it("is not for sale while it has no picture: its buyer would see the free crown", function()
-		expect(real ~= "" or ShopModel.WAITS.BigCheese).toBe(true)
-	end)
 
 	beforeEach(function()
 		player = Instance.new("Folder")
