@@ -2,10 +2,10 @@
 -- Sounds for moments that were silent (#181): your dodge, the card you pick, the food guns' reloads, being hit and the
 -- storm's start. Original Creator Store clips by id, looked up and picked by ear by shakoifish-dotcom 2026-12-28. The
 -- banana peel's two, the storm's damage, your own knockout and the round's start and end (#28) are from 2026-12-30, the
--- shop's two (#451) from 2026-12-31.
+-- shop's four (#451) from 2026-12-31.
 -- The levels were measured in Studio through the game's own Sfx: shots peak at 0.6 to 0.8, the dodge at 0.2, a pick at
 -- 0.4, the reloads at 0.2 (like PistolReload), being hit at 0.3, the storm at 0.46. The shop's were measured through a
--- stand-in with Sfx's fader: the bell at 0.59, the crown at 0.54.
+-- stand-in with Sfx's fader: the bell at 0.59, the crown at 0.54, a purchase at 0.47.
 -- Spec: tests/unit/client/sfx/MomentSounds.spec.luau
 
 local SoundRecipe = require(script.Parent.SoundRecipe)
@@ -162,6 +162,20 @@ local MomentSounds: { [string]: SoundRecipe.Sound } = {
 	BigCheese = stack(clip451({ { 9116546067, 0.5, 0 } }, 0.9, 0.18), true, {
 		clip451({ { 9114447920, 0.71, 0.179 } }, 1, 0.2, 0.01),
 		clip451({ { 9118058012, 9.52, 0.658 } }, 1.25, 0.437, 0.08),
+	}),
+	-- the lever springs up and the toast flies out, ding, and a corner is bitten off
+	Toasted = stack(clip451({ { 9119580104, 9, 0 } }, 0.9, 0.135), true, {
+		clip451({ { 9117841863, 0.82, 0.014 } }, 0.85, 0.127, 0.01),
+		clip451({ { 9114058992, 2.33, 0.067 } }, 1.25, 0.875, 0.04),
+		clip451({ { 9113660777, 0.39, 0.097 } }, 1.05, 0.315, 0.22),
+	}),
+	-- a purchase went through: the item pops off its spring, YOURS! is stamped on, and Capy's bell climbs the menu theme's
+	-- chord (B, D sharp, F sharp). Played on the frame the item jumps
+	ShopBought = stack(clip451({ { 9117841863, 1.25, 0.014 } }, 1.1, 0.143), true, {
+		clip451({ { 9125482360, 0.58, 0.385 } }, 1, 0.25, 0.41),
+		clip451({ { 9114058992, 4.2, 0.067 } }, 0.975, 0.117, 0.44),
+		clip451({ { 9114058992, 5, 0.067 } }, 1.228, 0.147, 0.55),
+		clip451({ { 9114058992, 5.6, 0.067 } }, 1.46, 0.73, 0.66),
 	}),
 }
 
