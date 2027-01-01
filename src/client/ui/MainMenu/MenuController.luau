@@ -314,7 +314,10 @@ end
 -- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
 -- doubles what the pop and the ink splat already show, so nothing depends on it. No hover on touch: a tap enters the
 -- button (MouseEnter) and presses it at once, so it would play both (#28).
-function MenuController.cue(cue: MainMenu.Cue, _input: Enum.PreferredInput?)
+function MenuController.cue(cue: MainMenu.Cue, input: Enum.PreferredInput?)
+	if cue == "Hover" and input == Enum.PreferredInput.Touch then
+		return
+	end
 	Sfx.play(`Menu{cue}`)
 end
 
