@@ -239,8 +239,8 @@ Five small shapes of our own, built for this game with our own script (`tools/ar
 
 | Asset id | Mesh id | Name | Use |
 |---|---|---|---|
-| 112413758481765 | 81580481896115 | `SnackBiscuit` (model) | the whole biscuit (`src/client/vfx/SnackBreakFx.luau`) |
-| 112413758481765 | 103419955444499 | `SnackBitten` (model) | the same one after the bite (`src/client/vfx/SnackBreakFx.luau`) |
-| 112413758481765 | 115473779096664 | `SnackHeart` (model) | the heart that pops out of the bite (`src/client/vfx/SnackBreakFx.luau`) |
-| 112413758481765 | 113254291516952 | `SnackGlint` (model) | the bite's spark (`src/client/vfx/SnackBreakFx.luau`) |
-| 112413758481765 | 101221292282447 | `SnackCrumb` (model) | its crumbs, tinted in the game (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 81580481896115 | `Biscuit` (model) | the whole biscuit (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 103419955444499 | `Bitten` (model) | the same one after the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 115473779096664 | `Heart` (model) | the heart that pops out of the bite (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 113254291516952 | `Glint` (model) | the bite's spark (`src/client/vfx/SnackBreakFx.luau`) |
+| 112413758481765 | 101221292282447 | `Crumb` (model) | its crumbs, tinted in the game (`src/client/vfx/SnackBreakFx.luau`) |
