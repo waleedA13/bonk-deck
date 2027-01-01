@@ -1,13 +1,14 @@
 --!strict
 -- The shop and the save together (#450): what a player wears is still on after leaving and coming back. The real
--- ShopService on the real DataService, wired as ShopService.start does it, once per visit like a new server. Roblox's
--- answer and the DataStore are stand-ins: a leave writes the save as JSON, the next visit reads it back.
--- ProfileStore itself is checked by hand in Studio.
+-- ShopService on the real DataService through DataRuntime, as ShopService.start wires it, new for each visit like a new
+-- server. Roblox's answer and the DataStore are stand-ins: a leave writes the save as JSON, the next visit reads it
+-- back. ProfileStore itself is checked by hand in Studio.
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local DataService = require(ServerScriptService.Server.Data.DataService)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local ProfileSchema = require(ServerScriptService.Server.Data.ProfileSchema)
@@ -19,6 +20,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
 
 local USER = 450
 local PASS = { PopQuiz = 101, BigCheese = 102, Toasted = 103 }
@@ -60,7 +62,6 @@ local function storeOn(disk: Disk): DataService.Store
 			local json = disk.json
 			local profile = {
 				Data = if json then HttpService:JSONDecode(json) else ProfileSchema.template(),
-				SessionLoadCount = if json then 2 else 1,
 				OnSessionEnd = nothing,
 				OnLastSave = nothing,
 			} :: any
@@ -68,7 +69,6 @@ local function storeOn(disk: Disk): DataService.Store
 				return true
 			end
 			function profile.AddUserId() end
-			function profile.Save() end
 			function profile.EndSession(self: any)
 				disk.json = HttpService:JSONEncode(self.Data)
 			end
@@ -80,8 +80,8 @@ end
 -- The player joins a new server.
 local function join(disk: Disk, owns: Owns): Visit
 	local player = fakePlayer()
-	local clock = 0
 	local state: Types.ShopStatePayload? = nil
+	local activity = MatchActivity.new()
 	local data = DataService.new({
 		store = storeOn(disk),
 		rules = RewardConfig,
@@ -92,9 +92,10 @@ local function join(disk: Disk, owns: Owns): Visit
 			return true
 		end,
 		activityOf = function(who: Player)
-			return MatchActivity.new():get(who)
+			return activity:get(who)
 		end,
 	})
+	DataRuntime.use(data, { playerRemoving = function() end } :: any, activity)
 	local shop = ShopService.new({
 		passId = function(item: ShopItems.Item): number?
 			return PASS[item.id]
@@ -110,15 +111,9 @@ local function join(disk: Disk, owns: Owns): Visit
 		wait = function()
 			error("nothing waits here: Roblox always answers")
 		end,
-		saved = function(who: Player)
-			return data:equippedShopItems(who)
-		end,
-		save = function(who: Player, slot: Types.ShopSlot, id: Types.ShopItemId?)
-			return data:setEquippedShopItem(who, slot, id)
-		end,
-		whenLoaded = function(who: Player, callback: (loaded: boolean) -> ())
-			data:whenLoaded(who, callback)
-		end,
+		saved = DataRuntime.equippedShopItems,
+		save = DataRuntime.setEquippedShopItem,
+		whenLoaded = DataRuntime.whenLoaded,
 		send = function(_player: Player, sent: Types.ShopStatePayload)
 			state = sent
 		end,
@@ -137,17 +132,18 @@ local function join(disk: Disk, owns: Owns): Visit
 			return (assert(state, "the player heard nothing")) -- in brackets: assert returns its message too
 		end,
 		equip = function(id: string, on: boolean)
-			clock += 1 -- one request a second, under the rate limit
-			shop:equip(player, { itemId = id, equip = on }, clock)
+			shop:equip(player, { itemId = id, equip = on }, 1) -- at most 4 a visit: under the rate limit
 		end,
 		leave = function()
 			shop:playerRemoving(player)
-			data:playerRemoving(player)
+			DataRuntime.playerRemoving(player)
 		end,
 	}
 end
 
 describe("leaving and coming back with shop items on (#450)", function()
+	afterAll(DataRuntime.reset)
+
 	it("still wears them on the next server, without pressing EQUIP", function()
 		local disk: Disk = {}
 		local owns: Owns = { PopQuiz = true, BigCheese = true, Toasted = true }
@@ -180,6 +176,7 @@ describe("leaving and coming back with shop items on (#450)", function()
 			ownership = { PopQuiz = "NotOwned", BigCheese = "NotOwned", Toasted = "NotOwned" },
 			equipped = {},
 		})
+		refunded.equip("BigCheese", true) -- refused, and the saved pick stays
 		refunded.leave()
 
 		expect(join(disk, { BigCheese = true }).worn()).toEqual({ WinCrown = "BigCheese" })
