@@ -1,6 +1,7 @@
 --!strict
 -- The sounds for moments that were silent: shakoifish-dotcom's picks of 2026-12-28 (#181), and of 2026-12-30 (#28) for
--- the banana peel, the storm's damage, your own knockout and the round's start and end, id by id.
+-- the banana peel, the storm's damage, your own knockout and the round's start and end, and of 2026-12-31 (#451) for the
+-- shop, id by id.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -8,6 +9,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local Config = require(ReplicatedStorage.Shared.Config)
 local KnockoutRules = require(Client.ui.Knockouts.KnockoutRules)
+local KnockoutToast = require(Client.ui.Knockouts.KnockoutToast)
 local MomentSounds = require(Client.sfx.MomentSounds)
 local SoundManifest = require(Client.sfx.SoundManifest)
 
@@ -35,6 +37,10 @@ local PICKS: { [string]: string } = {
 	KnockedOut = "9113535217 9113854234 9116546067 9116546067 9116546067",
 	RoundStart = "9125514525 9125514525 9125514525 9114578351 9113535217 9116546067",
 	RoundEnd = "9125514525 9125514525 9125514525 9114024181",
+	ShopBell = "9114058992 9114058992",
+	BigCheese = "9116546067 9114447920 9118058012",
+	Toasted = "9119580104 9117841863 9114058992 9113660777",
+	ShopBought = "9117841863 9125482360 9114058992 9114058992 9114058992",
 }
 local ISSUE_28 = {
 	BananaPlop = true,
@@ -44,6 +50,7 @@ local ISSUE_28 = {
 	RoundStart = true,
 	RoundEnd = true,
 }
+local ISSUE_451 = { ShopBell = true, BigCheese = true, ShopBought = true, Toasted = true }
 
 -- When a sound is over at the latest, in s from its start.
 local function seconds(name: string): number
@@ -61,7 +68,10 @@ describe("MomentSounds", function()
 		for name, sound in MomentSounds do
 			expect(SoundManifest.Sounds[name]).toBe(sound)
 			local layers: { string } = {}
-			local day = if ISSUE_28[name] then "2026-12-30 (#28)" else "2026-12-28 (#181)"
+			local day = if ISSUE_451[name]
+				then "2026-12-31 (#451)"
+				elseif ISSUE_28[name] then "2026-12-30 (#28)"
+				else "2026-12-28 (#181)"
 			for i, part in SoundManifest.parts(sound) do
 				layers[i] = string.gsub(table.concat(part.ids, "/"), "rbxassetid://", "")
 				expect(string.find(part.source, `by shakoifish-dotcom {day}`, 1, true) ~= nil).toBe(true)
@@ -85,6 +95,40 @@ describe("MomentSounds", function()
 		local first = SoundManifest.parts(MomentSounds.KnockedOut)[3]
 		expect(first.delay).toBeCloseTo(0.09)
 		expect(seconds("KnockedOut")).toBeLessThanOrEqual(KnockoutRules.CARD_SOUND_SECONDS)
+	end)
+
+	it("rings the shop's bell twice, the second ding higher (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.ShopBell)
+		expect(parts[2].delay).toBeCloseTo(0.15)
+		expect(parts[1].maxLength or math.huge).toBeLessThan(0.15) -- stopped before the second one, not under it
+		expect((parts[2].pitch or { 0 })[1]).toBeGreaterThan((parts[1].pitch or { 1 })[1])
+	end)
+
+	it("lands the cheese crown first, then its mouse squeaks (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.BigCheese)
+		expect(parts[2].delay).toBeCloseTo(0.01)
+		expect(parts[3].delay).toBeCloseTo(0.08)
+	end)
+
+	it("pops the toast up, dings, and only then takes the bite (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.Toasted)
+		expect(parts[2].delay).toBeCloseTo(0.01)
+		expect(parts[3].delay).toBeCloseTo(0.04)
+		expect(parts[4].delay).toBeCloseTo(0.22)
+		expect(KnockoutToast.POP + seconds("Toasted")).toBeLessThanOrEqual(KnockoutRules.TOAST_SOUND_SECONDS)
+	end)
+
+	it("pops the bought item up, hits as YOURS! lands, and the counter bell climbs after it (#451)", function()
+		local parts = SoundManifest.parts(MomentSounds.ShopBought)
+		expect(parts[2].delay).toBeCloseTo(0.41)
+		for i = 3, 5 do
+			expect(parts[i].delay or 0).toBeGreaterThan(parts[i - 1].delay or math.huge)
+		end
+		for i = 4, 5 do
+			expect((parts[i].pitch or { 0 })[1]).toBeGreaterThan((parts[i - 1].pitch or { math.huge })[1])
+		end
+		local last = parts[5]
+		expect((last.delay or 0) + (last.maxLength or math.huge) / (last.pitch or { 1 })[1]).toBeLessThan(1.2)
 	end)
 
 	-- WeaponSounds times a reload's parts by the real reload, so none of them may bring its own fixed time.
