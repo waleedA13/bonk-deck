@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local BurstIdle = require(script.Parent.BurstIdle)
+local HudModel = require(script.Parent.Parent.HudModel)
 local MenuIcons = require(script.Parent.MenuIcons)
 local SkinPickerModel = require(script.Parent.Parent.SkinPicker.SkinPickerModel)
 local UiKit = require(script.Parent.Parent.UiKit)
@@ -41,9 +42,9 @@ local function tile(parts: Parts, name: string, parent: Instance, x: number, wid
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Position = UDim2.fromScale(x, 0.5)
 	holder.Size = UDim2.fromScale(width, 1)
-	local ratio = Instance.new("UIAspectRatioConstraint")
-	ratio.AspectRatio = 0.8
-	ratio.Parent = holder
+	local least = Instance.new("UISizeConstraint") -- the smallest phone's grid would leave a tile 41 px wide
+	least.MinSize = Vector2.new(math.ceil(UiStyle.MinTouch / HudModel.MIN_SCALE), 0)
+	least.Parent = holder
 	local shadow = Instance.new("Frame")
 	shadow.Name = "Shadow"
 	shadow.BackgroundColor3 = Colors.Ink
@@ -92,7 +93,7 @@ export type SkinStage = {
 	setBadge: (holder: GuiObject, index: number) -> boolean,
 }
 
--- Four across keeps eight skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
+-- Four across keeps eight skins to two rows, so a tile has room for UiStyle.MinTouch on the smallest phone.
 local GRID_COLUMNS = 4
 local GRID_WIDTH = 0.34 -- share of the page the tile grid takes, on the left
 local BURST_WIDTH = 0.83 -- of the stage's width: the burst ends inside the backdrop (stage 0.368 to 0.668)
