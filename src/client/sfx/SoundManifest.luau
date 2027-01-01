@@ -761,7 +761,7 @@ local Sounds: { [string]: Sound } = {
 		ids = { "rbxassetid://9113660664", "rbxassetid://9113660777", "rbxassetid://9113138343" },
 		starts = { 0.03, 0.063, 0.93 },
 		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cactus Crunches 1, 3; Apple Chew 1 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
-		volume = 0.54,
+		volume = 0.4,
 		pitch = { 1.018, 1.082 },
 		maxLength = 0.315,
 	},

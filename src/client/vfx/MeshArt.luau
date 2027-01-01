@@ -13,6 +13,9 @@ local MeshArt = {}
 
 MeshArt.TRIES = 5
 MeshArt.RETRY = 4 -- seconds between them
+-- The upload turns a model file half round (seen on 2026-12-31). Behind a part's place this turns it back, so its face
+-- looks along +Z, as in tools/art.
+MeshArt.TURN = CFrame.Angles(0, math.pi, 0)
 
 export type Art = { mesh: string, picture: string }
 export type Make = (Art) -> BasePart

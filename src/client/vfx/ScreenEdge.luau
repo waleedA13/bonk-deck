@@ -2,6 +2,7 @@
 -- What a map piece does to you, on the edge of your own screen (#102), because in first person you see neither your feet
 -- nor the floor under them: ice in the corners, some of it while the Kitchen's fridge is about to freeze you and all of it
 -- while it holds you; a frame that closes in while the toaster's tray is about to throw you. The middle stays clear to aim.
+-- And one green glow as Snack Break begins to heal you (#207).
 -- Flat shapes with an ink or white edge like the rest, under the HUD, no taps taken.
 -- Spec: tests/unit/client/vfx/ScreenEdge.spec.luau
 
@@ -13,6 +14,7 @@ local ScreenEdge = {}
 
 ScreenEdge.CORNER = 0.5 -- side of a corner's box when all of its ice is there, as a share of the screen's height
 
+local GLOW = 0.14 -- how far the glow reaches in, as a share of the screen's height
 local WHITE = Color3.new(1, 1, 1)
 local PALE, DEEP = Color3.fromRGB(225, 246, 255), Color3.fromRGB(104, 188, 240) -- deep under pale: shows on any wall
 local FRAME = 0.055 -- how far the frame closes in, as a share of the screen's height
@@ -142,7 +144,49 @@ function ScreenEdge.charge(parent: Instance?, level: number, color: Color3)
 	end
 end
 
+local function buildGlow(parent: Instance, color: Color3): ScreenGui
+	local gui = screen("BonkHealEdge", parent)
+	for i, name in { "Top", "Bottom", "Left", "Right" } do
+		local far = (i - 1) % 2 -- 1 for the bottom and the right
+		local upright = i > 2
+		local bar = box(color, 1, gui)
+		bar.Name = name
+		bar.AnchorPoint = if upright then Vector2.new(far, 0) else Vector2.new(0, far)
+		bar.Position = if upright then UDim2.fromScale(far, 0) else UDim2.fromScale(0, far)
+		bar.Size = if upright then UDim2.fromScale(GLOW, 1) else UDim2.fromScale(1, GLOW)
+		bar.SizeConstraint = if upright then Enum.SizeConstraint.RelativeYY else Enum.SizeConstraint.RelativeXY
+		local fade = Instance.new("UIGradient") -- from the glass inwards
+		fade.Rotation = (if upright then 0 else 90) + 180 * far
+		fade.Parent = bar
+	end
+	return gui
+end
+
+-- A soft edge of `color`, `level` strong at the glass: 0 nothing, 1 solid.
+function ScreenEdge.glow(parent: Instance?, level: number, color: Color3)
+	if level <= 0 or not parent then
+		return clear("BonkHealEdge")
+	end
+	local gui = guis.BonkHealEdge
+	if not gui or gui.Parent ~= parent then
+		gui = buildGlow(parent, color)
+	end
+	local clearness = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1 - level),
+		NumberSequenceKeypoint.new(0.35, 1 - 0.57 * level),
+		NumberSequenceKeypoint.new(0.7, 1 - 0.21 * level),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	for _, bar in gui:GetChildren() do
+		local fade = bar:FindFirstChildOfClass("UIGradient")
+		if fade then
+			fade.Transparency = clearness
+		end
+	end
+end
+
 function ScreenEdge.clear()
+	clear("BonkHealEdge")
 	clear("BonkFrostEdge")
 	clear("BonkThrowEdge")
 end

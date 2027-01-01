@@ -162,8 +162,25 @@ describe("ScreenEdge", function()
 		expect(#parent:GetChildren()).toBe(0)
 	end)
 
+	it("glows on all four sides, strongest at the glass and gone well before the middle (#207)", function()
+		ScreenEdge.glow(parent, 0.5, BLUE)
+		local gui = parent:FindFirstChild("BonkHealEdge")
+		assert(gui, "no glow")
+		expect(#gui:GetChildren()).toBe(4)
+		for _, bar in gui:GetChildren() :: any do
+			expect(math.min(bar.Size.X.Scale, bar.Size.Y.Scale)).toBeLessThanOrEqual(0.15)
+			expect(bar.Active).toBe(false)
+			local fade = bar:FindFirstChildOfClass("UIGradient").Transparency.Keypoints
+			expect(fade[1].Value).toBeCloseTo(0.5)
+			expect(fade[#fade].Value).toBe(1)
+		end
+		ScreenEdge.glow(parent, 0, BLUE)
+		expect(#parent:GetChildren()).toBe(0)
+	end)
+
 	it("does nothing without a screen to draw on", function()
 		ScreenEdge.frost(nil, 1)
+		ScreenEdge.glow(nil, 1, BLUE)
 		ScreenEdge.charge(nil, 1, BLUE)
 		expect(#parent:GetChildren()).toBe(0)
 	end)
