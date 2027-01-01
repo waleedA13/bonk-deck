@@ -21,6 +21,7 @@ local ShopPage = {}
 local Colors, Paint = UiStyle.Colors, UiStyle.Menu.Paint
 local ROBUX = utf8.char(0xE002)
 local EM = 0.66 -- how wide a capital of the font is, as a share of its size
+local ROW = 1.2 -- how high a row of it is
 
 type Slab = { holder: Frame, button: TextButton }
 
@@ -172,14 +173,24 @@ local function put(object: GuiObject, at: MenuModel.Rect)
 end
 
 -- As big as the word fits on one line of `width` design px: a scaled label breaks its line before it shrinks.
-local function fitWord(page: Page, label: TextLabel, width: number)
+local function fitWord(page: Page, label: TextLabel, width: number, word: string?)
 	local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-	local letters = math.max(utf8.len(label.Text) or 1, 1)
+	local letters = math.max(utf8.len(word or label.Text) or 1, 1)
 	limit.MaxTextSize = math.max(UiStyle.MinText, width * page.scale / (EM * letters))
 end
 
+-- One size for the three names: what the longest can have.
+local function fitNames(page: Page, at: ShopModel.Layout)
+	local longest = ""
+	for _, locker in page.lockers do
+		longest = if #locker.name.Text > #longest then locker.name.Text else longest
+	end
+	for i, item in ShopModel.ITEMS do
+		fitWord(page, page.lockers[item.id].name, at.items[i].name.size.X, longest)
+	end
+end
+
 local function fitLocker(page: Page, locker: Locker, at: ShopModel.Spot)
-	fitWord(page, locker.name, at.name.size.X)
 	fitWord(page, locker.price, at.buy.size.X * locker.price.Size.X.Scale)
 	fitWord(page, locker.word, at.buy.size.X * locker.word.Size.X.Scale)
 end
@@ -225,12 +236,19 @@ function ShopPage.fit(page: Page, design: Vector2, menu: MenuModel.Layout, scale
 		put(locker.buy.holder, { position = Vector2.new(0, spot.name.size.Y), size = spot.buy.size })
 		fitLocker(page, locker, spot)
 	end
+	fitNames(page, at)
+	-- The smallest phone has no height for three rows: what it does stays, its name is lit over its button anyway.
+	local line = at.line
+	page.title.Visible = line.size.Y * scale >= 2 * ROW * UiStyle.MinText
+	if not page.title.Visible then
+		line = { position = at.title.position, size = at.title.size + Vector2.new(0, line.size.Y) }
+	end
 	put(page.title, at.title)
-	put(page.line, at.line)
+	put(page.line, line)
 	fitWord(page, page.title, at.title.size.X);
 	-- Two rows, each no longer than its box is wide (ShopModel's spec): only their height limits them.
 	(page.line:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize =
-		math.max(UiStyle.MinText, math.min(at.line.size.Y / 2, at.line.size.X / 7.8) * scale)
+		math.max(UiStyle.MinText, math.min(line.size.Y / 2, line.size.X / 7.8) * scale)
 end
 
 function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, product: ShopModel.Product?)
@@ -260,6 +278,7 @@ function ShopPage.setItem(page: Page, id: string, state: ShopModel.State, produc
 				fitLocker(page, locker, at.items[i])
 			end
 		end
+		fitNames(page, at)
 	end
 end
 

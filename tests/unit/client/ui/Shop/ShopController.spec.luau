@@ -336,6 +336,29 @@ describe("ShopController", function()
 		expect(ShopPage.firstButton(shop.page)).toBe(shop.page.lockers.Toasted.buy.button)
 	end)
 
+	it("letters the three names alike, whatever Roblox calls an item", function()
+		products[12] = { name = "Toasted To Perfection", price = 19 }
+		start({ PopQuiz = 11, Toasted = 12 })
+		local function size(id: string): number
+			local limit = shop.page.lockers[id].name:FindFirstChildOfClass("UITextSizeConstraint")
+			return (limit :: UITextSizeConstraint).MaxTextSize
+		end
+		expect(shop.page.lockers.Toasted.name.Text).toBe("TOASTED TO PERFECTION")
+		expect(size("PopQuiz")).toBe(size("Toasted"))
+		expect(size("BigCheese")).toBe(size("Toasted"))
+	end)
+
+	it("gives both rows of what an item does their height on the smallest phone: its name there makes room", function()
+		start({ PopQuiz = 11 })
+		local page = shop.page
+		expect(page.title.Visible).toBe(true) -- Galaxy A06
+		ShopPage.fit(page, Vector2.new(568, 240) / 0.75, MenuModel.layout(true), 0.75, 0)
+		expect(page.title.Visible).toBe(false)
+		expect(page.line.Size.Y.Offset * 0.75).toBeGreaterThanOrEqual(2 * 1.2 * UiStyle.MinText)
+		ShopPage.fit(page, Vector2.new(940, 373), MenuModel.layout(true), 0.75, 0)
+		expect(page.title.Visible).toBe(true)
+	end)
+
 	it("writes every word in the game's one font", function()
 		start({ PopQuiz = 11 })
 		for _, object in (menu.shopBody :: Frame):GetDescendants() do
