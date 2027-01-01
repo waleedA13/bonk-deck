@@ -1,7 +1,7 @@
 --!strict
 -- Snack Break (#207) while it heals. Somebody else: a biscuit comes up beside their free arm, gets a bite and a heart
--- pops out, a new one every second. You, or whoever you look out of: one flash of green round the screen, then the
--- biscuit at the bottom edge, bitten on the very frame your health comes.
+-- pops out, a new one every second. You, or whoever you look out of: one flash of green round the screen. Then, only
+-- on your own screen, the biscuit at the bottom edge, bitten on the very frame your health comes.
 --   * Looks only: the server's `Healing` (a player's own, a bot's on its model) says when, and only for holders of the
 --     card: another card heals too. All of it is gone in the frame it stops, and behind a wall: it never tells where
 --     somebody hides.
@@ -67,7 +67,7 @@ export type View = {
 	screen: Instance?,
 	calm: boolean,
 	few: boolean, -- a phone: no crumbs from others
-	watching: boolean?, -- through somebody else's eyes: their bites are silent
+	watching: boolean?, -- through somebody else's eyes: no biscuit, the SPECTATING bar is in its place
 }
 type Snack = {
 	health: number,
@@ -307,7 +307,7 @@ function SnackBreakFx.step(now: number, view: View): boolean
 		local home = folder
 		if models == nil or home == nil then
 			continue
-		elseif mine and snack.from and not snack.short and view.screen then
+		elseif mine and snack.from and not snack.short and view.screen and not view.watching then
 			local set = setPlate(view.screen)
 			local t = SnackBreakLook.mine(now - snack.up, if snack.bitten then now - snack.bitten else nil)
 			local pieces = if view.calm then STILL else SnackBreakLook.pieces(t, 0, false)
@@ -334,7 +334,7 @@ function SnackBreakFx.step(now: number, view: View): boolean
 		takePlate()
 	end
 	drawEdge(now, view)
-	if bite and not view.watching then
+	if bite then
 		Sfx.play("SnackBite")
 	end
 	return bite
