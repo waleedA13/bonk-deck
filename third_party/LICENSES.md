@@ -100,13 +100,13 @@ Drawn (the trophies modelled in Blender) for this game (#25), not from the pack 
 | 118587343046891 | `BonkDeck_Awards_Pill` |
 | 138113935826058 | `BonkDeck_Awards_Star` |
 | 115828882840829 | `BonkDeck_Awards_Brain` |
-| 79059991071986 | `BonkDeck_Awards_Trophy_Mvp` |
-| 131958084404305 | `BonkDeck_Awards_Trophy_MostBonked` |
-| 70842551451743 | `BonkDeck_Awards_Trophy_CardGoblin` |
-| 106833935556746 | `BonkDeck_Awards_Trophy_BonkMachine` |
-| 134711025473130 | `BonkDeck_Awards_Trophy_StormSnack` |
-| 100391546171305 | `BonkDeck_Awards_Trophy_SprayAndPray` |
-| 99247570953297 | `BonkDeck_Awards_Trophy_Slippery` |
+| 76433618165451 | `2-mvp` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 87142780390542 | `5-most-bonked` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 112110712950982 | `3-card-goblin` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 140668012998090 | `7-bonk-machine` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 92019222645053 | `6-storm-snack` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 118230790757295 | `4-spray-and-pray` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
+| 100322297543657 | `8-slippery` (#25, uploaded 2026-12-31): the trophy's sixteen moving pictures |
 | 115159368151136 | `bonk-deck-i25-bar-sheet` (#367, uploaded 2026-12-27, Decal 87166621389213): the bar's pack, grey pack, replay sign and tick |
 
 ## Card backgrounds (#111, original, not from the pack)
